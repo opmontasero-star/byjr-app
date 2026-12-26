@@ -2797,6 +2797,7 @@ async def _scheduled_messages_loop():
 
 TELEGRAM_SYNC_CHANNELS = [
     ("قناة المسيرة الفضائية", "almasirah2"),
+    ("قناة المسيرة الفضائية - البث المباشر", "ALMASIRAH_LIVE_YE"),
 ]
 
 

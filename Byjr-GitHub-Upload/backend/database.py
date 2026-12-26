@@ -656,6 +656,36 @@ def init_db() -> None:
                     ("/assets/channel-masirah.jpg", ch_masirah["id"]),
                 )
 
+            # Ensure official verified channel "قناة المسيرة الفضائية - البث المباشر" exists (auto-synced with @ALMASIRAH_LIVE_YE)
+            ch_masirah_live = conn.execute(
+                "SELECT id FROM channels WHERE title = ?", ("قناة المسيرة الفضائية - البث المباشر",)
+            ).fetchone()
+            if not ch_masirah_live:
+                cur_cml = conn.execute(
+                    """
+                    INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        "قناة المسيرة الفضائية - البث المباشر",
+                        "البث المباشر والتغطيات الحية لقناة المسيرة الفضائية (@ALMASIRAH_LIVE_YE) على تطبيق بيجر",
+                        "/assets/channel-masirah-live.jpg",
+                        "#b91c1c",
+                        owner_row["id"],
+                        now,
+                    ),
+                )
+                cml_id = cur_cml.lastrowid
+                conn.execute(
+                    "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+                    (cml_id, owner_row["id"], now),
+                )
+            else:
+                conn.execute(
+                    "UPDATE channels SET is_verified = 1, avatar_url = ? WHERE id = ?",
+                    ("/assets/channel-masirah-live.jpg", ch_masirah_live["id"]),
+                )
+
         # Automatic Admin Bot Changelog Broadcast whenever APP_VERSION changes
         ver_row = conn.execute("SELECT value FROM app_meta WHERE key = 'announced_version'").fetchone()
         if not ver_row or ver_row["value"] != APP_VERSION:

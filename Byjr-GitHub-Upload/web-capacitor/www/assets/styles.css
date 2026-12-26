@@ -2188,3 +2188,35 @@ html.byjr-logged-in #appShell.hidden {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* In-App Live TV Broadcast Bar for Live Channels */
+.channel-live-bar {
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.24), rgba(10, 22, 50, 0.92));
+  border-bottom: 1px solid rgba(248, 113, 113, 0.35);
+  padding: 10px 14px;
+}
+.live-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fecaca;
+}
+.live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 8px #ef4444;
+  animation: callHaloPulse 1.4s infinite;
+}
+.live-video-wrap {
+  margin-top: 10px;
+}

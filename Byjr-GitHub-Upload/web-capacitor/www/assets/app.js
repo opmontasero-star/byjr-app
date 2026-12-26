@@ -2615,9 +2615,87 @@
     });
   }
 
+  let activeLiveHls = null;
+  function stopChannelLiveVideo() {
+    try {
+      if (activeLiveHls) { activeLiveHls.destroy(); activeLiveHls = null; }
+      const v = $('channelLiveVideo');
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+      if ($('channelLiveVideoWrap')) $('channelLiveVideoWrap').classList.add('hidden');
+    } catch {}
+  }
+
+  function loadHlsScript() {
+    return new Promise((resolve) => {
+      if (window.Hls) return resolve(window.Hls);
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js';
+      s.onload = () => resolve(window.Hls || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+  }
+
+  async function startAlMasirahLiveStream() {
+    const wrap = $('channelLiveVideoWrap');
+    const video = $('channelLiveVideo');
+    const statusEl = $('channelLiveStatus');
+    if (!wrap || !video) return;
+    wrap.classList.remove('hidden');
+    if (statusEl) statusEl.textContent = 'جاري الاتصال بالبث المباشر...';
+
+    const urls = [
+      'https://live.cdnbridge.tv/Almasirah/Almasirah_all/playlist.m3u8',
+      'https://live2.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8',
+    ];
+    let idx = 0;
+
+    const tryNext = async () => {
+      if (idx >= urls.length) {
+        if (statusEl) statusEl.textContent = '⚠️ البث التلفزيوني متوقف مؤقتاً — يمكنك فتح البث المباشر عبر زر «📡 تليجرام» بالأعلى';
+        return;
+      }
+      const u = urls[idx++];
+      if (activeLiveHls) { try { activeLiveHls.destroy(); } catch {} activeLiveHls = null; }
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = u;
+        video.onerror = () => tryNext();
+        video.onplaying = () => { if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن'; };
+        video.play().catch(() => {});
+      } else {
+        const HlsLib = await loadHlsScript();
+        if (HlsLib && HlsLib.isSupported()) {
+          const hls = new HlsLib({ enableWorker: true, lowLatencyMode: true });
+          activeLiveHls = hls;
+          hls.loadSource(u);
+          hls.attachMedia(video);
+          hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+            if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن';
+            video.play().catch(() => {});
+          });
+          hls.on(HlsLib.Events.ERROR, (_, data) => {
+            if (data && data.fatal) tryNext();
+          });
+        } else {
+          tryNext();
+        }
+      }
+    };
+    tryNext();
+  }
+
   async function openChannelRoom(ch) {
     state.activeChannel = ch;
+    stopChannelLiveVideo();
     $('channelRoomView').classList.remove('hidden');
+    const isLiveCh = (ch.title || '').includes('البث المباشر');
+    if ($('channelLiveBar')) {
+      $('channelLiveBar').classList.toggle('hidden', !isLiveCh);
+      if (isLiveCh) {
+        if ($('channelLivePlayBtn')) $('channelLivePlayBtn').onclick = startAlMasirahLiveStream;
+        if ($('channelLiveCloseBtn')) $('channelLiveCloseBtn').onclick = stopChannelLiveVideo;
+      }
+    }
     renderAvatar($('channelRoomAvatar'), { name: '📢', color: ch.avatar_color, url: ch.avatar_url });
     $('channelRoomTitle').innerHTML = escapeHtml(ch.title) + verifiedBadgeHtml(ch.is_verified);
     $('channelRoomSub').textContent = `${ch.subscribers_count} مشترك • ${ch.posts_count} منشور`;
