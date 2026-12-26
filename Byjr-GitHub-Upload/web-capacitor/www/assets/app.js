@@ -433,12 +433,21 @@
     };
 
     const playRandomNextTrack = () => {
-      const audioTracks = (state.channelPosts || []).filter((p) => p.post_type === 'audio' && p.media_url);
+      const audioTracks = (globalAudio.playlist && globalAudio.playlist.length)
+        ? globalAudio.playlist
+        : (state.channelPosts || []).filter((p) => p.post_type === 'audio' && p.media_url);
       if (!audioTracks.length) { syncButtons(); return; }
       const candidates = audioTracks.filter((p) => mediaFullUrl(p.media_url) !== globalAudio.currentUrl);
       const pool = candidates.length ? candidates : audioTracks;
       const pick = pool[Math.floor(Math.random() * pool.length)];
-      if (pick) window.__playGlobalAudio(pick.media_url, pick.title || 'زامل');
+      if (pick) {
+        window.__playGlobalAudio(
+          pick.media_url,
+          pick.title || 'زامل',
+          globalAudio.channelTitle || 'بيجر • زوامل',
+          globalAudio.playlist
+        );
+      }
     };
 
     audioEl.addEventListener('play', syncButtons);
@@ -468,8 +477,24 @@
       syncButtons();
     };
 
-    window.__playGlobalAudio = (url, title, artist = 'زوامل عيسى الليث • بيجر') => {
+    window.__playGlobalAudio = (url, title, artist = '', sourceTracks = null) => {
       const fullUrl = mediaFullUrl(url);
+      // Snapshot the exact channel's audio playlist so random next track ALWAYS stays inside THIS channel!
+      if (Array.isArray(sourceTracks) && sourceTracks.length) {
+        globalAudio.playlist = sourceTracks.filter((p) => p && p.media_url);
+      } else if (!globalAudio.playlist || !globalAudio.playlist.length || (state.activeChannel && globalAudio.channelId !== state.activeChannel.id)) {
+        const currentTracks = (state.channelPosts || []).filter((p) => p.post_type === 'audio' && p.media_url);
+        if (currentTracks.length) {
+          globalAudio.playlist = currentTracks.slice();
+          globalAudio.channelId = state.activeChannel ? state.activeChannel.id : null;
+        }
+      }
+      if (artist) {
+        globalAudio.channelTitle = artist;
+      } else if (state.activeChannel && state.activeChannel.title) {
+        globalAudio.channelTitle = state.activeChannel.title;
+      }
+
       if (globalAudio.currentUrl === fullUrl) {
         if (audioEl.paused) audioEl.play().catch(() => {});
         else audioEl.pause();
@@ -481,7 +506,10 @@
       bar.classList.add('hidden');
 
       audioEl.src = fullUrl;
-      audioEl.play().catch(() => {});
+      audioEl.load();
+      audioEl.play().catch(() => {
+        setTimeout(() => audioEl.play().catch(() => {}), 250);
+      });
       syncButtons();
 
       if ('mediaSession' in navigator) {
@@ -2678,7 +2706,9 @@
       card.querySelectorAll('.track-play-btn').forEach((playBtn) => {
         playBtn.onclick = (e) => {
           e.stopPropagation();
-          window.__playGlobalAudio(playBtn.dataset.trackUrl, playBtn.dataset.trackTitle);
+          const chTracks = (state.channelPosts || []).filter((x) => x.post_type === 'audio' && x.media_url);
+          const chName = state.activeChannel ? state.activeChannel.title : 'بيجر • زوامل';
+          window.__playGlobalAudio(playBtn.dataset.trackUrl, playBtn.dataset.trackTitle, chName, chTracks);
         };
       });
 
@@ -2728,7 +2758,12 @@
               window.open(fullDlUrl, '_blank');
             }
           };
-          $('tmPlayBtn').onclick = () => { closeModal(); window.__playGlobalAudio(url, title); };
+          $('tmPlayBtn').onclick = () => {
+            closeModal();
+            const chTracks = (state.channelPosts || []).filter((x) => x.post_type === 'audio' && x.media_url);
+            const chName = state.activeChannel ? state.activeChannel.title : 'بيجر • زوامل';
+            window.__playGlobalAudio(url, title, chName, chTracks);
+          };
           $('tmShareBtn').onclick = async () => {
             closeModal();
             const txt = `🎵 استمع إلى «${title}» على تطبيق بيجر:\n${dlUrl}`;
