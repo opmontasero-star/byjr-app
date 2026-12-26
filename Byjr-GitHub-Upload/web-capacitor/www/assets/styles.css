@@ -190,7 +190,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: #040b24 url('/assets/tabs-wave-byjr.svg') center/cover no-repeat;
+  background: #040b24 url('tabs-wave-byjr.svg') center/cover no-repeat;
   overflow-y: auto;
 }
 html[data-theme="light"] .auth-screen {
@@ -429,7 +429,7 @@ html[data-theme="light"] .auth-card {
   overflow: hidden;
   position: relative;
   background-color: var(--bg);
-  background-image: url('/assets/tabs-wave-byjr.svg');
+  background-image: url('tabs-wave-byjr.svg');
   background-size: cover;
   background-position: center;
 }
@@ -734,7 +734,7 @@ html[data-theme="light"] .tab-container {
 
 .wallpaper-byjr {
   background-color: #061438;
-  background-image: url('/assets/chat-doodle-byjr.svg');
+  background-image: url('chat-doodle-byjr.svg');
   background-repeat: repeat;
   background-size: 300px 300px;
 }
@@ -1512,7 +1512,7 @@ html[data-theme="light"] .tab-container {
     left: 0;
     right: 390px;
     bottom: 0;
-    background: #061438 url('/assets/chat-doodle-byjr.svg') repeat;
+    background: #061438 url('chat-doodle-byjr.svg') repeat;
     background-size: 300px 300px;
     z-index: 50;
     text-align: center;
@@ -1634,4 +1634,140 @@ html[data-theme="light"] .tab-container {
 .track-play-btn.playing {
   background: linear-gradient(135deg, #0ea5ff, #2563eb);
   border-color: #38bdf8;
+}
+
+
+/* ==========================================================================
+   NEARBY OFFLINE MESH (Bluetooth / Wi-Fi Direct / Local Wi-Fi)
+   ========================================================================== */
+.offline-reconnect-btn {
+  margin-inline-start: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(14, 165, 255, 0.25);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nearby-box {
+  margin: 0 14px 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(14, 165, 255, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  backdrop-filter: blur(8px);
+}
+
+.nearby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nearby-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nearby-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.nearby-status-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  color: var(--muted);
+}
+
+.nearby-status-badge.active {
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+}
+
+.nearby-toggle-btn {
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  border-radius: 999px !important;
+}
+
+.nearby-peers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(56, 189, 248, 0.18);
+}
+
+.nearby-peer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.nearby-peer-row:active,
+.nearby-peer-row:hover {
+  background: rgba(14, 165, 255, 0.18);
+}
+
+.nearby-peer-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.nearby-peer-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nearby-peer-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nearby-peer-sub {
+  font-size: 11px;
+  color: #34d399;
+}
+
+.nearby-chat-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0ea5ff, #0284c7);
+  color: #fff;
+  white-space: nowrap;
+}
+
+.nearby-empty-hint {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 4px 0;
 }

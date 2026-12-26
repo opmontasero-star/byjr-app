@@ -37,6 +37,10 @@
     wsReconnectTimer: null,
     wsPingInterval: null,
     chatSyncInterval: null,
+    isOfflineShell: location.protocol === 'file:' || new URLSearchParams(location.search).get('offline') === '1',
+    nearbyActive: false,
+    nearbyPeers: [],
+    nearbyChats: {},
     // Voice recording
     mediaRecorder: null,
     audioChunks: [],
@@ -770,10 +774,12 @@
     if (state.user) {
       localStorage.setItem('pager_cached_user', JSON.stringify(state.user));
       saveVault(state.user);
+      syncProfileToNative(state.user);
     }
     $('authScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
+    renderNearbyPanel();
     connectWebSocket();
     await Promise.all([loadConversations(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
   }
@@ -1550,8 +1556,13 @@
       exitMsgSelectMode();
       stopVoiceRecording(true);
       $('chatRoomView').classList.add('hidden');
+      const wasNearby = !!(state.activeConv && state.activeConv.is_nearby);
       state.activeConv = null;
-      loadConversations();
+      if (wasNearby || state.isOfflineShell || !navigator.onLine) {
+        renderNearbyPanel();
+      } else {
+        loadConversations();
+      }
     };
 
     if ($('chatPeerHeaderTap')) {
@@ -1732,13 +1743,32 @@
       }, 1500);
     };
 
-    // Send Text (renders immediately from API response — zero wait for WS echo!)
+    // Send Text (routes automatically: Nearby Bluetooth/Wi-Fi Direct when nearby/offline, Cloud Internet when distant!)
     $('messageComposer').onsubmit = async (e) => {
       e.preventDefault();
       if (!state.activeConv) return;
       const content = $('messageInput').value.trim();
       if (!content) return;
       $('messageInput').value = '';
+
+      // Check if this is a Nearby Offline chat OR if offline & peer is nearby
+      const directPeerPager = state.activeConv.peer_pager || (state.activeConv.subtitle || '').replace(/\s+/g, '');
+      const isPeerNearby = state.activeConv.is_nearby || (
+        (!navigator.onLine || state.isOfflineShell) &&
+        state.nearbyPeers.some((p) => p.pager_number === directPeerPager)
+      );
+
+      if (isPeerNearby) {
+        sendNearbyTextMessage(directPeerPager, content);
+        return;
+      }
+
+      if (!navigator.onLine || state.isOfflineShell) {
+        showToast('⚠️ هذا المستخدم بعيد — يحتاج إنترنت لإرسال الرسالة له (القريبون في نفس المكان يعملون بدون نت 📡)');
+        $('messageInput').value = content;
+        return;
+      }
+
       try {
         const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
           method: 'POST',
@@ -3687,6 +3717,282 @@
   // -------------------------------------------------------------------------
   // Bootstrap
   // -------------------------------------------------------------------------
+  // -------------------------------------------------------------------------
+  // NEARBY OFFLINE MESH (Bluetooth / Wi-Fi Direct / Local Wi-Fi — Zero Internet)
+  // -------------------------------------------------------------------------
+  function syncProfileToNative(user) {
+    try {
+      if (window.ByjrNative && typeof window.ByjrNative.saveProfile === 'function' && user) {
+        window.ByjrNative.saveProfile(JSON.stringify({
+          pager_number: user.pager_number || '',
+          display_name: user.display_name || 'مستخدم بيجر',
+          avatar_color: user.avatar_color || '#0ea5ff',
+          is_verified: !!user.is_verified,
+        }));
+      }
+    } catch {}
+  }
+
+  function loadNativeProfileFallback() {
+    try {
+      if (window.ByjrNative && typeof window.ByjrNative.getProfile === 'function') {
+        const raw = window.ByjrNative.getProfile();
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.pager_number) return p;
+        }
+      }
+    } catch {}
+    try {
+      const cached = localStorage.getItem('pager_cached_user');
+      if (cached) return JSON.parse(cached);
+    } catch {}
+    return null;
+  }
+
+  function loadOfflineChats() {
+    let data = {};
+    try {
+      const localRaw = localStorage.getItem('byjr_nearby_chats');
+      if (localRaw) data = JSON.parse(localRaw) || {};
+    } catch {}
+    try {
+      if (window.ByjrNative && typeof window.ByjrNative.getOfflineChats === 'function') {
+        const natRaw = window.ByjrNative.getOfflineChats();
+        if (natRaw) {
+          const nat = JSON.parse(natRaw) || {};
+          Object.keys(nat).forEach((k) => {
+            if (!data[k] || (nat[k] && nat[k].length > (data[k]?.length || 0))) {
+              data[k] = nat[k];
+            }
+          });
+        }
+      }
+    } catch {}
+    state.nearbyChats = data;
+  }
+
+  function saveOfflineChats() {
+    try {
+      const serialized = JSON.stringify(state.nearbyChats || {});
+      localStorage.setItem('byjr_nearby_chats', serialized);
+      if (window.ByjrNative && typeof window.ByjrNative.saveOfflineChats === 'function') {
+        window.ByjrNative.saveOfflineChats(serialized);
+      }
+    } catch {}
+  }
+
+  function startNearbyMesh() {
+    if (!window.ByjrNative || typeof window.ByjrNative.startNearby !== 'function') {
+      showToast('📡 ميزة المراسلة بدون نت (بلوتوث / Wi-Fi Direct) تعمل داخل تطبيق أندرويد (APK)');
+      return;
+    }
+    const me = state.user || loadNativeProfileFallback() || {
+      pager_number: String(Math.floor(200000000 + Math.random() * 700000000)),
+      display_name: 'مستخدم بيجر',
+      avatar_color: '#0ea5ff',
+    };
+    state.user = state.user || me;
+    syncProfileToNative(me);
+    window.ByjrNative.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff');
+    state.nearbyActive = true;
+    renderNearbyPanel();
+    showToast('📡 تم تفعيل البحث عن القريبين بدون نت — تأكد من تشغيل البلوتوث والواي فاي');
+  }
+
+  function stopNearbyMesh() {
+    try {
+      if (window.ByjrNative && typeof window.ByjrNative.stopNearby === 'function') {
+        window.ByjrNative.stopNearby();
+      }
+    } catch {}
+    state.nearbyActive = false;
+    state.nearbyPeers = [];
+    renderNearbyPanel();
+  }
+
+  function renderNearbyPanel() {
+    const badge = $('nearbyStatusBadge');
+    const btn = $('nearbyToggleBtn');
+    const list = $('nearbyPeersList');
+    if (!badge || !btn || !list) return;
+
+    const hasNative = !!(window.ByjrNative && typeof window.ByjrNative.startNearby === 'function');
+    badge.classList.toggle('active', state.nearbyActive);
+    badge.textContent = state.nearbyActive
+      ? (state.nearbyPeers.length ? `متصل (${state.nearbyPeers.length} قريب)` : 'جاري البحث...')
+      : 'متوقف';
+    btn.textContent = state.nearbyActive ? 'إيقاف' : 'تفعيل';
+
+    if (!state.nearbyActive) {
+      list.classList.add('hidden');
+      list.innerHTML = '';
+      return;
+    }
+
+    list.classList.remove('hidden');
+    if (!hasNative) {
+      list.innerHTML = '<div class="nearby-empty-hint">📡 تعمل عبر تطبيق أندرويد (APK) بالبلوتوث و Wi-Fi Direct</div>';
+      return;
+    }
+    if (!state.nearbyPeers.length) {
+      list.innerHTML = '<div class="nearby-empty-hint">🔍 جاري البحث عن مستخدمي بيجر القريبين في نفس المكان بدون نت...</div>';
+      return;
+    }
+
+    list.innerHTML = '';
+    state.nearbyPeers.forEach((peer) => {
+      const row = document.createElement('div');
+      row.className = 'nearby-peer-row';
+      const transportLabel = peer.transport === 'lan' ? '📶 شبكة محلية بدون نت' : '📡 بلوتوث / Wi-Fi Direct';
+      row.innerHTML = `
+        <div class="nearby-peer-info">
+          <div class="avatar" style="width:38px;height:38px;font-size:15px;background:${escapeHtml(peer.avatar_color || '#0ea5ff')};">${escapeHtml((peer.display_name || 'ب').slice(0, 1))}</div>
+          <div class="nearby-peer-meta">
+            <span class="nearby-peer-name">${escapeHtml(peer.display_name || 'مستخدم بيجر')}</span>
+            <span class="nearby-peer-sub">${transportLabel} • <span dir="ltr">${escapeHtml(formatNumber(peer.pager_number))}</span></span>
+          </div>
+        </div>
+        <span class="nearby-chat-pill">مراسلة</span>
+      `;
+      row.onclick = () => openNearbyChatRoom(peer);
+      list.appendChild(row);
+    });
+  }
+
+  function openNearbyChatRoom(peer) {
+    clearInterval(state.chatSyncInterval);
+    state.activeConv = {
+      id: 'nearby_' + peer.pager_number,
+      type: 'nearby',
+      is_nearby: true,
+      peer_pager: peer.pager_number,
+      title: peer.display_name || 'مستخدم قريب',
+      subtitle: peer.transport === 'lan' ? '📶 قريب منك • شبكة محلية بدون نت' : '📡 قريب منك • بلوتوث / Wi-Fi Direct',
+      avatar_color: peer.avatar_color || '#0ea5ff',
+      is_online: true,
+    };
+    $('chatRoomView').classList.remove('hidden');
+    renderAvatar($('chatPeerAvatar'), {
+      name: state.activeConv.title,
+      color: state.activeConv.avatar_color,
+      url: '',
+    });
+    $('chatPeerName').innerHTML = escapeHtml(state.activeConv.title) + ' <span style="font-size:12px;color:#34d399;">📡</span>';
+    $('chatPeerStatus').textContent = state.activeConv.subtitle;
+    $('chatAudioCallBtn').classList.add('hidden');
+    $('chatVideoCallBtn').classList.add('hidden');
+    $('chatBlockToggleBtn').classList.add('hidden');
+
+    const container = $('chatMessagesContainer');
+    container.innerHTML = '';
+    const hist = state.nearbyChats[peer.pager_number] || [];
+    state.messages = hist.slice();
+    if (!hist.length) {
+      container.innerHTML = '<div class="empty-state"><p>📡 محادثة مباشرة بدون إنترنت مع ' + escapeHtml(peer.display_name) + ' — ابدأ الكتابة الآن!</p></div>';
+    } else {
+      hist.forEach((m) => appendMessageToUI(m, false));
+      container.scrollTop = container.scrollHeight;
+    }
+  }
+
+  function sendNearbyTextMessage(targetPager, content) {
+    if (!window.ByjrNative || typeof window.ByjrNative.sendNearbyMessage !== 'function') {
+      showToast('⚠️ الإرسال بدون نت متاح فقط داخل تطبيق أندرويد (APK)');
+      return;
+    }
+    const me = state.user || loadNativeProfileFallback() || { pager_number: '000000000', display_name: 'مستخدم بيجر' };
+    const msg = {
+      id: 'nb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      sender_id: 0,
+      sender_pager: me.pager_number,
+      sender_name: me.display_name,
+      content: content,
+      msg_type: 'text',
+      created_at: new Date().toISOString(),
+      is_mine: true,
+      is_nearby: true,
+    };
+    const ok = window.ByjrNative.sendNearbyMessage(targetPager, JSON.stringify(msg));
+    if (!ok) {
+      showToast('⚠️ هذا المستخدم ابتعد عن النطاق القريب — اقترب منه أو فعّل الإنترنت');
+      return;
+    }
+    if (!state.nearbyChats[targetPager]) state.nearbyChats[targetPager] = [];
+    state.nearbyChats[targetPager].push(msg);
+    saveOfflineChats();
+
+    const container = $('chatMessagesContainer');
+    if (container && container.querySelector('.empty-state')) container.innerHTML = '';
+    appendMessageToUI(msg, true);
+  }
+
+  function setupNearbyMesh() {
+    loadOfflineChats();
+    window.__byjrNearbyEvent = (jsonStr) => {
+      try {
+        const evt = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+        if (!evt) return;
+        if (evt.type === 'peers') {
+          state.nearbyPeers = Array.isArray(evt.peers) ? evt.peers : [];
+          if (typeof evt.active === 'boolean') state.nearbyActive = evt.active;
+          renderNearbyPanel();
+        } else if (evt.type === 'message' && evt.message) {
+          const m = evt.message;
+          const peerPager = m.sender_pager || 'unknown';
+          const incoming = {
+            id: m.id || ('nb_' + Date.now()),
+            sender_id: 0,
+            sender_pager: peerPager,
+            sender_name: m.sender_name || 'مستخدم قريب',
+            content: m.content || '',
+            msg_type: 'text',
+            created_at: m.created_at || new Date().toISOString(),
+            is_mine: false,
+            is_nearby: true,
+          };
+          if (!state.nearbyChats[peerPager]) state.nearbyChats[peerPager] = [];
+          if (!state.nearbyChats[peerPager].some((x) => x.id === incoming.id)) {
+            state.nearbyChats[peerPager].push(incoming);
+            saveOfflineChats();
+          }
+          if (state.activeConv && state.activeConv.is_nearby && state.activeConv.peer_pager === peerPager) {
+            const container = $('chatMessagesContainer');
+            if (container && container.querySelector('.empty-state')) container.innerHTML = '';
+            appendMessageToUI(incoming, true);
+          } else {
+            showToast(`📡 رسالة قريبة بدون نت من ${incoming.sender_name}: ${incoming.content.slice(0, 40)}`);
+          }
+        }
+      } catch {}
+    };
+
+    const toggleBtn = $('nearbyToggleBtn');
+    if (toggleBtn) {
+      toggleBtn.onclick = () => {
+        if (state.nearbyActive) stopNearbyMesh();
+        else startNearbyMesh();
+      };
+    }
+
+    const reconnectBtn = $('reconnectOnlineBtn');
+    if (reconnectBtn) {
+      reconnectBtn.onclick = () => {
+        if (window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
+          if (window.ByjrNative.isOnline()) {
+            window.ByjrNative.openOnlineApp();
+          } else {
+            showToast('⚠️ لا يزال الإنترنت مقطوعاً — يمكنك متابعة مراسلة القريبين بدون نت 📡');
+          }
+        } else {
+          location.reload();
+        }
+      };
+    }
+
+    renderNearbyPanel();
+  }
+
   async function init() {
     // Unregister any legacy Service Workers that could serve stale cached JS/CSS
     if ('serviceWorker' in navigator) {
@@ -3701,20 +4007,26 @@
     setupAndroidBackNavigation();
 
     window.addEventListener('online', () => {
-      $('offlineBanner').classList.add('hidden');
-      if (state.token) {
-        connectWebSocket();
-        if (state.activeConv) syncNewMessagesIncremental();
+      if (state.isOfflineShell) {
+        if ($('reconnectOnlineBtn')) $('reconnectOnlineBtn').classList.remove('hidden');
+        showToast('🌐 عاد الاتصال بالإنترنت — اضغط إعادة الاتصال لمراسلة البعيدين');
+      } else {
+        $('offlineBanner').classList.add('hidden');
+        if (state.token) {
+          connectWebSocket();
+          if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
+        }
       }
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && state.token) {
+      if (document.visibilityState === 'visible' && state.token && !state.isOfflineShell) {
         if (!state.ws || state.ws.readyState !== WebSocket.OPEN) connectWebSocket();
-        if (state.activeConv) syncNewMessagesIncremental();
+        if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
       }
     });
     window.addEventListener('offline', () => {
       $('offlineBanner').classList.remove('hidden');
+      if ($('reconnectOnlineBtn')) $('reconnectOnlineBtn').classList.remove('hidden');
     });
     document.addEventListener('click', closeAllDropdowns);
     $('modalCloseBtn').onclick = closeModal;
@@ -3726,12 +4038,28 @@
     setupGlobalAudioPlayer();
     setupTabs();
     setupChatsActions();
+    setupNearbyMesh();
     setupChannelsTab();
     setupChatRoom();
     setupDialer();
     setupContactsTab();
     setupSettingsTab();
     setupCallControls();
+
+    // If booted in Offline Shell (zero internet on phone), open directly into Offline Nearby Mode!
+    if (state.isOfflineShell || !navigator.onLine) {
+      $('offlineBanner').classList.remove('hidden');
+      if ($('reconnectOnlineBtn')) $('reconnectOnlineBtn').classList.remove('hidden');
+      const savedProf = loadNativeProfileFallback();
+      if (savedProf) {
+        state.user = savedProf;
+        $('authScreen').classList.add('hidden');
+        $('appShell').classList.remove('hidden');
+        renderSettingsProfileHeader();
+        startNearbyMesh();
+        return;
+      }
+    }
 
     if (state.token) {
       // Restore cached profile immediately so updates/restarts never flash the login screen

@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0ea5ff" />
   <title>بيجر | Byjr</title>
-  <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" href="/assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="/assets/styles.css?v=1.7.0" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="assets/logo.jpg" type="image/jpeg" />
+  <link rel="stylesheet" href="assets/styles.css?v=1.9.0" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
   <div id="offlineBanner" class="offline-banner hidden">
-    <span>⚠️ لا يوجد اتصال بالإنترنت — يتطلب تطبيق بيجر اتصالاً بالإنترنت للمراسلة والاتصال</span>
+    <span id="offlineBannerText">📡 وضع بدون إنترنت — يمكنك مراسلة القريبين في نفس المكان الآن (الإنترنت مطلوب للبعيدين فقط)</span>
+    <button id="reconnectOnlineBtn" type="button" class="offline-reconnect-btn hidden">🌐 إعادة الاتصال</button>
   </div>
 
   <!-- Toast Notification -->
@@ -36,7 +37,7 @@
         <button id="authLangBtn" type="button" class="lang-pill">🌐 English</button>
       </div>
       <div class="brand-header">
-        <img src="/assets/logo.jpg" alt="بيجر Byjr" class="brand-logo" />
+        <img src="assets/logo.jpg" alt="بيجر Byjr" class="brand-logo" />
         <h1>بيجر • Byjr</h1>
         <p class="brand-subtitle" data-i18n="brandSubtitle">أهلاً بكم في تطبيق رسائل البيجر 👋</p>
       </div>
@@ -118,7 +119,7 @@
     <!-- TOP BAR -->
     <header class="app-header">
       <div class="header-right">
-        <img src="/assets/logo.jpg" alt="بيجر" class="header-logo" />
+        <img src="assets/logo.jpg" alt="بيجر" class="header-logo" />
         <h2 id="headerTitle">بيجر</h2>
         <span id="connectionDot" class="conn-dot online" title="متصل بالإنترنت"></span>
       </div>
@@ -154,6 +155,17 @@
       <section id="tabChats" class="tab-panel active">
         <div class="search-bar-wrap">
           <input id="chatsSearchInput" type="search" class="search-input" placeholder="ابحث في المحادثات أو الأرقام..." />
+        </div>
+        <!-- Nearby Offline Mesh Panel (Bluetooth / Wi-Fi Direct / Local Wi-Fi) -->
+        <div id="nearbyBox" class="nearby-box">
+          <div class="nearby-header">
+            <div class="nearby-title-wrap">
+              <span class="nearby-title">📡 قريبون بدون نت (نفس المكان)</span>
+              <span id="nearbyStatusBadge" class="nearby-status-badge">متوقف</span>
+            </div>
+            <button id="nearbyToggleBtn" type="button" class="btn btn-secondary btn-sm nearby-toggle-btn">تفعيل</button>
+          </div>
+          <div id="nearbyPeersList" class="nearby-peers-list hidden"></div>
         </div>
         <div id="chatsList" class="item-list"></div>
         <div id="chatsEmpty" class="empty-state hidden">
@@ -659,6 +671,6 @@
     <img id="lightboxImg" class="lightbox-img" alt="صورة" />
   </div>
 
-  <script src="/assets/app.js?v=1.8.2"></script>
+  <script src="assets/app.js?v=1.9.0"></script>
 </body>
 </html>

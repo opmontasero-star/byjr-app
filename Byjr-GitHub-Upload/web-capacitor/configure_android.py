@@ -8,6 +8,17 @@ xml = manifest.read_text(encoding="utf-8")
 perms = [
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.CHANGE_WIFI_STATE",
+    "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+    "android.permission.BLUETOOTH",
+    "android.permission.BLUETOOTH_ADMIN",
+    "android.permission.BLUETOOTH_SCAN",
+    "android.permission.BLUETOOTH_ADVERTISE",
+    "android.permission.BLUETOOTH_CONNECT",
+    "android.permission.NEARBY_WIFI_DEVICES",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.CAMERA",
     "android.permission.RECORD_AUDIO",
     "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -23,6 +34,15 @@ if inject:
 if "android:usesCleartextTraffic" not in xml:
     xml = xml.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
 manifest.write_text(xml, encoding="utf-8")
+
+# Inject Google Play Services Nearby Connections dependency into app/build.gradle
+app_gradle = BASE / "android" / "app" / "build.gradle"
+if app_gradle.exists():
+    gtxt = app_gradle.read_text(encoding="utf-8")
+    nearby_dep = "implementation 'com.google.android.gms:play-services-nearby:19.3.0'"
+    if "play-services-nearby" not in gtxt:
+        gtxt = gtxt.replace("dependencies {", f"dependencies {{\n    {nearby_dep}", 1)
+        app_gradle.write_text(gtxt, encoding="utf-8")
 
 logo = Image.open(BASE / "www" / "assets" / "logo.jpg").convert("RGBA")
 res_dir = BASE / "android" / "app" / "src" / "main" / "res"
@@ -40,5 +60,11 @@ for folder, sz in sizes.items():
     for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
         resized.save(d / name, format="PNG")
 
+# Copy custom MainActivity.java with Native Nearby (Bluetooth/Wi-Fi Direct + LAN) & Offline Fallback
+native_java = BASE / "native" / "MainActivity.java"
+target_java = BASE / "android" / "app" / "src" / "main" / "java" / "com" / "pager" / "chatapp" / "MainActivity.java"
+if native_java.exists() and target_java.parent.exists():
+    target_java.write_text(native_java.read_text(encoding="utf-8"), encoding="utf-8")
+
 (BASE / "android" / "local.properties").write_text("sdk.dir=D\\:\\\\AndroidSdk\n", encoding="utf-8")
-print("Android permissions, Byjr icons, and local.properties configured!")
+print("Android permissions, Nearby dependency, MainActivity, Byjr icons, and local.properties configured!")

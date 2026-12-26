@@ -1,0 +1,670 @@
+package com.pager.chatapp;
+
+import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+import com.google.android.gms.nearby.Nearby;
+import com.google.android.gms.nearby.connection.AdvertisingOptions;
+import com.google.android.gms.nearby.connection.ConnectionInfo;
+import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback;
+import com.google.android.gms.nearby.connection.ConnectionResolution;
+import com.google.android.gms.nearby.connection.ConnectionsClient;
+import com.google.android.gms.nearby.connection.ConnectionsStatusCodes;
+import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo;
+import com.google.android.gms.nearby.connection.DiscoveryOptions;
+import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback;
+import com.google.android.gms.nearby.connection.Payload;
+import com.google.android.gms.nearby.connection.PayloadCallback;
+import com.google.android.gms.nearby.connection.PayloadTransferUpdate;
+import com.google.android.gms.nearby.connection.Strategy;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public class MainActivity extends BridgeActivity {
+    private static final String CHANNEL_ID = "byjr_messages";
+    private static final String PREFS_NAME = "byjr_native_store";
+    private static final String SERVICE_ID = "com.pager.chatapp.nearby";
+    private static final String ONLINE_URL = "https://byjr-app-3.onrender.com/app";
+    private static final String OFFLINE_URL = "file:///android_asset/public/index.html?offline=1";
+    private static final int REQ_NEARBY_PERMS = 9042;
+    private static final int LAN_UDP_PORT = 45454;
+    private static final int LAN_TCP_PORT = 45455;
+
+    private ConnectionsClient connectionsClient;
+    private volatile boolean nearbyActive = false;
+    private volatile boolean lanRunning = false;
+    private String myPager = "";
+    private String myName = "";
+    private String myColor = "#0ea5ff";
+
+    // endpointId -> peer metadata
+    private final Map<String, PeerInfo> endpointToPeer = new ConcurrentHashMap<>();
+    // pagerNumber -> endpointId (Bluetooth / Wi-Fi Direct)
+    private final Map<String, String> pagerToEndpoint = new ConcurrentHashMap<>();
+    // pagerNumber -> PeerInfo (Local Wi-Fi / Hotspot)
+    private final Map<String, PeerInfo> lanPeers = new ConcurrentHashMap<>();
+
+    private DatagramSocket udpSocket;
+    private ServerSocket tcpServer;
+
+    static class PeerInfo {
+        String pagerNumber;
+        String displayName;
+        String avatarColor;
+        String transport; // "nearby" | "lan"
+        String endpointId;
+        String ipAddress;
+        long lastSeenMs;
+    }
+
+    private void ensureNotifChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(
+                CHANNEL_ID, "رسائل بيجر", NotificationManager.IMPORTANCE_HIGH
+            );
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[]{0, 220, 80, 220});
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.createNotificationChannel(ch);
+        }
+    }
+
+    private boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network nw = cm.getActiveNetwork();
+                if (nw == null) return false;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(nw);
+                return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            }
+            return cm.getActiveNetworkInfo() != null && cm.getActiveNetworkInfo().isConnected();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void emitJsEvent(JSONObject evt) {
+        try {
+            final String js = "window.__byjrNearbyEvent && window.__byjrNearbyEvent(" + JSONObject.quote(evt.toString()) + ");";
+            runOnUiThread(() -> {
+                try {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().evaluateJavascript(js, null);
+                    }
+                } catch (Exception ignored) {}
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private void emitPeersUpdated() {
+        try {
+            JSONObject evt = new JSONObject();
+            evt.put("type", "peers");
+            evt.put("peers", buildPeersJsonArray());
+            evt.put("active", nearbyActive);
+            emitJsEvent(evt);
+        } catch (Exception ignored) {}
+    }
+
+    private JSONArray buildPeersJsonArray() {
+        Map<String, PeerInfo> merged = new ConcurrentHashMap<>();
+        long now = System.currentTimeMillis();
+        for (PeerInfo p : lanPeers.values()) {
+            if (now - p.lastSeenMs < 25000 && p.pagerNumber != null && !p.pagerNumber.equals(myPager)) {
+                merged.put(p.pagerNumber, p);
+            }
+        }
+        for (PeerInfo p : endpointToPeer.values()) {
+            if (p.pagerNumber != null && !p.pagerNumber.equals(myPager)) {
+                merged.put(p.pagerNumber, p);
+            }
+        }
+        JSONArray arr = new JSONArray();
+        for (PeerInfo p : merged.values()) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("pager_number", p.pagerNumber);
+                o.put("display_name", p.displayName);
+                o.put("avatar_color", p.avatarColor != null ? p.avatarColor : "#0ea5ff");
+                o.put("transport", p.transport);
+                arr.put(o);
+            } catch (Exception ignored) {}
+        }
+        return arr;
+    }
+
+    private String encodeMyEndpointName() {
+        String safeName = (myName == null || myName.trim().isEmpty()) ? "مستخدم بيجر" : myName.replace("|", " ").trim();
+        String safeColor = (myColor == null || myColor.trim().isEmpty()) ? "#0ea5ff" : myColor.trim();
+        return myPager + "|" + safeName + "|" + safeColor;
+    }
+
+    private PeerInfo parseEndpointName(String raw, String endpointId) {
+        PeerInfo p = new PeerInfo();
+        p.endpointId = endpointId;
+        p.transport = "nearby";
+        p.lastSeenMs = System.currentTimeMillis();
+        if (raw != null && raw.contains("|")) {
+            String[] parts = raw.split("\\|", 3);
+            p.pagerNumber = parts.length > 0 ? parts[0].trim() : endpointId;
+            p.displayName = parts.length > 1 && !parts[1].trim().isEmpty() ? parts[1].trim() : "مستخدم بيجر";
+            p.avatarColor = parts.length > 2 && !parts[2].trim().isEmpty() ? parts[2].trim() : "#0ea5ff";
+        } else {
+            p.pagerNumber = endpointId;
+            p.displayName = (raw != null && !raw.isEmpty()) ? raw : "مستخدم بيجر";
+            p.avatarColor = "#0ea5ff";
+        }
+        return p;
+    }
+
+    private String[] getRequiredNearbyPermissions() {
+        List<String> list = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) {
+            list.add(Manifest.permission.NEARBY_WIFI_DEVICES);
+            list.add(Manifest.permission.BLUETOOTH_SCAN);
+            list.add(Manifest.permission.BLUETOOTH_ADVERTISE);
+            list.add(Manifest.permission.BLUETOOTH_CONNECT);
+            list.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            list.add(Manifest.permission.BLUETOOTH_SCAN);
+            list.add(Manifest.permission.BLUETOOTH_ADVERTISE);
+            list.add(Manifest.permission.BLUETOOTH_CONNECT);
+            list.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        } else {
+            list.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        return list.toArray(new String[0]);
+    }
+
+    private boolean hasNearbyPermissions() {
+        for (String perm : getRequiredNearbyPermissions()) {
+            if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private final PayloadCallback payloadCallback = new PayloadCallback() {
+        @Override
+        public void onPayloadReceived(@NonNull String endpointId, @NonNull Payload payload) {
+            if (payload.getType() == Payload.Type.BYTES && payload.asBytes() != null) {
+                String jsonStr = new String(payload.asBytes(), StandardCharsets.UTF_8);
+                handleIncomingNearbyJson(jsonStr, "nearby");
+            }
+        }
+
+        @Override
+        public void onPayloadTransferUpdate(@NonNull String endpointId, @NonNull PayloadTransferUpdate update) {
+        }
+    };
+
+    private final ConnectionLifecycleCallback connectionLifecycleCallback = new ConnectionLifecycleCallback() {
+        @Override
+        public void onConnectionInitiated(@NonNull String endpointId, @NonNull ConnectionInfo info) {
+            PeerInfo p = parseEndpointName(info.getEndpointName(), endpointId);
+            endpointToPeer.put(endpointId, p);
+            if (connectionsClient != null) {
+                connectionsClient.acceptConnection(endpointId, payloadCallback);
+            }
+        }
+
+        @Override
+        public void onConnectionResult(@NonNull String endpointId, @NonNull ConnectionResolution result) {
+            if (result.getStatus().getStatusCode() == ConnectionsStatusCodes.STATUS_OK) {
+                PeerInfo p = endpointToPeer.get(endpointId);
+                if (p != null && p.pagerNumber != null) {
+                    pagerToEndpoint.put(p.pagerNumber, endpointId);
+                }
+                emitPeersUpdated();
+            } else {
+                PeerInfo removed = endpointToPeer.remove(endpointId);
+                if (removed != null && removed.pagerNumber != null) {
+                    pagerToEndpoint.remove(removed.pagerNumber);
+                }
+                emitPeersUpdated();
+            }
+        }
+
+        @Override
+        public void onDisconnected(@NonNull String endpointId) {
+            PeerInfo removed = endpointToPeer.remove(endpointId);
+            if (removed != null && removed.pagerNumber != null) {
+                pagerToEndpoint.remove(removed.pagerNumber);
+            }
+            emitPeersUpdated();
+        }
+    };
+
+    private final EndpointDiscoveryCallback endpointDiscoveryCallback = new EndpointDiscoveryCallback() {
+        @Override
+        public void onEndpointFound(@NonNull String endpointId, @NonNull DiscoveredEndpointInfo info) {
+            PeerInfo p = parseEndpointName(info.getEndpointName(), endpointId);
+            if (p.pagerNumber.equals(myPager)) return;
+            endpointToPeer.put(endpointId, p);
+            emitPeersUpdated();
+            try {
+                if (connectionsClient != null) {
+                    connectionsClient.requestConnection(encodeMyEndpointName(), endpointId, connectionLifecycleCallback);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        @Override
+        public void onEndpointLost(@NonNull String endpointId) {
+            PeerInfo removed = endpointToPeer.remove(endpointId);
+            if (removed != null && removed.pagerNumber != null) {
+                pagerToEndpoint.remove(removed.pagerNumber);
+            }
+            emitPeersUpdated();
+        }
+    };
+
+    private void handleIncomingNearbyJson(String jsonStr, String transport) {
+        try {
+            JSONObject msg = new JSONObject(jsonStr);
+            msg.put("transport", transport);
+            JSONObject evt = new JSONObject();
+            evt.put("type", "message");
+            evt.put("message", msg);
+            emitJsEvent(evt);
+
+            String senderName = msg.optString("sender_name", "مستخدم قريب");
+            String content = msg.optString("content", "رسالة جديدة بدون نت");
+            showLocalNotification(senderName + " (قريب بدون نت 📡)", content);
+        } catch (Exception ignored) {}
+    }
+
+    private void startNearbyInternal() {
+        if (myPager == null || myPager.isEmpty()) return;
+        nearbyActive = true;
+
+        // 1) Start Google Nearby Connections (Bluetooth + BLE + Wi-Fi Direct)
+        try {
+            if (connectionsClient == null) {
+                connectionsClient = Nearby.getConnectionsClient(this);
+            }
+            connectionsClient.stopAdvertising();
+            connectionsClient.stopDiscovery();
+
+            AdvertisingOptions advOpts = new AdvertisingOptions.Builder()
+                .setStrategy(Strategy.P2P_CLUSTER)
+                .build();
+            connectionsClient.startAdvertising(
+                encodeMyEndpointName(), SERVICE_ID, connectionLifecycleCallback, advOpts
+            );
+
+            DiscoveryOptions discOpts = new DiscoveryOptions.Builder()
+                .setStrategy(Strategy.P2P_CLUSTER)
+                .build();
+            connectionsClient.startDiscovery(
+                SERVICE_ID, endpointDiscoveryCallback, discOpts
+            );
+        } catch (Exception ignored) {}
+
+        // 2) Start Local Wi-Fi / Offline Hotspot UDP + TCP Discovery & Messaging
+        startLanDiscovery();
+        emitPeersUpdated();
+    }
+
+    private void startLanDiscovery() {
+        if (lanRunning) return;
+        lanRunning = true;
+
+        // UDP Listener + Beacon Broadcaster
+        new Thread(() -> {
+            try {
+                udpSocket = new DatagramSocket(LAN_UDP_PORT);
+                udpSocket.setBroadcast(true);
+                udpSocket.setSoTimeout(2500);
+                byte[] buf = new byte[2048];
+                long lastBeacon = 0;
+                while (lanRunning) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastBeacon >= 3000) {
+                        lastBeacon = now;
+                        try {
+                            JSONObject beacon = new JSONObject();
+                            beacon.put("app", "byjr_lan");
+                            beacon.put("pager_number", myPager);
+                            beacon.put("display_name", myName);
+                            beacon.put("avatar_color", myColor);
+                            byte[] out = beacon.toString().getBytes(StandardCharsets.UTF_8);
+                            DatagramPacket dp = new DatagramPacket(
+                                out, out.length, InetAddress.getByName("255.255.255.255"), LAN_UDP_PORT
+                            );
+                            udpSocket.send(dp);
+                        } catch (Exception ignored) {}
+                    }
+                    try {
+                        DatagramPacket rx = new DatagramPacket(buf, buf.length);
+                        udpSocket.receive(rx);
+                        String text = new String(rx.getData(), 0, rx.getLength(), StandardCharsets.UTF_8);
+                        JSONObject o = new JSONObject(text);
+                        if ("byjr_lan".equals(o.optString("app"))) {
+                            String pn = o.optString("pager_number", "");
+                            if (!pn.isEmpty() && !pn.equals(myPager)) {
+                                PeerInfo p = new PeerInfo();
+                                p.pagerNumber = pn;
+                                p.displayName = o.optString("display_name", "مستخدم بيجر");
+                                p.avatarColor = o.optString("avatar_color", "#0ea5ff");
+                                p.transport = "lan";
+                                p.ipAddress = rx.getAddress().getHostAddress();
+                                p.lastSeenMs = System.currentTimeMillis();
+                                boolean isNew = !lanPeers.containsKey(pn);
+                                lanPeers.put(pn, p);
+                                if (isNew) emitPeersUpdated();
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try { if (udpSocket != null) udpSocket.close(); } catch (Exception ignored) {}
+            }
+        }, "ByjrLanUdp").start();
+
+        // TCP Direct Message Receiver
+        new Thread(() -> {
+            try {
+                tcpServer = new ServerSocket(LAN_TCP_PORT);
+                while (lanRunning) {
+                    try {
+                        Socket client = tcpServer.accept();
+                        client.setSoTimeout(5000);
+                        BufferedReader br = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
+                        StringBuilder sb = new StringBuilder();
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            sb.append(line);
+                        }
+                        client.close();
+                        if (sb.length() > 0) {
+                            handleIncomingNearbyJson(sb.toString(), "lan");
+                        }
+                    } catch (Exception ignored) {}
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try { if (tcpServer != null) tcpServer.close(); } catch (Exception ignored) {}
+            }
+        }, "ByjrLanTcp").start();
+    }
+
+    private void stopNearbyInternal() {
+        nearbyActive = false;
+        lanRunning = false;
+        try {
+            if (connectionsClient != null) {
+                connectionsClient.stopAdvertising();
+                connectionsClient.stopDiscovery();
+                connectionsClient.stopAllEndpoints();
+            }
+        } catch (Exception ignored) {}
+        try { if (udpSocket != null) udpSocket.close(); } catch (Exception ignored) {}
+        try { if (tcpServer != null) tcpServer.close(); } catch (Exception ignored) {}
+        endpointToPeer.clear();
+        pagerToEndpoint.clear();
+        lanPeers.clear();
+        emitPeersUpdated();
+    }
+
+    private void showLocalNotification(String title, String body) {
+        try {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    v.vibrate(VibrationEffect.createWaveform(new long[]{0, 220, 80, 220}, -1));
+                } else {
+                    v.vibrate(new long[]{0, 220, 80, 220}, -1);
+                }
+            }
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                NotificationCompat.Builder b = new NotificationCompat.Builder(MainActivity.this, CHANNEL_ID)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(title != null ? title : "بيجر • Byjr")
+                    .setContentText(body != null ? body : "لديك رسالة جديدة")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true);
+                nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
+            }
+        } catch (Exception ignored) {}
+    }
+
+    class ByjrBridge {
+        @JavascriptInterface
+        public void notify(String title, String body) {
+            showLocalNotification(title, body);
+        }
+
+        @JavascriptInterface
+        public boolean isOnline() {
+            return isNetworkAvailable();
+        }
+
+        @JavascriptInterface
+        public void openOnlineApp() {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().loadUrl(ONLINE_URL);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openOfflineApp() {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().loadUrl(OFFLINE_URL);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveProfile(String json) {
+            try {
+                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                sp.edit().putString("profile", json != null ? json : "").apply();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public String getProfile() {
+            try {
+                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                return sp.getString("profile", "");
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void saveOfflineChats(String json) {
+            try {
+                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                sp.edit().putString("offline_chats", json != null ? json : "").apply();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public String getOfflineChats() {
+            try {
+                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                return sp.getString("offline_chats", "");
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean startNearby(String pagerNumber, String displayName, String avatarColor) {
+            myPager = pagerNumber != null ? pagerNumber.trim() : "";
+            myName = displayName != null ? displayName.trim() : "مستخدم بيجر";
+            myColor = (avatarColor != null && !avatarColor.trim().isEmpty()) ? avatarColor.trim() : "#0ea5ff";
+            if (!hasNearbyPermissions()) {
+                runOnUiThread(() -> ActivityCompat.requestPermissions(
+                    MainActivity.this, getRequiredNearbyPermissions(), REQ_NEARBY_PERMS
+                ));
+                // Also start LAN discovery immediately while permission dialog is shown
+                startLanDiscovery();
+                return false;
+            }
+            runOnUiThread(MainActivity.this::startNearbyInternal);
+            return true;
+        }
+
+        @JavascriptInterface
+        public void stopNearby() {
+            runOnUiThread(MainActivity.this::stopNearbyInternal);
+        }
+
+        @JavascriptInterface
+        public boolean isNearbyActive() {
+            return nearbyActive;
+        }
+
+        @JavascriptInterface
+        public String getNearbyPeers() {
+            return buildPeersJsonArray().toString();
+        }
+
+        @JavascriptInterface
+        public boolean sendNearbyMessage(String targetPager, String messageJson) {
+            boolean sent = false;
+            try {
+                // 1) Try Bluetooth / Wi-Fi Direct (Google Nearby Connections)
+                String epId = pagerToEndpoint.get(targetPager);
+                if (epId != null && connectionsClient != null) {
+                    Payload p = Payload.fromBytes(messageJson.getBytes(StandardCharsets.UTF_8));
+                    connectionsClient.sendPayload(epId, p);
+                    sent = true;
+                }
+                // 2) Try Local Wi-Fi / Offline Hotspot TCP
+                PeerInfo lanPeer = lanPeers.get(targetPager);
+                if (!sent && lanPeer != null && lanPeer.ipAddress != null) {
+                    final String ip = lanPeer.ipAddress;
+                    final String payload = messageJson;
+                    new Thread(() -> {
+                        try {
+                            Socket s = new Socket(ip, LAN_TCP_PORT);
+                            s.setSoTimeout(4000);
+                            OutputStream os = s.getOutputStream();
+                            os.write(payload.getBytes(StandardCharsets.UTF_8));
+                            os.flush();
+                            s.close();
+                        } catch (Exception ignored) {}
+                    }, "ByjrLanSend").start();
+                    sent = true;
+                }
+            } catch (Exception ignored) {}
+            return sent;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NEARBY_PERMS) {
+            startNearbyInternal();
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        ensureNotifChannel();
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView wv = getBridge().getWebView();
+            WebSettings settings = wv.getSettings();
+            settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            settings.setMediaPlaybackRequiresUserGesture(false);
+            settings.setDomStorageEnabled(true);
+            settings.setAllowFileAccess(true);
+            settings.setAllowFileAccessFromFileURLs(true);
+            settings.setAllowUniversalAccessFromFileURLs(true);
+            wv.addJavascriptInterface(new ByjrBridge(), "ByjrNative");
+
+            // Fallback to local offline bundle if Render cannot be reached (no internet)
+            wv.setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request != null && request.isForMainFrame()) {
+                        String u = request.getUrl() != null ? request.getUrl().toString() : "";
+                        if (u.startsWith("http")) {
+                            view.loadUrl(OFFLINE_URL);
+                            return;
+                        }
+                    }
+                    super.onReceivedError(view, request, error);
+                }
+            });
+
+            // If opened with zero internet, immediately boot the bundled offline UI!
+            if (!isNetworkAvailable()) {
+                wv.post(() -> wv.loadUrl(OFFLINE_URL));
+            }
+        }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    WebView wv = getBridge().getWebView();
+                    wv.evaluateJavascript(
+                        "(function(){ return window.__byjrHandleBack ? window.__byjrHandleBack() : false; })()",
+                        value -> {
+                            if ("false".equals(value) || "null".equals(value)) {
+                                finish();
+                            }
+                        }
+                    );
+                } else {
+                    finish();
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onDestroy() {
+        stopNearbyInternal();
+        super.onDestroy();
+    }
+}
