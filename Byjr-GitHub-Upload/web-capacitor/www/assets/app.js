@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.3';
-  const CLIENT_BUILD = '20261227-03';
+  const CLIENT_BUILD = '20261227-04';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -2787,10 +2787,10 @@
     if (statusEl) statusEl.textContent = `جاري الاتصال بـ ${label}...`;
 
     const proxyBase = `${apiBase()}/api/live/hls?url=`;
-    const newsUrl = proxyBase + encodeURIComponent('https://live.cdnbridge.tv/Almasirah/Almasirah_all/playlist.m3u8');
-    const mubasherUrl = proxyBase + encodeURIComponent('https://live.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8');
-    const mubasherBackupUrl = proxyBase + encodeURIComponent('https://live2.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8');
-    const urls = mode === 'mubasher' ? [mubasherUrl, mubasherBackupUrl] : [newsUrl];
+    const mainChannelUrl = proxyBase + encodeURIComponent('https://live.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8');
+    const mainChannelBackupUrl = proxyBase + encodeURIComponent('https://live2.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8');
+    const liveChannelUrl = proxyBase + encodeURIComponent('https://live.cdnbridge.tv/Almasirah/Almasirah_all/playlist.m3u8');
+    const urls = mode === 'mubasher' ? [liveChannelUrl] : [mainChannelUrl, mainChannelBackupUrl];
     let idx = 0;
 
     const speeds = [1, 1.25, 1.5, 2, 0.75];
