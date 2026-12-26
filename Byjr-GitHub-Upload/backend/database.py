@@ -44,6 +44,18 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
+APP_VERSION = "1.2.0"
+APP_CHANGELOG = (
+    "🚀 تحديث جديد لتطبيق بيجر (الإصدار 1.2.0) وصل تلقائياً!\n\n"
+    "✨ ما الجديد في هذا التحديث:\n"
+    "• إصلاح تشغيل جميع الزوامل الصوتية الـ 165 في قناة «زوامل عيسى الليث» بجودة عالية وتقديم/تأخير فوري بدون تقطيع.\n"
+    "• إزالة التحديث المفاجئ (الريفريش) عند التفاعل بالإيموجي أو تشغيل الصوتيات.\n"
+    "• إضافة البحث السريع داخل القنوات والمحادثات للوصول لأي زامل أو ملف فوراً.\n"
+    "• إضافة صفحة «الملف الشخصي والوسائط المشتركة» عند الضغط على اسم أي شخص أو قناة (لعرض الصور والفيديوهات والصوتيات المشتركة).\n"
+    "• إصلاح زر الرجوع (المثلث) في هواتف الأندرويد ليرجع خطوة واحدة فقط دون إغلاق التطبيق.\n"
+    "• تحسين الإشعارات الفورية والتحديث التلقائي للجميع دون خروج من الحساب 💙"
+)
+
 DB_PATH = DATA_DIR / "pager.db"
 
 DEFAULT_SETTINGS = {
@@ -224,6 +236,11 @@ def init_db() -> None:
                 FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS app_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS channel_post_reactions (
                 post_id INTEGER NOT NULL,
                 user_id INTEGER NOT NULL,
@@ -372,11 +389,20 @@ def init_db() -> None:
             else:
                 ch_id = ch["id"]
 
-            # Permanently auto-seed all real MP3 tracks from zawamel_catalog.json (GitHub CDN)
+            # Permanently auto-seed all real MP3 tracks from zawamel_catalog.json via /api/audio/<asset>
             catalog_file = BASE_DIR / "zawamel_catalog.json"
             if catalog_file.exists():
                 try:
                     tracks = json.loads(catalog_file.read_text(encoding="utf-8"))
+                    # Upgrade any old direct github URLs to /api/audio/<asset> for proper audio/mpeg streaming
+                    old_rows = conn.execute(
+                        "SELECT id, media_url FROM channel_posts WHERE channel_id = ? AND media_url LIKE 'https://github.com/%'",
+                        (ch_id,),
+                    ).fetchall()
+                    for r in old_rows:
+                        fname = r["media_url"].rsplit("/", 1)[-1]
+                        conn.execute("UPDATE channel_posts SET media_url = ? WHERE id = ?", (f"/api/audio/{fname}", r["id"]))
+
                     existing_urls = {
                         r["media_url"]
                         for r in conn.execute(
@@ -384,19 +410,60 @@ def init_db() -> None:
                         ).fetchall()
                     }
                     for tr in tracks:
-                        url = tr.get("url", "")
+                        raw_url = tr.get("url", "")
+                        fname = raw_url.rsplit("/", 1)[-1] if raw_url else ""
+                        proxy_url = f"/api/audio/{fname}" if fname else ""
                         title = tr.get("title", "زامل")
                         size = int(tr.get("size", 0) or 0)
-                        if url and url not in existing_urls:
+                        if proxy_url and proxy_url not in existing_urls:
                             conn.execute(
                                 """
                                 INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, media_url, media_size, created_at)
                                 VALUES (?, ?, 'audio', ?, '', ?, ?, ?)
                                 """,
-                                (ch_id, owner_row["id"], title, url, size, now),
+                                (ch_id, owner_row["id"], title, proxy_url, size, now),
                             )
                 except Exception:
                     pass
+
+        # Automatic Admin Bot Changelog Broadcast whenever APP_VERSION changes
+        ver_row = conn.execute("SELECT value FROM app_meta WHERE key = 'announced_version'").fetchone()
+        if not ver_row or ver_row["value"] != APP_VERSION:
+            bot_row = conn.execute("SELECT id FROM users WHERE is_bot = 1 LIMIT 1").fetchone()
+            if bot_row:
+                now = utc_now()
+                users_to_notify = conn.execute("SELECT id FROM users WHERE id != ?", (bot_row["id"],)).fetchall()
+                for u in users_to_notify:
+                    uid = u["id"]
+                    existing = conn.execute(
+                        """
+                        SELECT c.id FROM conversations c
+                        JOIN conversation_members m1 ON m1.conversation_id = c.id AND m1.user_id = ?
+                        JOIN conversation_members m2 ON m2.conversation_id = c.id AND m2.user_id = ?
+                        WHERE c.type = 'direct' LIMIT 1
+                        """,
+                        (bot_row["id"], uid),
+                    ).fetchone()
+                    if existing:
+                        cid = existing["id"]
+                        conn.execute("UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ?", (cid,))
+                    else:
+                        cur_c = conn.execute(
+                            "INSERT INTO conversations (type, title, avatar_color, created_by, created_at, updated_at) VALUES ('direct', '', '#0ea5ff', ?, ?, ?)",
+                            (bot_row["id"], now, now),
+                        )
+                        cid = cur_c.lastrowid
+                        conn.execute("INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (cid, bot_row["id"], now))
+                        conn.execute("INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (cid, uid, now))
+                    conn.execute(
+                        "INSERT INTO messages (conversation_id, sender_id, msg_type, content, created_at) VALUES (?, ?, 'text', ?, ?)",
+                        (cid, bot_row["id"], APP_CHANGELOG, now),
+                    )
+                    conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, cid))
+            conn.execute(
+                "INSERT INTO app_meta (key, value) VALUES ('announced_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (APP_VERSION,),
+            )
 
         conn.commit()
     finally:

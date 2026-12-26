@@ -19,6 +19,8 @@
     conversations: [],
     channels: [],
     activeChannel: null,
+    channelPosts: [],
+    channelRenderLimit: 25,
     contacts: [],
     calls: [],
     blocks: [],
@@ -729,8 +731,8 @@
           break;
 
         case 'message_updated':
-          if (state.activeConv && state.activeConv.id === data.conversation_id) {
-            await loadMessages(state.activeConv.id);
+          if (state.activeConv && state.activeConv.id === data.conversation_id && data.message) {
+            updateMsgReactionsInPlace(data.message);
           }
           break;
 
@@ -739,8 +741,6 @@
           break;
 
         case 'presence':
-          loadConversations();
-          loadContacts();
           if (state.activeConv && state.activeConv.peer && state.activeConv.peer.id === data.user_id) {
             $('chatPeerStatus').textContent = data.is_online ? 'متصل الآن' : 'غير متصل';
           }
@@ -1241,17 +1241,17 @@
         e.stopPropagation();
         if (!state.activeConv) return;
         try {
-          await api(`/api/conversations/${state.activeConv.id}/messages/${pill.dataset.rxMsg}/react`, {
+          const res = await api(`/api/conversations/${state.activeConv.id}/messages/${pill.dataset.rxMsg}/react`, {
             method: 'POST',
             body: JSON.stringify({ emoji: pill.dataset.rxEmoji }),
           });
-          await loadMessages(state.activeConv.id);
+          if (res.message) updateMsgReactionsInPlace(res.message);
         } catch (err) { showToast(err.message); }
       };
     });
     container.appendChild(wrap);
 
-    // Long-press (touch/mouse) or click in select mode to select/delete message
+    // Long-press (touch/mouse) or click in select mode to select/delete/react message
     let pressTimer = null;
     const toggleThisMsg = () => {
       const id = Number(wrap.dataset.msgId);
@@ -1282,12 +1282,12 @@
           const mid = Number(wrap.dataset.msgId);
           showWaEmojiPopup(wrap, async (emoji) => {
             try {
-              await api(`/api/conversations/${state.activeConv.id}/messages/${mid}/react`, {
+              const res = await api(`/api/conversations/${state.activeConv.id}/messages/${mid}/react`, {
                 method: 'POST',
                 body: JSON.stringify({ emoji }),
               });
               exitMsgSelectMode();
-              await loadMessages(state.activeConv.id);
+              if (res.message) updateMsgReactionsInPlace(res.message);
             } catch (err) { showToast(err.message); }
           });
         }
@@ -1300,6 +1300,46 @@
     });
 
     if (scroll) container.scrollTop = container.scrollHeight;
+  }
+
+  function updateMsgReactionsInPlace(msg) {
+    if (!msg) return;
+    const idx = state.messages.findIndex((m) => m.id === msg.id);
+    if (idx >= 0) state.messages[idx] = msg;
+    const wrap = document.querySelector(`.msg-wrap[data-msg-id="${msg.id}"]`);
+    if (!wrap) return;
+    const bubble = wrap.querySelector('.msg-bubble');
+    if (!bubble) return;
+    let row = bubble.querySelector('.reactions-row');
+    const rxList = (msg.reactions || []).filter((r) => r.count > 0);
+    if (!rxList.length) {
+      if (row) row.remove();
+      return;
+    }
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'reactions-row';
+      bubble.appendChild(row);
+    }
+    row.innerHTML = rxList
+      .map(
+        (r) =>
+          `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-rx-msg="${msg.id}" data-rx-emoji="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
+      )
+      .join('');
+    row.querySelectorAll('.reaction-pill').forEach((pill) => {
+      pill.onclick = async (e) => {
+        e.stopPropagation();
+        if (!state.activeConv) return;
+        try {
+          const res = await api(`/api/conversations/${state.activeConv.id}/messages/${pill.dataset.rxMsg}/react`, {
+            method: 'POST',
+            body: JSON.stringify({ emoji: pill.dataset.rxEmoji }),
+          });
+          if (res.message) updateMsgReactionsInPlace(res.message);
+        } catch (err) { showToast(err.message); }
+      };
+    });
   }
 
   function exitMsgSelectMode() {
@@ -1326,6 +1366,12 @@
       state.activeConv = null;
       loadConversations();
     };
+
+    if ($('chatPeerHeaderTap')) {
+      $('chatPeerHeaderTap').onclick = () => {
+        if (state.activeConv) openProfileMediaView('chat', state.activeConv);
+      };
+    }
 
     $('cancelMsgSelectBtn').onclick = exitMsgSelectMode;
 
@@ -1900,91 +1946,220 @@
     await loadChannelPosts(ch.id);
   }
 
+  function updateChannelPostReactionsInPlace(channelId, post) {
+    if (!post) return;
+    const idx = state.channelPosts.findIndex((p) => p.id === post.id);
+    if (idx >= 0) state.channelPosts[idx] = post;
+    const card = document.querySelector(`.channel-post-card[data-post-id="${post.id}"]`);
+    if (!card) return;
+    let row = card.querySelector('.reactions-row');
+    const rxList = (post.reactions || []).filter((r) => r.count > 0);
+    if (!rxList.length) {
+      if (row) row.remove();
+      return;
+    }
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'reactions-row';
+      card.appendChild(row);
+    }
+    row.innerHTML = rxList
+      .map(
+        (r) =>
+          `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-ch-rx="${post.id}" data-ch-em="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
+      )
+      .join('');
+    row.querySelectorAll('[data-ch-rx]').forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          const res = await api(`/api/channels/${channelId}/posts/${btn.dataset.chRx}/react`, {
+            method: 'POST',
+            body: JSON.stringify({ emoji: btn.dataset.chEm }),
+          });
+          if (res.post) updateChannelPostReactionsInPlace(channelId, res.post);
+        } catch (err) { showToast(err.message); }
+      };
+    });
+  }
+
   async function loadChannelPosts(channelId) {
     const box = $('channelPostsContainer');
     box.innerHTML = '<div class="empty-state"><p>جاري تحميل منشورات القناة...</p></div>';
+    state.channelRenderLimit = 25;
+    if ($('channelSearchInput')) $('channelSearchInput').value = '';
     try {
       const res = await api(`/api/channels/${channelId}/posts`);
-      const posts = res.posts || [];
-      box.innerHTML = '';
-      if (!posts.length) {
-        box.innerHTML = '<div class="empty-state"><div class="empty-icon">📢</div><h3>لا توجد منشورات بعد</h3></div>';
-        return;
-      }
-      posts.forEach((p) => {
-        const card = document.createElement('div');
-        card.className = 'channel-post-card';
-        let mediaHtml = '';
-        if (p.post_type === 'audio' && p.media_url) {
-          mediaHtml = `
-            <div class="audio-track-header">
-              <div class="audio-track-icon">🎵</div>
-              <div class="audio-track-title">${escapeHtml(p.title || 'ملف صوتي')}</div>
-            </div>
-            <audio src="${mediaFullUrl(p.media_url)}" controls preload="none"></audio>
-          `;
-        } else if (p.post_type === 'image' && p.media_url) {
-          const full = mediaFullUrl(p.media_url);
-          mediaHtml = `<img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" />`;
-        } else if (p.post_type === 'video' && p.media_url) {
-          mediaHtml = `<video src="${mediaFullUrl(p.media_url)}" class="msg-media-video" controls playsinline></video>`;
-        } else if (p.title) {
-          mediaHtml = `<div class="audio-track-title" style="margin-bottom:6px;">${escapeHtml(p.title)}</div>`;
-        }
-
-        const rxList = (p.reactions || []).filter((r) => r.count > 0);
-        const reactsHtml = rxList.length
-          ? `<div class="reactions-row">${rxList
-              .map(
-                (r) =>
-                  `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-ch-rx="${p.id}" data-ch-em="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
-              )
-              .join('')}</div>`
-          : '';
-
-        card.innerHTML = `
-          ${mediaHtml}
-          ${p.content ? `<div style="margin-top:6px;white-space:pre-wrap;">${escapeHtml(p.content)}</div>` : ''}
-          <div class="msg-time" style="margin-top:6px;">${formatDateTime(p.created_at)}</div>
-          ${reactsHtml}
-        `;
-
-        // WhatsApp-style Long-Press on any Channel Post to React with Emojis!
-        let chPress = null;
-        card.addEventListener('pointerdown', (e) => {
-          if (e.target && e.target.tagName === 'AUDIO') return;
-          chPress = setTimeout(() => {
-            chPress = null;
-            showWaEmojiPopup(card, async (emoji) => {
-              try {
-                await api(`/api/channels/${channelId}/posts/${p.id}/react`, {
-                  method: 'POST',
-                  body: JSON.stringify({ emoji }),
-                });
-                await loadChannelPosts(channelId);
-              } catch (err) { showToast(err.message); }
-            });
-          }, 420);
-        });
-        card.addEventListener('pointerup', () => clearTimeout(chPress));
-        card.addEventListener('pointerleave', () => clearTimeout(chPress));
-
-        card.querySelectorAll('[data-ch-rx]').forEach((btn) => {
-          btn.onclick = async (e) => {
-            e.stopPropagation();
-            try {
-              await api(`/api/channels/${channelId}/posts/${btn.dataset.chRx}/react`, {
-                method: 'POST',
-                body: JSON.stringify({ emoji: btn.dataset.chEm }),
-              });
-              await loadChannelPosts(channelId);
-            } catch (err) { showToast(err.message); }
-          };
-        });
-        box.appendChild(card);
-      });
-      box.scrollTop = box.scrollHeight;
+      state.channelPosts = res.posts || [];
+      renderChannelPosts(channelId);
     } catch (err) { showToast(err.message); }
+  }
+
+  function renderChannelPosts(channelId) {
+    const box = $('channelPostsContainer');
+    const q = ($('channelSearchInput')?.value || '').trim().toLowerCase();
+    const filtered = q
+      ? state.channelPosts.filter(
+          (p) => (p.title || '').toLowerCase().includes(q) || (p.content || '').toLowerCase().includes(q)
+        )
+      : state.channelPosts;
+
+    box.innerHTML = '';
+    if (!filtered.length) {
+      box.innerHTML = `<div class="empty-state"><div class="empty-icon">📢</div><h3>${q ? 'لا توجد نتائج مطابقة للبحث' : 'لا توجد منشورات بعد'}</h3></div>`;
+      return;
+    }
+
+    const slice = filtered.slice(0, state.channelRenderLimit);
+    slice.forEach((p) => {
+      const card = document.createElement('div');
+      card.className = 'channel-post-card';
+      card.dataset.postId = String(p.id);
+      let mediaHtml = '';
+      if (p.post_type === 'audio' && p.media_url) {
+        mediaHtml = `
+          <div class="audio-track-header">
+            <div class="audio-track-icon">🎵</div>
+            <div class="audio-track-title">${escapeHtml(p.title || 'ملف صوتي')}</div>
+          </div>
+          <audio src="${mediaFullUrl(p.media_url)}" controls preload="none"></audio>
+        `;
+      } else if (p.post_type === 'image' && p.media_url) {
+        const full = mediaFullUrl(p.media_url);
+        mediaHtml = `<img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" />`;
+      } else if (p.post_type === 'video' && p.media_url) {
+        mediaHtml = `<video src="${mediaFullUrl(p.media_url)}" class="msg-media-video" controls playsinline></video>`;
+      } else if (p.title) {
+        mediaHtml = `<div class="audio-track-title" style="margin-bottom:6px;">${escapeHtml(p.title)}</div>`;
+      }
+
+      const rxList = (p.reactions || []).filter((r) => r.count > 0);
+      const reactsHtml = rxList.length
+        ? `<div class="reactions-row">${rxList
+            .map(
+              (r) =>
+                `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-ch-rx="${p.id}" data-ch-em="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
+            )
+            .join('')}</div>`
+        : '';
+
+      card.innerHTML = `
+        ${mediaHtml}
+        ${p.content ? `<div style="margin-top:6px;white-space:pre-wrap;">${escapeHtml(p.content)}</div>` : ''}
+        <div class="msg-time" style="margin-top:6px;">${formatDateTime(p.created_at)}</div>
+        ${reactsHtml}
+      `;
+
+      let chPress = null;
+      card.addEventListener('pointerdown', (e) => {
+        if (e.target && e.target.tagName === 'AUDIO') return;
+        chPress = setTimeout(() => {
+          chPress = null;
+          showWaEmojiPopup(card, async (emoji) => {
+            try {
+              const res = await api(`/api/channels/${channelId}/posts/${p.id}/react`, {
+                method: 'POST',
+                body: JSON.stringify({ emoji }),
+              });
+              if (res.post) updateChannelPostReactionsInPlace(channelId, res.post);
+            } catch (err) { showToast(err.message); }
+          });
+        }, 420);
+      });
+      card.addEventListener('pointerup', () => clearTimeout(chPress));
+      card.addEventListener('pointerleave', () => clearTimeout(chPress));
+
+      card.querySelectorAll('[data-ch-rx]').forEach((btn) => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          try {
+            const res = await api(`/api/channels/${channelId}/posts/${btn.dataset.chRx}/react`, {
+              method: 'POST',
+              body: JSON.stringify({ emoji: btn.dataset.chEm }),
+            });
+            if (res.post) updateChannelPostReactionsInPlace(channelId, res.post);
+          } catch (err) { showToast(err.message); }
+        };
+      });
+      box.appendChild(card);
+    });
+
+    if (filtered.length > state.channelRenderLimit) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'btn btn-secondary btn-block';
+      moreBtn.textContent = `عرض المزيد (${filtered.length - state.channelRenderLimit} متبقي)`;
+      moreBtn.onclick = () => {
+        state.channelRenderLimit += 30;
+        renderChannelPosts(channelId);
+      };
+      box.appendChild(moreBtn);
+    }
+  }
+
+  let pmContext = { mode: 'chat', filter: 'all', items: [] };
+  function openProfileMediaView(mode, targetObj) {
+    pmContext = { mode, filter: 'all', items: [] };
+    $('profileMediaView').classList.remove('hidden');
+    $('pmSearchInput').value = '';
+    document.querySelectorAll('[data-pm-filter]').forEach((b) => b.classList.toggle('active', b.dataset.pmFilter === 'all'));
+
+    if (mode === 'chat') {
+      $('profileMediaHeaderTitle').textContent = 'الملف الشخصي والوسائط المشتركة';
+      renderAvatar($('pmAvatar'), { name: targetObj.title, color: targetObj.avatar_color, url: targetObj.avatar_url });
+      $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified);
+      $('pmSub').textContent = targetObj.subtitle || '';
+      pmContext.items = (state.messages || []).map((m) => ({
+        type: m.msg_type === 'voice' ? 'audio' : m.msg_type,
+        title: m.content || (m.msg_type === 'voice' ? 'رسالة صوتية' : m.msg_type),
+        url: m.media_url,
+        created_at: m.created_at,
+      }));
+    } else {
+      $('profileMediaHeaderTitle').textContent = 'معلومات القناة والملفات';
+      renderAvatar($('pmAvatar'), { name: '📢', color: targetObj.avatar_color, url: targetObj.avatar_url });
+      $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified);
+      $('pmSub').textContent = `${targetObj.description || ''} • ${targetObj.subscribers_count} مشترك`;
+      pmContext.items = (state.channelPosts || []).map((p) => ({
+        type: p.post_type,
+        title: p.title || p.content || 'منشور',
+        url: p.media_url,
+        created_at: p.created_at,
+      }));
+    }
+    renderProfileMediaItems();
+  }
+
+  function renderProfileMediaItems() {
+    const q = ($('pmSearchInput').value || '').trim().toLowerCase();
+    const list = $('pmItemsList');
+    const filtered = pmContext.items.filter((it) => {
+      const matchFilter = pmContext.filter === 'all' || it.type === pmContext.filter;
+      const matchQuery = !q || (it.title || '').toLowerCase().includes(q);
+      return matchFilter && matchQuery;
+    });
+    list.innerHTML = '';
+    if (!filtered.length) {
+      list.innerHTML = '<div class="empty-state"><p>لا توجد ملفات أو نتائج مطابقة</p></div>';
+      return;
+    }
+    filtered.slice(0, 60).forEach((it) => {
+      const card = document.createElement('div');
+      card.className = 'channel-post-card';
+      let body = '';
+      if (it.type === 'audio' && it.url) {
+        body = `<div class="audio-track-title" style="margin-bottom:6px;">🎵 ${escapeHtml(it.title)}</div><audio src="${mediaFullUrl(it.url)}" controls preload="none"></audio>`;
+      } else if (it.type === 'image' && it.url) {
+        const full = mediaFullUrl(it.url);
+        body = `<img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" /><div>${escapeHtml(it.title)}</div>`;
+      } else if (it.type === 'video' && it.url) {
+        body = `<video src="${mediaFullUrl(it.url)}" class="msg-media-video" controls playsinline></video><div>${escapeHtml(it.title)}</div>`;
+      } else {
+        body = `<div>${escapeHtml(it.title)}</div>`;
+      }
+      card.innerHTML = `${body}<div class="msg-time" style="margin-top:4px;">${formatDateTime(it.created_at)}</div>`;
+      list.appendChild(card);
+    });
   }
 
   function openCreateChannelModal() {
@@ -2025,6 +2200,30 @@
 
   function setupChannelsTab() {
     if ($('channelsSearchInput')) $('channelsSearchInput').oninput = renderChannels;
+    if ($('channelSearchInput')) {
+      $('channelSearchInput').oninput = () => {
+        if (state.activeChannel) {
+          state.channelRenderLimit = 40;
+          renderChannelPosts(state.activeChannel.id);
+        }
+      };
+    }
+    if ($('channelHeaderTap')) {
+      $('channelHeaderTap').onclick = () => {
+        if (state.activeChannel) openProfileMediaView('channel', state.activeChannel);
+      };
+    }
+    if ($('profileMediaBackBtn')) {
+      $('profileMediaBackBtn').onclick = () => $('profileMediaView').classList.add('hidden');
+    }
+    if ($('pmSearchInput')) $('pmSearchInput').oninput = renderProfileMediaItems;
+    document.querySelectorAll('[data-pm-filter]').forEach((btn) => {
+      btn.onclick = () => {
+        pmContext.filter = btn.dataset.pmFilter;
+        document.querySelectorAll('[data-pm-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderProfileMediaItems();
+      };
+    });
     if ($('createChannelBtn')) $('createChannelBtn').onclick = openCreateChannelModal;
     if ($('channelBackBtn')) {
       $('channelBackBtn').onclick = () => {
@@ -3120,78 +3319,42 @@
     try { history.pushState({ byjr: tag, ts: Date.now() }, ''); } catch {}
   }
 
+  function handleBackStep() {
+    if (!$('lightbox').classList.contains('hidden')) { $('lightbox').classList.add('hidden'); return true; }
+    if (!$('waEmojiPopup').classList.contains('hidden')) { hideWaEmojiPopup(); return true; }
+    if (!$('dynamicModal').classList.contains('hidden')) { closeModal(); return true; }
+    if (!$('chatsDropdown').classList.contains('hidden') || !$('chatRoomDropdown').classList.contains('hidden')) { closeAllDropdowns(); return true; }
+    if (!$('profileMediaView').classList.contains('hidden')) { $('profileMediaView').classList.add('hidden'); return true; }
+    if (state.msgSelectMode) { exitMsgSelectMode(); return true; }
+    if (!$('channelRoomView').classList.contains('hidden')) { $('channelBackBtn').click(); return true; }
+    if (!$('chatRoomView').classList.contains('hidden')) { $('chatBackBtn').click(); return true; }
+    if (!$('dialerView').classList.contains('hidden')) { $('dialerView').classList.add('hidden'); return true; }
+    if (!$('newActionView').classList.contains('hidden')) { $('newActionView').classList.add('hidden'); return true; }
+    if (state.selectMode) { exitSelectMode(); return true; }
+    if (state.user && state.activeTab !== 'chats') {
+      const chatsNav = document.querySelector('.nav-btn[data-tab="chats"]');
+      if (chatsNav) chatsNav.click();
+      return true;
+    }
+    const now = Date.now();
+    if (now - lastBackExitTap > 2000) {
+      lastBackExitTap = now;
+      showToast(state.lang === 'en' ? 'Press back again to exit Byjr' : 'اضغط مرة أخرى للخروج من بيجر');
+      return true;
+    }
+    return false;
+  }
+
+  window.__byjrHandleBack = handleBackStep;
+
   function setupAndroidBackNavigation() {
-    // Seed a sentinel history entry so pressing Back triggers popstate instead of killing the app
     try {
       history.replaceState({ byjr: 'root' }, '');
       history.pushState({ byjr: 'guard' }, '');
     } catch {}
 
     window.addEventListener('popstate', () => {
-      // 1. Close Lightbox
-      if (!$('lightbox').classList.contains('hidden')) {
-        $('lightbox').classList.add('hidden');
-        pushBackState('guard');
-        return;
-      }
-      // 2. Close Modal
-      if (!$('dynamicModal').classList.contains('hidden')) {
-        closeModal();
-        pushBackState('guard');
-        return;
-      }
-      // 3. Close Dropdowns
-      if (!$('chatsDropdown').classList.contains('hidden') || !$('chatRoomDropdown').classList.contains('hidden')) {
-        closeAllDropdowns();
-        pushBackState('guard');
-        return;
-      }
-      // 4. Exit Message Select Mode
-      if (state.msgSelectMode) {
-        exitMsgSelectMode();
-        pushBackState('guard');
-        return;
-      }
-      // 5. Close Chat Room or Channel Room
-      if (!$('channelRoomView').classList.contains('hidden')) {
-        $('channelBackBtn').click();
-        pushBackState('guard');
-        return;
-      }
-      if (!$('chatRoomView').classList.contains('hidden')) {
-        $('chatBackBtn').click();
-        pushBackState('guard');
-        return;
-      }
-      // 6. Close Dialer or New Action Page
-      if (!$('dialerView').classList.contains('hidden')) {
-        $('dialerView').classList.add('hidden');
-        pushBackState('guard');
-        return;
-      }
-      if (!$('newActionView').classList.contains('hidden')) {
-        $('newActionView').classList.add('hidden');
-        pushBackState('guard');
-        return;
-      }
-      // 7. Exit Chat List Select Mode
-      if (state.selectMode) {
-        exitSelectMode();
-        pushBackState('guard');
-        return;
-      }
-      // 8. If on another tab (Calls / Contacts / Settings), return to Chats tab first
-      if (state.user && state.activeTab !== 'chats') {
-        const chatsNav = document.querySelector('.nav-btn[data-tab="chats"]');
-        if (chatsNav) chatsNav.click();
-        pushBackState('guard');
-        return;
-      }
-      // 9. Already on main Chats screen: Double-tap Back within 2 seconds to exit
-      const now = Date.now();
-      if (now - lastBackExitTap > 2000) {
-        lastBackExitTap = now;
-        showToast(state.lang === 'en' ? 'Press back again to exit Byjr' : 'اضغط مرة أخرى للخروج من بيجر');
+      if (handleBackStep()) {
         pushBackState('guard');
       }
     });

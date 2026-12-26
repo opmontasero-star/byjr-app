@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="/assets/styles.css" />
+  <link rel="stylesheet" href="/assets/styles.css?v=1.2.0" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -386,10 +386,12 @@
         <button id="deleteSelectedMsgsBtn" class="icon-btn danger" title="حذف">🗑️</button>
       </div>
       <button id="chatBackBtn" class="icon-btn" title="رجوع">➜</button>
-      <div id="chatPeerAvatar" class="avatar"></div>
-      <div class="chat-peer-meta">
-        <h3 id="chatPeerName">...</h3>
-        <span id="chatPeerStatus" class="peer-status">...</span>
+      <div id="chatPeerHeaderTap" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer;" title="عرض الملف الشخصي والوسائط المشتركة">
+        <div id="chatPeerAvatar" class="avatar"></div>
+        <div class="chat-peer-meta">
+          <h3 id="chatPeerName">...</h3>
+          <span id="chatPeerStatus" class="peer-status">...</span>
+        </div>
       </div>
       <div class="chat-room-actions">
         <button id="chatAudioCallBtn" class="icon-btn" title="اتصال صوتي">📞</button>
@@ -448,13 +450,19 @@
   <section id="channelRoomView" class="fullscreen-view hidden">
     <header class="chat-room-header">
       <button id="channelBackBtn" class="icon-btn" title="رجوع">➜</button>
-      <div id="channelRoomAvatar" class="avatar"></div>
-      <div class="chat-peer-meta">
-        <h3 id="channelRoomTitle">...</h3>
-        <span id="channelRoomSub" class="peer-status">...</span>
+      <div id="channelHeaderTap" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer;" title="معلومات القناة والوسائط">
+        <div id="channelRoomAvatar" class="avatar"></div>
+        <div class="chat-peer-meta">
+          <h3 id="channelRoomTitle">...</h3>
+          <span id="channelRoomSub" class="peer-status">...</span>
+        </div>
       </div>
       <button id="channelSubscribeBtn" class="btn btn-primary btn-sm" type="button">اشتراك</button>
     </header>
+
+    <div class="search-bar-wrap" style="background:var(--surface);border-bottom:1px solid var(--border);padding:8px 12px;">
+      <input id="channelSearchInput" type="search" class="search-input" placeholder="🔍 ابحث في القناة عن أي زامل أو ملف أو منشور..." />
+    </div>
 
     <div id="channelPostsContainer" class="chat-messages wallpaper-byjr"></div>
 
@@ -601,11 +609,38 @@
     <button type="button" class="wa-em" data-em="🙏">🙏</button>
   </div>
 
+  <!-- ========================================================= -->
+  <!-- FULLSCREEN PROFILE & SHARED MEDIA / SEARCH VIEWER -->
+  <!-- ========================================================= -->
+  <section id="profileMediaView" class="fullscreen-view hidden">
+    <header class="subpage-header">
+      <button id="profileMediaBackBtn" class="icon-btn" title="رجوع">➜</button>
+      <h3 id="profileMediaHeaderTitle">الملف الشخصي والوسائط</h3>
+    </header>
+    <div style="flex:1;overflow-y:auto;padding:16px;">
+      <div class="center-text" style="margin-bottom:16px;">
+        <div id="pmAvatar" class="avatar avatar-xl" style="margin:0 auto 10px;"></div>
+        <h2 id="pmName" style="font-size:20px;">...</h2>
+        <p id="pmSub" class="muted" style="margin-top:4px;"></p>
+      </div>
+      <div class="search-bar-wrap" style="padding:0 0 12px;">
+        <input id="pmSearchInput" type="search" class="search-input" placeholder="🔍 ابحث في الرسائل والملفات والصوتيات..." />
+      </div>
+      <div class="auth-tabs" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px;">
+        <button class="auth-tab active" type="button" data-pm-filter="all">الكل</button>
+        <button class="auth-tab" type="button" data-pm-filter="audio">صوتيات</button>
+        <button class="auth-tab" type="button" data-pm-filter="image">صور</button>
+        <button class="auth-tab" type="button" data-pm-filter="video">فيديو</button>
+      </div>
+      <div id="pmItemsList" class="item-list" style="gap:10px;"></div>
+    </div>
+  </section>
+
   <!-- Image Lightbox -->
   <div id="lightbox" class="modal-overlay hidden">
     <img id="lightboxImg" class="lightbox-img" alt="صورة" />
   </div>
 
-  <script src="/assets/app.js"></script>
+  <script src="/assets/app.js?v=1.2.0"></script>
 </body>
 </html>

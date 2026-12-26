@@ -1,20 +1,16 @@
-const CACHE_NAME = 'pager-cache-v1';
-const ASSETS = ['/', '/manifest.json', '/assets/styles.css', '/assets/app.js', '/assets/icon.svg'];
-
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).catch(() => {}));
+// Network-first / cache-purging Service Worker so ALL users always receive live updates immediately
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.url.includes('/api/') || e.request.url.includes('/uploads/') || e.request.url.includes('/ws')) {
-    return;
-  }
-  e.respondWith(
-    fetch(e.request).catch(() => caches.match(e.request))
-  );
+  // Always fetch fresh from network (no stale cached app.js/styles.css)
+  return;
 });

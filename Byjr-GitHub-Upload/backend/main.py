@@ -4,6 +4,8 @@ import os
 import re
 import secrets
 import sqlite3
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
@@ -15,12 +17,13 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     UploadFile,
     WebSocket,
     WebSocketDisconnect,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -53,6 +56,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def no_cache_app_assets(request: Request, call_next):
+    response = await call_next(request)
+    p = request.url.path
+    if p in {"/", "/app", "/download", "/sw.js", "/manifest.json"} or p.endswith((".js", ".css")):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
 
 # Mount uploads directory
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
@@ -2081,6 +2095,48 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
         await manager.disconnect(user_id, ws)
     except Exception:
         await manager.disconnect(user_id, ws)
+
+
+@app.get("/api/audio/{asset_name}")
+def stream_channel_audio(asset_name: str, range_header: Optional[str] = Header(default=None, alias="Range")):
+    """Streams GitHub Release MP3 audio with proper Content-Type: audio/mpeg & HTTP Range support for Android WebView."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+\.mp3", asset_name):
+        raise HTTPException(status_code=400, detail="اسم ملف غير صالح")
+
+    cdn_url = f"https://github.com/opmontasero-star/byjr-app/releases/download/zawamel-v1/{asset_name}"
+    req_headers = {"User-Agent": "Byjr-Audio-Player"}
+    if range_header:
+        req_headers["Range"] = range_header
+
+    try:
+        upstream = urllib.request.urlopen(urllib.request.Request(cdn_url, headers=req_headers), timeout=30)
+    except urllib.error.HTTPError as e:
+        raise HTTPException(status_code=e.code, detail="تعذر تحميل الملف الصوتي")
+    except Exception:
+        raise HTTPException(status_code=502, detail="تعذر الاتصال بخادم الصوتيات")
+
+    status_code = getattr(upstream, "status", 200)
+    resp_headers = {
+        "Content-Type": "audio/mpeg",
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=86400",
+    }
+    for h in ("Content-Length", "Content-Range"):
+        val = upstream.headers.get(h)
+        if val:
+            resp_headers[h] = val
+
+    def iter_chunks():
+        try:
+            while True:
+                chunk = upstream.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            upstream.close()
+
+    return StreamingResponse(iter_chunks(), status_code=status_code, media_type="audio/mpeg", headers=resp_headers)
 
 
 # ---------------------------------------------------------------------------
