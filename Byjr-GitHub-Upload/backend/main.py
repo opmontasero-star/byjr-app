@@ -1469,41 +1469,27 @@ async def _validate_and_broadcast_message(
             },
         )
 
-    # 24/7 Smart Admin Bot Auto-Responder & Bug-Report Ticket Recorder!
+    # 24/7 Smart Conversational Admin Bot Auto-Responder (varied, detailed, non-repeating!)
     if conv["type"] == "direct" and msg_type == "text":
         bot_row = conn.execute("SELECT id FROM users WHERE is_bot = 1 LIMIT 1").fetchone()
         if bot_row and sender["id"] != bot_row["id"] and bot_row["id"] in member_ids:
-            low = content.lower()
-            # Instant helpful FAQ answers for common how-to questions
-            faq_reply = None
-            if any(k in low for k in ("خلفي", "مظهر", "لون", "داكن", "فاتح")):
-                faq_reply = "🎨 لتغيير خلفية المحادثة أو المظهر: افتح تبويب «الإعدادات» ← «المظهر وخلفية المحادثة» واختر خلفية جاهزة أو صورة من معرضك!"
-            elif any(k in low for k in ("لغة", "انجليزي", "english", "language")):
-                faq_reply = "🌐 لتغيير لغة التطبيق بين العربية والإنجليزية: افتح «الإعدادات» ← «اللغة / Language»."
-            elif any(k in low for k in ("حذف", "امسح")) and any(k in low for k in ("رسال", "محادث")):
-                faq_reply = "🗑️ لحذف رسالة معيّنة: اضغط ضغطة مطوّلة على الرسالة ← اضغط أيقونة السلة (🗑️) واختر «حذف من عندي فقط» أو «حذف من كلا الجهتين»."
-            elif any(k in low for k in ("صورة", "ملف شخصي", "بروفايل")):
-                faq_reply = "📷 لتغيير صورة ملفك الشخصي: افتح تبويب «الإعدادات» واضغط مباشرة على صورتك أو زر «📷 صورة» لاختيار صورة من المعرض."
-
-            # Record support ticket for developer/AI agent auto-fix queue
-            cur_t = conn.execute(
-                """
-                INSERT INTO support_tickets (user_id, conversation_id, message, status, created_at)
-                VALUES (?, ?, ?, 'open', ?)
-                """,
-                (sender["id"], conversation_id, content, utc_now()),
+            bot_reply_tpl, should_log_ticket = build_smart_bot_reply(
+                conn, conversation_id, bot_row["id"], sender, content
             )
-            ticket_id = cur_t.lastrowid
-            conn.commit()
-
-            if faq_reply:
-                bot_reply = f"{faq_reply}\n\n📋 كما تم تسجيل رسالتك كتذكرة رقم #{ticket_id} للمتابعة التلقائية إن كنت تواجه مشكلة تقنية."
-            else:
-                bot_reply = (
-                    f"👋 أهلاً بك يا {sender['display_name']}!\n"
-                    f"✅ تم استلام بلاغك بنجاح (تذكرة رقم #{ticket_id}).\n"
-                    f"🤖 تم تحويل المشكلة تلقائياً إلى نظام الإصلاح والتحديث الذكي، وبمجرد إصلاحها ستصلك رسالة مخصصة هنا مباشرة لإبلاغك! 💙"
+            if should_log_ticket:
+                cur_t = conn.execute(
+                    """
+                    INSERT INTO support_tickets (user_id, conversation_id, message, status, created_at)
+                    VALUES (?, ?, ?, 'open', ?)
+                    """,
+                    (sender["id"], conversation_id, content, utc_now()),
                 )
+                ticket_id = cur_t.lastrowid
+                conn.commit()
+                bot_reply = bot_reply_tpl.replace("{ticket_id}", str(ticket_id))
+            else:
+                bot_reply = bot_reply_tpl
+
             res_bot = send_admin_bot_message_sync(conn, sender["id"], bot_reply)
             if res_bot:
                 b_conv_id, b_msg = res_bot
@@ -1517,6 +1503,152 @@ async def _validate_and_broadcast_message(
                 )
 
     return serialize_message(conn, msg_row, sender["id"])
+
+
+def _pick_non_repeating(options: list[str], recent_bot_texts: list[str]) -> str:
+    """Pick a reply variant that was NOT used in recent Admin Bot messages in this conversation."""
+    fresh = [opt for opt in options if not any(opt[:28] in prev for prev in recent_bot_texts)]
+    pool = fresh if fresh else options
+    return secrets.choice(pool)
+
+
+def build_smart_bot_reply(
+    conn: sqlite3.Connection,
+    conversation_id: int,
+    bot_id: int,
+    sender: sqlite3.Row,
+    content: str,
+) -> tuple[str, bool]:
+    """Generate a professional, detailed, context-aware, non-repeating Arabic reply.
+    Returns (reply_text, should_create_ticket)."""
+    name = (sender["display_name"] or "صديقي").strip()
+    low = content.strip().lower()
+    snippet = content.strip()[:75]
+    recent_rows = conn.execute(
+        "SELECT content FROM messages WHERE conversation_id = ? AND sender_id = ? ORDER BY id DESC LIMIT 6",
+        (conversation_id, bot_id),
+    ).fetchall()
+    recent = [r["content"] or "" for r in recent_rows]
+
+    # 1) Pure greetings (no bug ticket needed)
+    greetings = ("السلام", "مرحبا", "مرحباً", "اهلا", "أهلا", "أهلاً", "هلا", "هاي", "hello", "hi", "صباح", "مساء", "كيف حالك", "كيفك")
+    if len(low) <= 28 and any(g in low for g in greetings) and not any(w in low for w in ("مشكلة", "عطل", "خطأ", "لايعمل", "لا يعمل", "معلق", "مايفتح", "لايفتح")):
+        reply = _pick_non_repeating(
+            [
+                f"أهلاً وسهلاً بك يا {name} 👋 يسعدني تواصلك معي! أخبرني بالتفصيل بما تواجهه أو أي ميزة تود الاستفسار عنها وسأساعدك فوراً.",
+                f"مرحباً يا {name} 💙 أنا معك الآن على مدار الساعة — اشرح لي المشكلة أو السؤال الذي لديك وسأتابع معك خطوة بخطوة.",
+                f"حيّاك الله يا {name} ✨ تفضّل بطرح سؤالك أو وصف أي خلل لاحظته في بيجر، وسأقوم بتحليله ومعالجته لك بكل اهتمام.",
+                f"يا هلا بك يا {name} 🌟 كيف يمكنني خدمتك اليوم؟ سواء كانت لديك ملاحظة تقنية أو اقتراح تحسين، أنا أستمع إليك.",
+            ],
+            recent,
+        )
+        return reply, False
+
+    # 2) Pure thanks / closing
+    thanks = ("شكرا", "شكراً", "مشكور", "يعطيك العاف", "تسلم", "ممتاز", "تمام", "احسنت", "أحسنت", "رائع", "thanks", "ok")
+    if len(low) <= 32 and any(t in low for t in thanks) and not any(w in low for w in ("مشكلة", "عطل", "لكن", "بس", "خطأ", "ما")):
+        reply = _pick_non_repeating(
+            [
+                f"العفو يا {name} 💙 هذا واجبنا دائماً! إذا ظهرت لك أي ملاحظة أخرى لاحقاً لا تتردد في مراسلتي في أي وقت.",
+                f"يسعدني جداً أنني استطعت مساعدتك يا {name} 🌟 نتمنى لك تجربة رائعة وسلسة على تطبيق بيجر!",
+                f"على الرحب والسعة يا {name} ✨ أنا متواجد هنا دائماً لخدمتك ومتابعة أي استفسار جديد.",
+            ],
+            recent,
+        )
+        return reply, False
+
+    # 3) Topic-specific detailed professional responses + varied framing
+    openings = [
+        f"أهلاً بك يا {name}، قرأت رسالتك بعناية حول «{snippet}».",
+        f"شكراً لتواصلك وتوضيحك يا {name} بخصوص «{snippet}».",
+        f"اطّلعت الآن على تفاصيل ملاحظتك يا {name} («{snippet}») وأقدّر حرصك على إبلاغنا.",
+        f"مرحباً يا {name}، استلمت شرحك بخصوص «{snippet}» وأتابع الأمر معك مباشرة.",
+    ]
+    opening = _pick_non_repeating(openings, recent)
+
+    detail = ""
+    followup = ""
+
+    if any(k in low for k in ("مكالم", "اتصال", "صوت", "مايسمع", "ما يسمع", "ميكروفون", "كاميرا", "فيديو")):
+        detail = (
+            "📞 بخصوص المكالمات والصوت:\n"
+            "• تأكد أولاً من منح تطبيق بيجر صلاحية الميكروفون من إعدادات الهاتف.\n"
+            "• داخل شاشة المكالمة يمكنك الضغط على زر مكبر الصوت (🔊) لرفع وضوح الصوت، كما يقوم التطبيق تلقائياً بالتبديل إلى الجسر الصوتي المشفّر عند ضعف الشبكة."
+        )
+        followup = "هل يحدث هذا الأمر في المكالمات الصوتية فقط أم الفيديو أيضاً، وهل يظهر لك عدّاد وقت المكالمة؟"
+    elif any(k in low for k in ("زامل", "زوامل", "قناة", "قنوات", "عيسى", "سالم", "تنزيل", "تحميل")):
+        detail = (
+            "🎵 بخصوص القنوات والزوامل:\n"
+            "• لتشغيل أي زامل في الخلفية اضغط على زر التشغيل مباشرة وسيستمر حتى أثناء تنقلك داخل التطبيق.\n"
+            "• لتنزيل أي زامل بصيغة MP3 على جهازك، اضغط على النقاط الثلاث (⋮) بجانب الزامل ← «⬇️ تنزيل الزامل على الجهاز» وستجده في مجلد التنزيلات (Downloads)."
+        )
+        followup = "إذا كان هناك زامل معيّن لا يشتغل أو لا ينزل معك، اكتب لي اسمه وسأفحصه فوراً."
+    elif any(k in low for k in ("حال", "حالات", "ستوري", "قص", "مشاهد")):
+        detail = (
+            "⭕ بخصوص الحالات والقصص (24 ساعة):\n"
+            "• تظهر لك حالات جهات اتصالك والمستخدمين الذين تتواصل معهم فقط، وتختفي تلقائياً بعد 24 ساعة.\n"
+            "• يمكنك التفاعل بالإيموجي أو كتابة رسالة إعجاب مباشرة أسفل أي حالة لتصل فوراً إلى محادثة صاحبها."
+        )
+        followup = "هل المشكلة في نشر حالتك الجديدة أم في ظهور حالات جهات اتصالك؟"
+    elif any(k in low for k in ("حذف", "امسح", "تعديل", "رد", "توجيه")):
+        detail = (
+            "💬 بخصوص إدارة الرسائل (حذف / تعديل / رد / توجيه):\n"
+            "• اضغط ضغطة مطوّلة على أي رسالة لتظهر لك أدوات التحديد بالأعلى: رد (↩️)، تعديل لرسائلك (✏️)، إعادة توجيه (↪️)، تثبيت (📌)، وحذف (🗑️).\n"
+            "• رسائلك أنت يمكنك حذفها من عندك فقط أو من كلا الجهتين، أما رسائل الطرف الآخر فيمكنك حذفها من عندك فقط حفاظاً على الخصوصية."
+        )
+        followup = "أخبرني إذا كان أحد هذه الأزرار لا يستجيب معك بالشكل المطلوب."
+    elif any(k in low for k in ("جهات", "جهة اتصال", "ارقام", "أرقام", "دعوة", "مفضل")):
+        detail = (
+            "👥 بخصوص جهات الاتصال والمفضلة:\n"
+            "• أي شخص تتراسل معه يظهر تلقائياً في «💬 جهات بيجر»، ويمكنك تمييزه بنجمة للمفضلة (⭐) أو تثبيته بالضغط المطوّل.\n"
+            "• ولدعوة أصدقائك من هاتفك، افتح تبويب «📱 جهات الهاتف» داخل صفحة جهات الاتصال واضغط «📩 دعوة» بجانب أي اسم."
+        )
+        followup = "هل تواجه صعوبة في إضافة رقم معيّن أم في عرض جهات اتصال الهاتف؟"
+    elif any(k in low for k in ("خلفي", "مظهر", "لون", "داكن", "فاتح", "لغة", "انجليزي", "صورة", "بروفايل")):
+        detail = (
+            "🎨 بخصوص التخصيص والمظهر والملف الشخصي:\n"
+            "• لتغيير خلفية المحادثة أو المظهر الفاتح/الداكن: «الإعدادات» ← «المظهر وخلفية المحادثة».\n"
+            "• لتغيير اللغة: «الإعدادات» ← «اللغة / Language»، ولتغيير صورتك الشخصية اضغط مباشرة على صورتك أعلى الإعدادات."
+        )
+        followup = "أخبرني إن كان التغيير لا يُحفظ معك بعد اختياره."
+    elif any(k in low for k in ("اشعار", "إشعار", "تنبيه", "اهتزاز")):
+        detail = (
+            "🔔 بخصوص الإشعارات والتنبيهات:\n"
+            "• تأكد من تفعيل الإشعارات داخل «الإعدادات» ← «الإشعارات»، وكذلك السماح لإشعارات تطبيق بيجر من إعدادات نظام هاتفك."
+        )
+        followup = "هل الإشعارات لا تصل تماماً أم تصل بدون صوت/اهتزاز؟"
+    elif any(k in low for k in ("بحث", "ابحث", "رسالة قديم")):
+        detail = (
+            "🔎 بخصوص البحث السريع:\n"
+            "• يمكنك كتابة أي كلمة أو جزء من أي رسالة في خانة البحث أعلى تبويب «الرسائل»، وسيعرض لك التطبيق كل الرسائل المطابقة مع إمكانية الانتقال المباشر للرسالة بضغطة واحدة."
+        )
+        followup = "هل هناك رسالة محددة لم تظهر لك في نتائج البحث؟"
+    else:
+        detail = _pick_non_repeating(
+            [
+                "🔍 قمت بتحليل وصفك وتسجيل كافة تفاصيله بدقة ليتم فحصها ومعالجتها على جميع الأجهزة.",
+                "🛠️ أخذت ملاحظتك بعين الاعتبار بالكامل وتمت إضافتها مباشرة إلى قائمة الفحص والإصلاح التقني.",
+                "⚙️ وصلتني الفكرة بوضوح، وسيتم التحقق من السبب التقني وإطلاق الإصلاح تلقائياً لجميع المستخدمين فور جاهزيته.",
+            ],
+            recent,
+        )
+        followup = _pick_non_repeating(
+            [
+                "للمساعدة في تسريع الحل: في أي صفحة داخل التطبيق حدثت معك هذه المشكلة تحديداً؟",
+                "إذا كان بإمكانك ذكر الخطوة التي قمت بها قبل ظهور المشكلة فسيكون ذلك مفيداً جداً لتسريع المعالجة.",
+                "هل تتكرر معك المشكلة في كل مرة أم ظهرت مرة واحدة فقط؟",
+            ],
+            recent,
+        )
+
+    closings = [
+        "📋 تم فتح متابعة خاصة برقم #{ticket_id}، وسأرسل لك إشعاراً هنا فور الانتهاء من المعالجة.",
+        "✅ سجّلت بلاغك تحت الرقم المرجعي #{ticket_id} للمتابعة المستمرة، وسأبلغك شخصياً بمجرد اكتمال الإصلاح.",
+        "🧾 تم توثيق طلبك برقم #{ticket_id} وتحويله للمعالجة التلقائية — سأوافيك بالتحديث فور جاهزيته 💙",
+    ]
+    closing = _pick_non_repeating(closings, recent)
+    full_reply = f"{opening}\n\n{detail}\n\n{followup}\n\n{closing}"
+    return full_reply, True
 
 
 @app.post("/api/conversations/{conversation_id}/messages")
