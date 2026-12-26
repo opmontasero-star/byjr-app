@@ -866,7 +866,8 @@
           await loadConversations();
           if (state.activeConv && state.activeConv.id === data.conversation_id) {
             appendMessageToUI(data.message);
-          } else if (data.message && !data.message.is_mine) {
+          }
+          if (data.message && !data.message.is_mine && (document.hidden || !state.activeConv || state.activeConv.id !== data.conversation_id)) {
             const preview =
               data.message.msg_type === 'voice'
                 ? '🎤 رسالة صوتية'

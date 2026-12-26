@@ -765,16 +765,63 @@ def restore_session(req: RestoreSessionReq):
 
 
 @app.post("/api/auth/logout")
-def logout(authorization: Optional[str] = Header(default=None)):
+async def logout(authorization: Optional[str] = Header(default=None)):
     if authorization:
         token = authorization.replace("Bearer ", "").strip()
         conn = get_conn()
         try:
+            u = get_user_by_token(conn, token)
             conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
             conn.commit()
+            if u and not u["is_owner"] and not u["is_bot"]:
+                owner_row = conn.execute("SELECT id FROM users WHERE is_owner = 1 LIMIT 1").fetchone()
+                if owner_row:
+                    alert_txt = (
+                        f"🔔 تنبيه للمالك:\n"
+                        f"قام المستخدم «{u['display_name']}» (الرقم: {u['pager_number']}) بتسجيل الخروج من حسابه في بيجر."
+                    )
+                    res_bot = send_admin_bot_message_sync(conn, owner_row["id"], alert_txt)
+                    if res_bot:
+                        b_conv_id, b_msg = res_bot
+                        await manager.send_to_user(
+                            owner_row["id"],
+                            {"event": "new_message", "conversation_id": b_conv_id, "message": b_msg},
+                        )
         finally:
             conn.close()
     return {"ok": True}
+
+
+@app.get("/api/owner/users")
+def owner_list_all_users(user: sqlite3.Row = Depends(current_user)):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="هذه الصلاحية مخصصة لمالك التطبيق فقط")
+    conn = get_conn()
+    try:
+        online_ids = manager.online_user_ids()
+        rows = conn.execute(
+            "SELECT id, pager_number, display_name, username, is_verified, is_owner, is_bot, last_seen, created_at FROM users ORDER BY id ASC"
+        ).fetchall()
+        return {
+            "total": len(rows),
+            "users": [
+                {
+                    "id": r["id"],
+                    "display_name": r["display_name"],
+                    "pager_number": r["pager_number"],
+                    "username": r["username"] or "",
+                    "is_online": r["id"] in online_ids,
+                    "is_verified": bool(r["is_verified"]),
+                    "is_owner": bool(r["is_owner"]),
+                    "is_bot": bool(r["is_bot"]),
+                    "last_seen": r["last_seen"],
+                    "created_at": r["created_at"],
+                }
+                for r in rows
+            ],
+        }
+    finally:
+        conn.close()
 
 
 @app.get("/api/auth/me")

@@ -8,6 +8,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.RingtoneManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -70,13 +73,14 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
-    private static final String CHANNEL_ID = "byjr_messages";
+    private static final String CHANNEL_ID = "byjr_messages_v2";
     private static final String PREFS_NAME = "byjr_native_store";
     private static final String SERVICE_ID = "com.pager.chatapp.nearby";
     private static final String ONLINE_URL = "https://byjr-app-3.onrender.com/app";
     private static final String OFFLINE_URL = "file:///android_asset/public/index.html?offline=1";
     private static final int REQ_NEARBY_PERMS = 9042;
     private static final int REQ_CONTACTS_PERM = 9043;
+    private static final int REQ_NOTIF_PERM = 9044;
     private static final int LAN_UDP_PORT = 45454;
     private static final int LAN_TCP_PORT = 45455;
 
@@ -112,10 +116,15 @@ public class MainActivity extends BridgeActivity {
     private void ensureNotifChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "رسائل بيجر", NotificationManager.IMPORTANCE_HIGH
+                CHANNEL_ID, "رسائل وإشعارات بيجر", NotificationManager.IMPORTANCE_HIGH
             );
             ch.enableVibration(true);
-            ch.setVibrationPattern(new long[]{0, 220, 80, 220});
+            ch.setVibrationPattern(new long[]{0, 180, 70, 180});
+            AudioAttributes aa = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), aa);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
         }
@@ -543,12 +552,18 @@ public class MainActivity extends BridgeActivity {
 
     private void showLocalNotification(String title, String body) {
         try {
-            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    v.vibrate(VibrationEffect.createWaveform(new long[]{0, 220, 80, 220}, -1));
-                } else {
-                    v.vibrate(new long[]{0, 220, 80, 220}, -1);
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            int ringer = am != null ? am.getRingerMode() : AudioManager.RINGER_MODE_NORMAL;
+
+            // Respect phone mode: Normal = light chime + gentle vibration, Vibrate = vibration only, Silent = silent
+            if (ringer != AudioManager.RINGER_MODE_SILENT) {
+                Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (v != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        v.vibrate(VibrationEffect.createWaveform(new long[]{0, 160, 70, 160}, -1));
+                    } else {
+                        v.vibrate(new long[]{0, 160, 70, 160}, -1);
+                    }
                 }
             }
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -559,6 +574,11 @@ public class MainActivity extends BridgeActivity {
                     .setContentText(body != null ? body : "لديك رسالة جديدة")
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true);
+                if (ringer == AudioManager.RINGER_MODE_NORMAL) {
+                    b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+                } else {
+                    b.setSilent(true);
+                }
                 nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
             }
         } catch (Exception ignored) {}
@@ -819,6 +839,10 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ensureNotifChannel();
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
+        }
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView wv = getBridge().getWebView();
             WebSettings settings = wv.getSettings();
