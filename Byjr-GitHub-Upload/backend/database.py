@@ -414,6 +414,9 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
             if "is_favorite" not in c_cols:
                 conn.execute("ALTER TABLE contacts ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0")
+            cp_cols = {r["name"] for r in conn.execute("PRAGMA table_info(channel_posts)").fetchall()}
+            if "external_id" not in cp_cols:
+                conn.execute("ALTER TABLE channel_posts ADD COLUMN external_id TEXT DEFAULT ''")
         else:
             for ddl in (
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT DEFAULT ''",
@@ -424,6 +427,7 @@ def init_db() -> None:
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS expires_at TEXT DEFAULT NULL",
                 "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_pinned INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_favorite INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE channel_posts ADD COLUMN IF NOT EXISTS external_id TEXT DEFAULT ''",
             ):
                 try:
                     conn.execute(ddl)
@@ -623,6 +627,34 @@ def init_db() -> None:
                             )
                 except Exception:
                     pass
+
+            # Ensure official verified channel "قناة المسيرة الفضائية" exists (auto-synced with @almasirah2 on Telegram)
+            ch_masirah = conn.execute("SELECT id FROM channels WHERE title = ?", ("قناة المسيرة الفضائية",)).fetchone()
+            if not ch_masirah:
+                cur_cm = conn.execute(
+                    """
+                    INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        "قناة المسيرة الفضائية",
+                        "الأخبار العاجلة والتغطية المستمرة لحظة بلحظة — قناة المسيرة الفضائية الرسمية على بيجر",
+                        "/assets/channel-masirah.jpg",
+                        "#0b2358",
+                        owner_row["id"],
+                        now,
+                    ),
+                )
+                cm_id = cur_cm.lastrowid
+                conn.execute(
+                    "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+                    (cm_id, owner_row["id"], now),
+                )
+            else:
+                conn.execute(
+                    "UPDATE channels SET is_verified = 1, avatar_url = ? WHERE id = ?",
+                    ("/assets/channel-masirah.jpg", ch_masirah["id"]),
+                )
 
         # Automatic Admin Bot Changelog Broadcast whenever APP_VERSION changes
         ver_row = conn.execute("SELECT value FROM app_meta WHERE key = 'announced_version'").fetchone()

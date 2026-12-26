@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
+import html as html_mod
 import json
 import mimetypes
 import os
@@ -2794,9 +2795,105 @@ async def _scheduled_messages_loop():
             pass
 
 
+TELEGRAM_SYNC_CHANNELS = [
+    ("قناة المسيرة الفضائية", "almasirah2"),
+]
+
+
+def _fetch_telegram_public_posts(username: str) -> list[dict[str, Any]]:
+    url = f"https://t.me/s/{username}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+    raw = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
+    blocks = re.split(r'(?=<div class="tgme_widget_message_wrap)', raw)
+    posts: list[dict[str, Any]] = []
+    for blk in blocks:
+        m_id = re.search(rf'data-post="{re.escape(username)}/(\d+)"', blk)
+        if not m_id:
+            continue
+        post_id = m_id.group(1)
+        text = ""
+        m_txt = re.search(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', blk, re.S)
+        if m_txt:
+            t = re.sub(r'<br\s*/?>', '\n', m_txt.group(1))
+            t = re.sub(r'<[^>]+>', '', t)
+            text = html_mod.unescape(t).strip()
+        img_url = ""
+        m_img = re.search(r"tgme_widget_message_photo_wrap[^>]*style=\"[^\"]*background-image:url\('([^']+)'\)", blk)
+        if m_img:
+            img_url = html_mod.unescape(m_img.group(1)).strip()
+        dt = ""
+        m_dt = re.search(r'datetime="([^"]+)"', blk)
+        if m_dt:
+            dt = m_dt.group(1).strip()
+        if text or img_url:
+            posts.append(
+                {
+                    "external_id": f"tg:{username}:{post_id}",
+                    "post_id": int(post_id),
+                    "content": text,
+                    "media_url": img_url,
+                    "created_at": dt or utc_now(),
+                }
+            )
+    posts.sort(key=lambda x: x["post_id"])
+    return posts
+
+
+def sync_telegram_channels_once() -> int:
+    """Pull latest posts from linked public Telegram channels without duplicates."""
+    inserted = 0
+    for ch_title, tg_user in TELEGRAM_SYNC_CHANNELS:
+        try:
+            tg_posts = _fetch_telegram_public_posts(tg_user)
+        except Exception:
+            continue
+        if not tg_posts:
+            continue
+        conn = get_conn()
+        try:
+            ch = conn.execute("SELECT id, owner_id FROM channels WHERE title = ?", (ch_title,)).fetchone()
+            if not ch:
+                continue
+            existing_ext = {
+                r["external_id"]
+                for r in conn.execute(
+                    "SELECT external_id FROM channel_posts WHERE channel_id = ? AND external_id != ''",
+                    (ch["id"],),
+                ).fetchall()
+            }
+            for p in tg_posts:
+                if p["external_id"] in existing_ext:
+                    continue
+                ptype = "image" if p["media_url"] else "text"
+                conn.execute(
+                    """
+                    INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, media_url, media_size, external_id, created_at)
+                    VALUES (?, ?, ?, '', ?, ?, 0, ?, ?)
+                    """,
+                    (ch["id"], ch["owner_id"], ptype, p["content"], p["media_url"], p["external_id"], p["created_at"]),
+                )
+                inserted += 1
+            if inserted:
+                conn.commit()
+        finally:
+            conn.close()
+    return inserted
+
+
+async def _telegram_channels_sync_loop():
+    await asyncio.sleep(3)
+    while True:
+        try:
+            await asyncio.to_thread(sync_telegram_channels_once)
+        except Exception:
+            pass
+        await asyncio.sleep(60)
+
+
 @app.on_event("startup")
 async def _start_background_scheduler():
     asyncio.create_task(_scheduled_messages_loop())
+    asyncio.create_task(_telegram_channels_sync_loop())
 
 
 # --- Stories / Statuses (24h — Contacts Only + Reactions & Like Replies) ---
