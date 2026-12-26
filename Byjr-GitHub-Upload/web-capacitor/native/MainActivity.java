@@ -139,10 +139,8 @@ public class MainActivity extends BridgeActivity {
                 Network nw = cm.getActiveNetwork();
                 if (nw == null) return false;
                 NetworkCapabilities caps = cm.getNetworkCapabilities(nw);
-                if (caps == null) return false;
-                // Require BOTH INTERNET and VALIDATED so offline Wi-Fi/Hotspot without real internet boots offline immediately!
-                return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                // Do NOT require NET_CAPABILITY_VALIDATED: on Wi-Fi with '!' icon (gstatic blocked), real internet still works!
+                return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
             }
             return cm.getActiveNetworkInfo() != null && cm.getActiveNetworkInfo().isConnected();
         } catch (Exception e) {
@@ -881,6 +879,7 @@ public class MainActivity extends BridgeActivity {
         }
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView wv = getBridge().getWebView();
+            wv.setBackgroundColor(0xFF040B24);
             WebSettings settings = wv.getSettings();
             settings.setCacheMode(isNetworkAvailable() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
             settings.setMediaPlaybackRequiresUserGesture(false);

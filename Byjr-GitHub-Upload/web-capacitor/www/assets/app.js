@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.3';
-  const CLIENT_BUILD = '20261227-01';
+  const CLIENT_BUILD = '20261227-02';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -5755,8 +5755,13 @@
     setupSettingsTab();
     setupCallControls();
 
-    // If booted offline (zero internet on phone), open full Byjr UI immediately with cached data!
+    // If booted offline, open full Byjr UI immediately with cached data — AND auto-escape to cloud if Render is actually reachable!
     if (state.isOfflineShell || !navigator.onLine) {
+      if (state.isOfflineShell && window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
+        fetch(`${DEFAULT_CLOUD_SERVER}/api/health?t=${Date.now()}`, { cache: 'no-store' })
+          .then((r) => { if (r.ok) window.ByjrNative.openOnlineApp(); })
+          .catch(() => {});
+      }
       const savedProf = loadNativeProfileFallback() || {
         pager_number: String(Math.floor(200000000 + Math.random() * 700000000)),
         display_name: 'مستخدم بيجر',

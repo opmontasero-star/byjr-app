@@ -598,7 +598,7 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-01"
+APP_BUILD = "20261227-02"
 
 
 @app.get("/api/health")
