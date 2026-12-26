@@ -1482,58 +1482,67 @@ html[data-theme="light"] .tab-container {
   }
 }
 
-/* Global Persistent Floating Mini Audio Player */
+/* Global Persistent Ultra-Slim Top Audio Strip (Never blocks chat composer or buttons!) */
 .mini-audio-bar {
   position: fixed;
-  bottom: 72px;
+  top: 62px;
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 20px);
-  max-width: 536px;
-  z-index: 700;
+  width: calc(100% - 16px);
+  max-width: 544px;
+  height: 38px;
+  z-index: 450;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 18px;
-  background: rgba(7, 18, 48, 0.96);
-  border: 1px solid rgba(56, 189, 248, 0.55);
-  box-shadow: 0 12px 32px rgba(0, 10, 42, 0.78);
-  backdrop-filter: blur(14px);
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(7, 18, 48, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 4px 16px rgba(0, 10, 42, 0.55);
+  backdrop-filter: blur(10px);
   color: #fff;
 }
 .mini-audio-btn {
-  width: 42px;
-  height: 42px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: none;
   background: linear-gradient(135deg, #0ea5ff, #2563eb);
   color: #fff;
-  font-size: 18px;
+  font-size: 13px;
   cursor: pointer;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.mini-audio-info { flex: 1; min-width: 0; }
-.mini-audio-title {
+.mini-audio-sm-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e6f3ff;
   font-size: 13px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mini-audio-sm-btn:hover { background: rgba(14, 165, 255, 0.28); }
+.mini-audio-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
   font-weight: 700;
   color: #e6f3ff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-bottom: 4px;
 }
-.mini-audio-progress-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  direction: ltr;
-}
-.mini-audio-time { font-size: 10.5px; color: #9dc2f5; min-width: 34px; }
-.mini-audio-seek { flex: 1; accent-color: #0ea5ff; height: 4px; cursor: pointer; }
+.mini-audio-time { font-size: 11px; color: #9dc2f5; flex-shrink: 0; direction: ltr; }
 .track-play-btn {
   display: inline-flex;
   align-items: center;

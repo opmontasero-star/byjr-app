@@ -58,7 +58,9 @@
       camOff: false,
       startedAtMs: 0,
       timerInterval: null,
+      ringInterval: null,
       pendingOffer: null,
+      pendingIce: [],
     },
   };
 
@@ -66,7 +68,24 @@
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      {
+        urls: 'turn:standard.relay.metered.ca:80',
+        username: 'e8dd65b92aad12a028e8626e',
+        credential: 'uWdWNmkhvyqTWKjT',
+      },
+      {
+        urls: 'turn:standard.relay.metered.ca:443',
+        username: 'e8dd65b92aad12a028e8626e',
+        credential: 'uWdWNmkhvyqTWKjT',
+      },
+      {
+        urls: 'turns:standard.relay.metered.ca:443?transport=tcp',
+        username: 'e8dd65b92aad12a028e8626e',
+        credential: 'uWdWNmkhvyqTWKjT',
+      },
     ],
+    iceCandidatePoolSize: 4,
   };
 
   const WALLPAPERS = [
@@ -380,8 +399,8 @@
     const audioEl = $('globalAudioEl');
     const bar = $('miniAudioBar');
     const toggleBtn = $('miniAudioToggleBtn');
+    const nextBtn = $('miniAudioNextBtn');
     const closeBtn = $('miniAudioCloseBtn');
-    const seekEl = $('miniAudioSeek');
     if (!audioEl || !bar) return;
 
     const syncButtons = () => {
@@ -394,31 +413,31 @@
       });
     };
 
+    const playRandomNextTrack = () => {
+      const audioTracks = (state.channelPosts || []).filter((p) => p.post_type === 'audio' && p.media_url);
+      if (!audioTracks.length) { syncButtons(); return; }
+      const candidates = audioTracks.filter((p) => mediaFullUrl(p.media_url) !== globalAudio.currentUrl);
+      const pool = candidates.length ? candidates : audioTracks;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (pick) window.__playGlobalAudio(pick.media_url, pick.title || 'زامل');
+    };
+
     audioEl.addEventListener('play', syncButtons);
     audioEl.addEventListener('pause', syncButtons);
-    audioEl.addEventListener('ended', syncButtons);
-    audioEl.addEventListener('loadedmetadata', () => {
-      $('miniAudioDur').textContent = formatDuration(audioEl.duration || 0);
-    });
+    // Auto-play a random next zamel when the current one ends!
+    audioEl.addEventListener('ended', playRandomNextTrack);
     audioEl.addEventListener('timeupdate', () => {
       const cur = audioEl.currentTime || 0;
       const dur = audioEl.duration || 0;
-      $('miniAudioCur').textContent = formatDuration(cur);
-      if (dur > 0) {
-        $('miniAudioDur').textContent = formatDuration(dur);
-        seekEl.value = String(Math.floor((cur / dur) * 100));
-      }
+      $('miniAudioCur').textContent = dur > 0 ? `${formatDuration(cur)}/${formatDuration(dur)}` : formatDuration(cur);
     });
-
-    seekEl.oninput = () => {
-      const dur = audioEl.duration || 0;
-      if (dur > 0) audioEl.currentTime = (Number(seekEl.value) / 100) * dur;
-    };
 
     toggleBtn.onclick = () => {
       if (audioEl.paused) audioEl.play().catch(() => {});
       else audioEl.pause();
     };
+
+    if (nextBtn) nextBtn.onclick = playRandomNextTrack;
 
     closeBtn.onclick = () => {
       audioEl.pause();
@@ -441,15 +460,12 @@
       globalAudio.currentTitle = title || 'ملف صوتي';
       $('miniAudioTitle').textContent = `🎵 ${globalAudio.currentTitle}`;
       $('miniAudioCur').textContent = '00:00';
-      $('miniAudioDur').textContent = '...';
-      seekEl.value = '0';
       bar.classList.remove('hidden');
 
       audioEl.src = fullUrl;
-      audioEl.play().catch(() => showToast('اضغط على زر التشغيل في الشريط السفلي'));
+      audioEl.play().catch(() => showToast('اضغط على زر التشغيل في الشريط العلوي'));
       syncButtons();
 
-      // Android / OS MediaSession API so audio keeps playing in background & lock screen!
       if ('mediaSession' in navigator) {
         try {
           navigator.mediaSession.metadata = new MediaMetadata({
@@ -460,6 +476,7 @@
           });
           navigator.mediaSession.setActionHandler('play', () => audioEl.play());
           navigator.mediaSession.setActionHandler('pause', () => audioEl.pause());
+          navigator.mediaSession.setActionHandler('nexttrack', playRandomNextTrack);
           navigator.mediaSession.setActionHandler('stop', () => closeBtn.click());
         } catch {}
       }
@@ -3207,9 +3224,43 @@
     }
   }
 
+  function startRingtone() {
+    stopRingtone();
+    const beep = () => {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, ctx.currentTime);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.6);
+      } catch {}
+    };
+    beep();
+    state.call.ringInterval = setInterval(beep, 2200);
+  }
+
+  function stopRingtone() {
+    if (state.call.ringInterval) {
+      clearInterval(state.call.ringInterval);
+      state.call.ringInterval = null;
+    }
+  }
+
   function createPeerConnection(targetUserId) {
+    if (state.call.pc) {
+      try { state.call.pc.close(); } catch {}
+    }
     const pc = new RTCPeerConnection(ICE_SERVERS);
     state.call.pc = pc;
+    state.call.pendingIce = state.call.pendingIce || [];
 
     if (state.call.localStream) {
       state.call.localStream.getTracks().forEach((track) => pc.addTrack(track, state.call.localStream));
@@ -3227,15 +3278,40 @@
     };
 
     pc.ontrack = (e) => {
-      const [stream] = e.streams;
-      if (stream) {
-        state.call.remoteStream = stream;
+      const stream = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
+      state.call.remoteStream = stream;
+      const isVideo = state.call.callType === 'video' || state.call.callType === 'group_video';
+      // Always route remote audio to dedicated <audio> element and explicitly call play()!
+      const remoteAudio = $('remoteAudio');
+      if (remoteAudio) {
+        remoteAudio.srcObject = stream;
+        remoteAudio.play().catch(() => {});
+      }
+      if (isVideo) {
         $('remoteVideo').srcObject = stream;
         $('remoteVideo').classList.remove('hidden');
+        $('remoteVideo').play().catch(() => {});
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') {
+        stopRingtone();
+        if (!state.call.startedAtMs) startCallTimer();
+      } else if (pc.connectionState === 'failed') {
+        $('callStatusText').textContent = 'ضعف في الشبكة — جاري إعادة التوصيل...';
       }
     };
 
     return pc;
+  }
+
+  async function flushPendingIce(pc) {
+    const queue = state.call.pendingIce || [];
+    state.call.pendingIce = [];
+    for (const cand of queue) {
+      try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
+    }
   }
 
   function startCallTimer() {
@@ -3273,6 +3349,7 @@
       });
 
       await startLocalMedia(isVideo);
+      if (res.is_target_online) startRingtone();
       loadCalls();
     } catch (err) {
       showToast(err.message);
@@ -3303,6 +3380,7 @@
       });
 
       await startLocalMedia(isVideo);
+      if (res.is_target_online) startRingtone();
       loadCalls();
     } catch (err) {
       showToast(err.message);
@@ -3332,15 +3410,20 @@
       incoming: true,
       isVideo,
     });
+    startRingtone();
+    if (navigator.vibrate) { try { navigator.vibrate([300, 150, 300, 150, 300]); } catch {} }
     loadCalls();
   }
 
   async function handleCallAcceptedByRemote(data) {
     if (!state.call.active) return;
+    stopRingtone();
+    const isVideo = state.call.callType === 'video' || state.call.callType === 'group_video';
+    if (!state.call.localStream) await startLocalMedia(isVideo);
     const targetId = data.from_user_id || state.call.peerId;
     state.call.peerId = targetId;
     const pc = createPeerConnection(targetId);
-    const offer = await pc.createOffer();
+    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: isVideo });
     await pc.setLocalDescription(offer);
     wsSend({
       event: 'webrtc_offer',
@@ -3348,7 +3431,7 @@
       sdp: offer,
       call_id: state.call.callId,
     });
-    startCallTimer();
+    $('callStatusText').textContent = 'جاري توصيل الصوت...';
     if (state.call.callId) {
       api(`/api/calls/${state.call.callId}/status`, {
         method: 'POST',
@@ -3359,8 +3442,12 @@
 
   async function handleWebRTCOffer(data) {
     if (!state.call.active) return;
+    stopRingtone();
+    const isVideo = state.call.callType === 'video' || state.call.callType === 'group_video';
+    if (!state.call.localStream) await startLocalMedia(isVideo);
     const pc = createPeerConnection(data.from_user_id);
     await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+    await flushPendingIce(pc);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     wsSend({
@@ -3375,16 +3462,23 @@
   async function handleWebRTCAnswer(data) {
     if (state.call.pc && data.sdp) {
       await state.call.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      await flushPendingIce(state.call.pc);
+      startCallTimer();
     }
   }
 
   async function handleWebRTCIce(data) {
-    if (state.call.pc && data.candidate) {
+    if (!data.candidate) return;
+    if (state.call.pc && state.call.pc.remoteDescription) {
       try { await state.call.pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch {}
+    } else {
+      state.call.pendingIce = state.call.pendingIce || [];
+      state.call.pendingIce.push(data.candidate);
     }
   }
 
   function cleanupCall(finalStatus = 'ended') {
+    stopRingtone();
     clearInterval(state.call.timerInterval);
     const durationSec = state.call.startedAtMs ? Math.floor((Date.now() - state.call.startedAtMs) / 1000) : 0;
 
@@ -3402,6 +3496,7 @@
       state.call.localStream.getTracks().forEach((t) => t.stop());
     }
 
+    if ($('remoteAudio')) $('remoteAudio').srcObject = null;
     $('remoteVideo').srcObject = null;
     $('remoteVideo').classList.add('hidden');
     $('localVideo').srcObject = null;
@@ -3425,7 +3520,9 @@
       camOff: false,
       startedAtMs: 0,
       timerInterval: null,
+      ringInterval: null,
       pendingOffer: null,
+      pendingIce: [],
     };
     loadCalls();
   }
