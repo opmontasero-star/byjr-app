@@ -4,11 +4,6 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
-    inputs:
-      server_url:
-        description: 'رابط خادم بيجر السحابي (مثال: https://pager-chat-backend.onrender.com)'
-        required: false
-        default: ''
 
 jobs:
   build-android:
@@ -32,105 +27,101 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Inject Default Cloud Server URL (if provided)
-        if: ${{ github.event.inputs.server_url != '' }}
-        run: |
-          python3 -c "
-          from pathlib import Path
-          p = Path('web-capacitor/www/assets/app.js')
-          txt = p.read_text(encoding='utf-8')
-          url = '${{ github.event.inputs.server_url }}'.rstrip('/')
-          txt = txt.replace(\"localStorage.getItem('pager_server_url') || ''\", f\"localStorage.getItem('pager_server_url') || '{url}'\")
-          p.write_text(txt, encoding='utf-8')
-          "
-
       - name: Install Capacitor & Generate Android Project
-        working-directory: web-capacitor
+        working-directory: Byjr-GitHub-Upload/web-capacitor
         run: |
           npm install
           npx cap add android
           npx cap sync android
 
-      - name: Configure Android Permissions & Byjr Launcher Icons
+      - name: Inject Native Triangle Back Button & Permissions & Byjr Icons
+        working-directory: Byjr-GitHub-Upload/web-capacitor
         run: |
           python3 -m pip install --quiet pillow
-          python3 - << 'EOF'
-          from pathlib import Path
-          from PIL import Image
+          python3 configure_android.py
+          cat > android/app/src/main/java/com/pager/chatapp/MainActivity.java << 'JAVAEOF'
+          package com.pager.chatapp;
 
-          # 1. Inject permissions into AndroidManifest.xml
-          manifest = Path('web-capacitor/android/app/src/main/AndroidManifest.xml')
-          xml = manifest.read_text(encoding='utf-8')
-          perms = [
-              'android.permission.INTERNET',
-              'android.permission.ACCESS_NETWORK_STATE',
-              'android.permission.CAMERA',
-              'android.permission.RECORD_AUDIO',
-              'android.permission.MODIFY_AUDIO_SETTINGS',
-              'android.permission.VIBRATE',
-              'android.permission.POST_NOTIFICATIONS',
-          ]
-          inject = '\n'.join(f'    <uses-permission android:name="{p}" />' for p in perms if p not in xml)
-          if inject:
-              xml = xml.replace('<application', inject + '\n\n    <application', 1)
-          if 'android:usesCleartextTraffic' not in xml:
-              xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
-          manifest.write_text(xml, encoding='utf-8')
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import androidx.activity.OnBackPressedCallback;
+          import com.getcapacitor.BridgeActivity;
 
-          # 2. Generate launcher icons from Byjr logo.jpg
-          logo = Image.open('web-capacitor/www/assets/logo.jpg').convert('RGBA')
-          res_dir = Path('web-capacitor/android/app/src/main/res')
-          sizes = {
-              'mipmap-mdpi': 48,
-              'mipmap-hdpi': 72,
-              'mipmap-xhdpi': 96,
-              'mipmap-xxhdpi': 144,
-              'mipmap-xxxhdpi': 192,
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      WebSettings settings = getBridge().getWebView().getSettings();
+                      settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+                      settings.setMediaPlaybackRequiresUserGesture(false);
+                  }
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          if (getBridge() != null && getBridge().getWebView() != null) {
+                              WebView wv = getBridge().getWebView();
+                              wv.evaluateJavascript(
+                                  "(function(){ return window.__byjrHandleBack ? window.__byjrHandleBack() : false; })()",
+                                  value -> {
+                                      if ("false".equals(value) || "null".equals(value)) {
+                                          finish();
+                                      }
+                                  }
+                              );
+                          } else {
+                              finish();
+                          }
+                      }
+                  });
+              }
           }
-          for folder, sz in sizes.items():
-              d = res_dir / folder
-              d.mkdir(parents=True, exist_ok=True)
-              resized = logo.resize((sz, sz), Image.LANCZOS)
-              for name in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'):
-                  resized.save(d / name, format='PNG')
-          print('Android permissions and Byjr icons configured successfully.')
-          EOF
+          JAVAEOF
 
-      - name: Build Debug APK (for direct phone installation)
-        working-directory: web-capacitor/android
+      - name: Build Debug APK & Release AAB
+        working-directory: Byjr-GitHub-Upload/web-capacitor/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug bundleRelease
 
-      - name: Build Release AAB (for Google Play Store)
-        working-directory: web-capacitor/android
+      - name: Auto-Publish New APK to Live Render Server
         run: |
-          ./gradlew bundleRelease
+          python3 - << 'PYEOF'
+          import json, urllib.request, uuid
+          from pathlib import Path
 
-      - name: Sign Release AAB (when GitHub Secrets are configured)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-        working-directory: web-capacitor/android
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          echo "$KEYSTORE_B64" | base64 --decode > release.keystore
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
-            -keystore release.keystore \
-            -storepass "$KEYSTORE_PASS" \
-            -keypass "$KEY_PASS" \
-            app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+          BASE = "https://byjr-app-3.onrender.com"
+          apk = Path("Byjr-GitHub-Upload/web-capacitor/android/app/build/outputs/apk/debug/app-debug.apk").read_bytes()
+          req = urllib.request.Request(
+              BASE + "/api/auth/login",
+              data=json.dumps({"pager_number": "100000001", "password": "ByjrAdmin2026"}).encode(),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          tok = json.loads(urllib.request.urlopen(req, timeout=60).read())["token"]
+          b = "----ByjrCI" + uuid.uuid4().hex
+          body = (
+              f"--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Byjr-Pager.apk\"\r\n"
+              f"Content-Type: application/vnd.android.package-archive\r\n\r\n"
+          ).encode() + apk + f"\r\n--{b}--\r\n".encode()
+          up = urllib.request.Request(
+              BASE + "/api/owner/upload-apk",
+              data=body,
+              headers={"Authorization": f"Bearer {tok}", "Content-Type": f"multipart/form-data; boundary={b}"},
+              method="POST",
+          )
+          print(urllib.request.urlopen(up, timeout=120).read().decode())
+          PYEOF
 
       - name: Upload Byjr Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Byjr-Android-APK
-          path: web-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+          path: Byjr-GitHub-Upload/web-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Byjr Google Play AAB Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Byjr-GooglePlay-AAB
-          path: web-capacitor/android/app/build/outputs/bundle/release/app-release.aab
+          path: Byjr-GitHub-Upload/web-capacitor/android/app/build/outputs/bundle/release/app-release.aab

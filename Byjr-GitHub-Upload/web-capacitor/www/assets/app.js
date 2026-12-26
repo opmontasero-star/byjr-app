@@ -940,22 +940,46 @@
     if (pop) pop.classList.add('hidden');
   }
 
+  const EXTRA_EMOJIS = [
+    '❤️','👍','🔥','😂','😮','😢','🙏','😍','🥰','🤩','😎','🥳',
+    '👏','🙌','💯','✨','🎉','🤝','💪','🌹','💔','😭','😡','🤯',
+    '🫡','🤲','🕌','🇵🇸','🇾🇪','🎵','🎶','🎙️','⭐','🌟','💎','👑',
+    '✅','❌','⚡','💙','💚','🤍'
+  ];
+
   function showWaEmojiPopup(anchorEl, onPickEmoji) {
     const pop = $('waEmojiPopup');
     if (!pop || !anchorEl) return;
     const rect = anchorEl.getBoundingClientRect();
     const topPos = Math.max(70, rect.top - 58);
-    const centerX = Math.min(window.innerWidth - 165, Math.max(165, rect.left + rect.width / 2));
+    const centerX = Math.min(window.innerWidth - 175, Math.max(175, rect.left + rect.width / 2));
     pop.style.top = `${topPos}px`;
     pop.style.left = `${centerX}px`;
     pop.classList.remove('hidden');
-    pop.querySelectorAll('.wa-em').forEach((btn) => {
+    pop.querySelectorAll('.wa-em[data-em]').forEach((btn) => {
       btn.onclick = async (e) => {
         e.stopPropagation();
         hideWaEmojiPopup();
         await onPickEmoji(btn.dataset.em);
       };
     });
+    const moreBtn = $('waEmojiMoreBtn');
+    if (moreBtn) {
+      moreBtn.onclick = (e) => {
+        e.stopPropagation();
+        hideWaEmojiPopup();
+        openModal(
+          state.lang === 'en' ? 'Choose Emoji' : 'اختر إيموجي للتفاعل',
+          `<div class="more-emoji-grid">${EXTRA_EMOJIS.map((em) => `<button type="button" class="more-emoji-btn" data-more-em="${em}">${em}</button>`).join('')}</div>`
+        );
+        document.querySelectorAll('.more-emoji-btn').forEach((b) => {
+          b.onclick = async () => {
+            closeModal();
+            await onPickEmoji(b.dataset.moreEm);
+          };
+        });
+      };
+    }
   }
 
   function closeAllDropdowns() {
@@ -1422,7 +1446,7 @@
     row.innerHTML = rxList
       .map(
         (r) =>
-          `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-rx-msg="${msg.id}" data-rx-emoji="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
+          `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine just-reacted' : ''}" data-rx-msg="${msg.id}" data-rx-emoji="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
       )
       .join('');
     row.querySelectorAll('.reaction-pill').forEach((pill) => {
@@ -2018,8 +2042,12 @@
     $('channelRoomSub').textContent = `${ch.subscribers_count} مشترك • ${ch.posts_count} منشور`;
 
     const subBtn = $('channelSubscribeBtn');
-    subBtn.textContent = ch.is_subscribed ? 'مشترك ✓' : 'اشتراك';
-    subBtn.className = ch.is_subscribed ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
+    const syncSubUI = () => {
+      subBtn.textContent = state.activeChannel.is_subscribed ? 'مشترك ✓' : 'اشتراك';
+      subBtn.className = state.activeChannel.is_subscribed ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
+      $('channelRoomSub').textContent = `${state.activeChannel.subscribers_count} مشترك • ${state.activeChannel.posts_count} منشور`;
+    };
+    syncSubUI();
     subBtn.onclick = async () => {
       try {
         if (state.activeChannel.is_subscribed) {
@@ -2031,7 +2059,8 @@
           state.activeChannel.is_subscribed = true;
           state.activeChannel.subscribers_count += 1;
         }
-        openChannelRoom(state.activeChannel);
+        // Update ONLY the button & subscriber count in place — ZERO page refresh!
+        syncSubUI();
         loadChannels();
       } catch (err) { showToast(err.message); }
     };
@@ -2064,7 +2093,7 @@
     row.innerHTML = rxList
       .map(
         (r) =>
-          `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-ch-rx="${post.id}" data-ch-em="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
+          `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine just-reacted' : ''}" data-ch-rx="${post.id}" data-ch-em="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
       )
       .join('');
     row.querySelectorAll('[data-ch-rx]').forEach((btn) => {
