@@ -102,6 +102,7 @@ public class MainActivity extends BridgeActivity {
     private DatagramSocket udpSocket;
     private ServerSocket tcpServer;
     private WifiManager.MulticastLock multicastLock;
+    private AudioManager.OnAudioFocusChangeListener audioFocusListener;
 
     static class PeerInfo {
         String pagerNumber;
@@ -679,6 +680,41 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String getNearbyPeers() {
             return buildPeersJsonArray().toString();
+        }
+
+        @JavascriptInterface
+        public void onAudioPlayState(boolean playing) {
+            try {
+                AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (am == null) return;
+                if (audioFocusListener == null) {
+                    audioFocusListener = focusChange -> {
+                        if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+                            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                            runOnUiThread(() -> {
+                                try {
+                                    if (getBridge() != null && getBridge().getWebView() != null) {
+                                        getBridge().getWebView().evaluateJavascript("window.__byjrAudioFocus && window.__byjrAudioFocus('pause_transient');", null);
+                                    }
+                                } catch (Exception ignored) {}
+                            });
+                        } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
+                            runOnUiThread(() -> {
+                                try {
+                                    if (getBridge() != null && getBridge().getWebView() != null) {
+                                        getBridge().getWebView().evaluateJavascript("window.__byjrAudioFocus && window.__byjrAudioFocus('resume');", null);
+                                    }
+                                } catch (Exception ignored) {}
+                            });
+                        }
+                    };
+                }
+                if (playing) {
+                    am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                } else {
+                    am.abandonAudioFocus(audioFocusListener);
+                }
+            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface

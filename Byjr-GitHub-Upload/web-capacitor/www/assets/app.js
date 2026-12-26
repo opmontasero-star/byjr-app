@@ -450,19 +450,71 @@
       }
     };
 
-    audioEl.addEventListener('play', syncButtons);
-    audioEl.addEventListener('pause', syncButtons);
-    // Auto-play a random next zamel when the current one ends!
+    audioEl.addEventListener('play', () => {
+      globalAudio.userPaused = false;
+      syncButtons();
+      try { if (window.ByjrNative && window.ByjrNative.onAudioPlayState) window.ByjrNative.onAudioPlayState(true); } catch {}
+    });
+    audioEl.addEventListener('pause', () => {
+      syncButtons();
+      if (globalAudio.userPaused) {
+        try { if (window.ByjrNative && window.ByjrNative.onAudioPlayState) window.ByjrNative.onAudioPlayState(false); } catch {}
+      }
+    });
+    // Anti-unexpected-stop watchdog: recover automatically if network stalls while user didn't pause
+    audioEl.addEventListener('stalled', () => {
+      if (!globalAudio.userPaused && globalAudio.currentUrl && audioEl.paused) {
+        const pos = audioEl.currentTime || 0;
+        setTimeout(() => {
+          if (!globalAudio.userPaused && audioEl.paused) {
+            try { audioEl.currentTime = pos; audioEl.play().catch(() => {}); } catch {}
+          }
+        }, 900);
+      }
+    });
+    // Native Android AudioFocus callback: pause when an external ad plays, resume from exact position when ad closes!
+    window.__byjrAudioFocus = (action) => {
+      if (action === 'pause_transient') {
+        if (!audioEl.paused) {
+          globalAudio.pausedByFocus = true;
+          audioEl.pause();
+        }
+      } else if (action === 'resume') {
+        if (globalAudio.pausedByFocus && !globalAudio.userPaused && globalAudio.currentUrl) {
+          globalAudio.pausedByFocus = false;
+          audioEl.play().catch(() => {});
+        }
+      }
+    };
+    // Auto-play a random next zamel from the SAME channel when the current one ends!
     audioEl.addEventListener('ended', playRandomNextTrack);
     audioEl.addEventListener('timeupdate', () => {
       const cur = audioEl.currentTime || 0;
       const dur = audioEl.duration || 0;
       $('miniAudioCur').textContent = dur > 0 ? `${formatDuration(cur)}/${formatDuration(dur)}` : formatDuration(cur);
+      // Update live seek slider on the active zamel card
+      document.querySelectorAll('.track-seek-wrap').forEach((wrap) => {
+        if (wrap.dataset.seekUrl === globalAudio.currentUrl) {
+          const sl = wrap.querySelector('.track-seek-slider');
+          const cEl = wrap.querySelector('.track-time-cur');
+          const dEl = wrap.querySelector('.track-time-dur');
+          if (sl && !sl.dataset.dragging && dur > 0) {
+            sl.value = String(Math.round((cur / dur) * 1000));
+          }
+          if (cEl) cEl.textContent = formatDuration(cur);
+          if (dEl && dur > 0) dEl.textContent = formatDuration(dur);
+        }
+      });
     });
 
     toggleBtn.onclick = () => {
-      if (audioEl.paused) audioEl.play().catch(() => {});
-      else audioEl.pause();
+      if (audioEl.paused) {
+        globalAudio.userPaused = false;
+        audioEl.play().catch(() => {});
+      } else {
+        globalAudio.userPaused = true;
+        audioEl.pause();
+      }
     };
 
     if (nextBtn) nextBtn.onclick = playRandomNextTrack;
@@ -496,10 +548,18 @@
       }
 
       if (globalAudio.currentUrl === fullUrl) {
-        if (audioEl.paused) audioEl.play().catch(() => {});
-        else audioEl.pause();
+        if (audioEl.paused) {
+          globalAudio.userPaused = false;
+          globalAudio.pausedByFocus = false;
+          audioEl.play().catch(() => {});
+        } else {
+          globalAudio.userPaused = true;
+          audioEl.pause();
+        }
         return;
       }
+      globalAudio.userPaused = false;
+      globalAudio.pausedByFocus = false;
       globalAudio.currentUrl = fullUrl;
       globalAudio.currentTitle = title || 'ملف صوتي';
       // Keep miniAudioBar hidden per user preference so nothing covers the UI!
@@ -2676,6 +2736,11 @@
           <button type="button" class="track-play-btn ${isPlayingThis ? 'playing' : ''}" data-track-url="${escapeHtml(fullAudioUrl)}" data-track-title="${escapeHtml(p.title || 'زامل')}">
             ${isPlayingThis ? '⏸ إيقاف مؤقت' : '▶ تشغيل الزامل'}
           </button>
+          <div class="track-seek-wrap" data-seek-url="${escapeHtml(fullAudioUrl)}">
+            <span class="track-time-cur">00:00</span>
+            <input type="range" class="track-seek-slider" min="0" max="1000" value="0" />
+            <span class="track-time-dur">--:--</span>
+          </div>
         `;
       } else if (p.post_type === 'image' && p.media_url) {
         const full = mediaFullUrl(p.media_url);
@@ -2712,6 +2777,24 @@
         };
       });
 
+      // Wire interactive seek / scrub slider on every zamel card
+      card.querySelectorAll('.track-seek-wrap').forEach((wrap) => {
+        const sl = wrap.querySelector('.track-seek-slider');
+        if (!sl) return;
+        sl.addEventListener('pointerdown', (e) => { e.stopPropagation(); sl.dataset.dragging = '1'; });
+        sl.addEventListener('pointerup', (e) => { e.stopPropagation(); delete sl.dataset.dragging; });
+        sl.addEventListener('click', (e) => e.stopPropagation());
+        sl.addEventListener('input', (e) => {
+          e.stopPropagation();
+          const audioEl = $('globalAudioEl');
+          if (!audioEl) return;
+          const targetUrl = wrap.dataset.seekUrl;
+          if (globalAudio.currentUrl === targetUrl && audioEl.duration > 0) {
+            audioEl.currentTime = (Number(sl.value) / 1000) * audioEl.duration;
+          }
+        });
+      });
+
       card.querySelectorAll('.track-menu-btn').forEach((menuBtn) => {
         menuBtn.onclick = (e) => {
           e.stopPropagation();
@@ -2731,15 +2814,30 @@
           );
           $('tmDownloadBtn').onclick = async () => {
             closeModal();
-            // 1) Native Android DownloadManager (saves directly to phone Downloads folder with notification!)
+            // 1) Native Android DownloadManager -> saves REAL .mp3 directly to phone Downloads folder!
             if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
               const ok = window.ByjrNative.downloadFile(fullDlUrl, safeFileName);
               if (ok) {
-                showToast(`⬇️ بدأ تنزيل «${title}» — ستجده في مجلد التنزيلات (Downloads)`);
+                showToast(`⬇️ جاري تنزيل «${title}» في مجلد التنزيلات (Downloads)`);
                 return;
               }
             }
-            // 2) Universal real Blob download (works on Windows Desktop, browsers, and older APKs!)
+            // 2) Windows Desktop native downloader -> saves REAL .mp3 directly to C:\Users\...\Downloads!
+            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.downloadFile === 'function') {
+              showToast(`⏳ جاري تنزيل «${title}» إلى مجلد التنزيلات...`);
+              try {
+                const resPath = await window.pywebview.api.downloadFile(fullDlUrl, safeFileName);
+                if (resPath) { showToast(`✅ تم حفظ الزامل في التنزيلات: ${safeFileName}`); return; }
+              } catch {}
+            }
+            // 3) Android WebView / Mobile Browser fallback: hand off directly to OS download handler (never fake blob success!)
+            const isAndroidUa = /Android/i.test(navigator.userAgent || '');
+            if (isAndroidUa) {
+              showToast(`⬇️ جاري فتح التنزيل لـ «${title}»...`);
+              window.location.href = fullDlUrl;
+              return;
+            }
+            // 4) Desktop Web Browser real Blob save
             showToast(`⏳ جاري تنزيل «${title}»...`);
             try {
               const resp = await fetch(fullDlUrl);
@@ -2753,7 +2851,6 @@
               a.click();
               a.remove();
               setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
-              showToast(`✅ تم تنزيل «${title}» على جهازك بنجاح!`);
             } catch {
               window.open(fullDlUrl, '_blank');
             }

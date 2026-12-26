@@ -2166,3 +2166,25 @@ html.byjr-logged-in #authScreen {
 html.byjr-logged-in #appShell.hidden {
   display: flex !important;
 }
+
+/* Interactive Seek / Scrub Progress Bar inside Zamel Channel Cards */
+.track-seek-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  direction: ltr;
+}
+.track-seek-slider {
+  flex: 1;
+  accent-color: #38bdf8;
+  height: 4px;
+  cursor: pointer;
+}
+.track-time-cur, .track-time-dur {
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 34px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
