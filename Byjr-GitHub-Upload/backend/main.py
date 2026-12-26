@@ -1403,9 +1403,23 @@ async def delete_messages_bulk(
                     )
                 conn.commit()
             else:
+                # Ticket #1 Fix: A user can ONLY delete their OWN messages for everyone!
+                # Never allow deleting another user's or Admin Bot's messages for everyone.
                 ph2 = ",".join("?" for _ in deleted_ids)
-                conn.execute(f"DELETE FROM messages WHERE id IN ({ph2})", deleted_ids)
+                own_rows = conn.execute(
+                    f"SELECT id FROM messages WHERE id IN ({ph2}) AND sender_id = ?",
+                    [*deleted_ids, user["id"]],
+                ).fetchall()
+                own_ids = [r["id"] for r in own_rows]
+                if not own_ids:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="لا يمكنك حذف رسائل الآخرين أو رسائل البوت من كلا الجهتين — يمكنك حذفها من عندك فقط",
+                    )
+                ph3 = ",".join("?" for _ in own_ids)
+                conn.execute(f"DELETE FROM messages WHERE id IN ({ph3})", own_ids)
                 conn.commit()
+                deleted_ids = own_ids
                 members = conn.execute(
                     "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
                     (conversation_id,),
@@ -1415,7 +1429,7 @@ async def delete_messages_bulk(
                     {
                         "event": "messages_deleted",
                         "conversation_id": conversation_id,
-                        "message_ids": deleted_ids,
+                        "message_ids": own_ids,
                     },
                 )
         return {"ok": True, "deleted_ids": deleted_ids, "scope": req.scope}

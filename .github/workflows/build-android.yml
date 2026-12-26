@@ -39,20 +39,71 @@ jobs:
           cat > android/app/src/main/java/com/pager/chatapp/MainActivity.java << 'JAVAEOF'
           package com.pager.chatapp;
 
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.content.Context;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.os.VibrationEffect;
+          import android.os.Vibrator;
+          import android.webkit.JavascriptInterface;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import androidx.activity.OnBackPressedCallback;
+          import androidx.core.app.NotificationCompat;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
+              private static final String CHANNEL_ID = "byjr_messages";
+
+              private void ensureNotifChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel ch = new NotificationChannel(
+                          CHANNEL_ID, "رسائل بيجر", NotificationManager.IMPORTANCE_HIGH
+                      );
+                      ch.enableVibration(true);
+                      ch.setVibrationPattern(new long[]{0, 220, 80, 220});
+                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm != null) nm.createNotificationChannel(ch);
+                  }
+              }
+
+              class ByjrBridge {
+                  @JavascriptInterface
+                  public void notify(String title, String body) {
+                      try {
+                          Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                          if (v != null) {
+                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                  v.vibrate(VibrationEffect.createWaveform(new long[]{0, 220, 80, 220}, -1));
+                              } else {
+                                  v.vibrate(new long[]{0, 220, 80, 220}, -1);
+                              }
+                          }
+                          NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                          if (nm != null) {
+                              NotificationCompat.Builder b = new NotificationCompat.Builder(MainActivity.this, CHANNEL_ID)
+                                  .setSmallIcon(R.mipmap.ic_launcher)
+                                  .setContentTitle(title != null ? title : "بيجر • Byjr")
+                                  .setContentText(body != null ? body : "لديك رسالة جديدة")
+                                  .setPriority(NotificationCompat.PRIORITY_HIGH)
+                                  .setAutoCancel(true);
+                              nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
+                          }
+                      } catch (Exception ignored) {}
+                  }
+              }
+
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  ensureNotifChannel();
                   if (getBridge() != null && getBridge().getWebView() != null) {
-                      WebSettings settings = getBridge().getWebView().getSettings();
+                      WebView wv = getBridge().getWebView();
+                      WebSettings settings = wv.getSettings();
                       settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
                       settings.setMediaPlaybackRequiresUserGesture(false);
+                      wv.addJavascriptInterface(new ByjrBridge(), "ByjrNative");
                   }
                   getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
                       @Override

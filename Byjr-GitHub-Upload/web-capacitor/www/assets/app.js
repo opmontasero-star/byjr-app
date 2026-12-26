@@ -483,26 +483,36 @@
   }
 
   // -------------------------------------------------------------------------
-  // Real-Time Notifications (Sound Chime + Vibration + Heads-Up Banner + System)
+  // Real-Time Notifications (Unlocked Sound Chime + Strong Vibration + Native Android + Heads-Up)
   // -------------------------------------------------------------------------
-  function playNotifSound() {
-    if (state.user?.settings?.notifications_sound === false) return;
+  let sharedAudioCtx = null;
+  function unlockAudioContext() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
-      const ctx = new Ctx();
-      const now = ctx.currentTime;
-      [660, 880].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
-        gain.gain.setValueAtTime(0.08, now + idx * 0.11);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.18);
+      if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
+      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+    } catch {}
+  }
+  document.addEventListener('pointerdown', unlockAudioContext, { passive: true });
+
+  function playNotifSound() {
+    if (state.user?.settings?.notifications_sound === false) return;
+    try {
+      unlockAudioContext();
+      if (!sharedAudioCtx) return;
+      const now = sharedAudioCtx.currentTime;
+      [784, 1046].forEach((freq, idx) => {
+        const osc = sharedAudioCtx.createOscillator();
+        const gain = sharedAudioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+        gain.gain.setValueAtTime(0.18, now + idx * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.22);
         osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.11);
-        osc.stop(now + idx * 0.11 + 0.2);
+        gain.connect(sharedAudioCtx.destination);
+        osc.start(now + idx * 0.12);
+        osc.stop(now + idx * 0.12 + 0.24);
       });
     } catch {}
   }
@@ -512,7 +522,11 @@
     if (state.user?.settings?.notifications_messages === false) return;
     playNotifSound();
     if (navigator.vibrate) {
-      try { navigator.vibrate([120, 60, 120]); } catch {}
+      try { navigator.vibrate([220, 80, 220, 80, 300]); } catch {}
+    }
+    // Trigger Native Android Notification + Vibration if running inside updated Byjr APK
+    if (window.ByjrNative && typeof window.ByjrNative.notify === 'function') {
+      try { window.ByjrNative.notify(senderName || 'بيجر • Byjr', previewText || 'رسالة جديدة'); } catch {}
     }
 
     state.unreadCount += 1;
@@ -1570,16 +1584,23 @@
       exitMsgSelectMode();
     };
 
-    // Delete for Me vs Delete for Everyone!
+    // Delete for Me vs Delete for Everyone (only show 'Everyone' if ALL selected messages are mine!)
     $('deleteSelectedMsgsBtn').onclick = () => {
       if (!state.activeConv || !state.selectedMsgIds.size) return;
       const ids = Array.from(state.selectedMsgIds);
+      const selectedObjs = ids.map((id) => state.messages.find((m) => m.id === id)).filter(Boolean);
+      const allMine = selectedObjs.length > 0 && selectedObjs.every((m) => m.is_mine);
+
       openModal(
         `حذف ${ids.length} رسالة محددة`,
         `
-        <p class="muted" style="margin-bottom:14px;">اختر طريقة الحذف:</p>
+        <p class="muted" style="margin-bottom:14px;">${
+          allMine
+            ? 'اختر طريقة الحذف:'
+            : 'رسائل الطرف الآخر أو البوت يمكن حذفها من عندك فقط:'
+        }</p>
         <button id="delForMeBtn" class="btn btn-secondary btn-block" style="margin-bottom:10px;">🗑️ حذف من عندي فقط</button>
-        <button id="delForEveryoneBtn" class="btn btn-danger btn-block">🗑️ حذف من كلا الجهتين (للجميع)</button>
+        ${allMine ? '<button id="delForEveryoneBtn" class="btn btn-danger btn-block">🗑️ حذف من كلا الجهتين (للجميع)</button>' : ''}
         `
       );
       const doDelete = async (scope) => {
@@ -1599,7 +1620,7 @@
         } catch (err) { showToast(err.message); }
       };
       $('delForMeBtn').onclick = () => doDelete('me');
-      $('delForEveryoneBtn').onclick = () => doDelete('everyone');
+      if ($('delForEveryoneBtn')) $('delForEveryoneBtn').onclick = () => doDelete('everyone');
     };
 
     $('chatRoomMenuBtn').onclick = (e) => {
