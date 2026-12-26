@@ -245,6 +245,11 @@ class StoryTextReq(BaseModel):
     bg_color: str = Field(default="#0ea5ff")
 
 
+class StoryReactReq(BaseModel):
+    emoji: str = Field(default="")
+    reply_text: str = Field(default="", max_length=500)
+
+
 class UsernameReq(BaseModel):
     username: str = Field(..., min_length=3, max_length=24)
 
@@ -861,12 +866,12 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
     try:
         rows = conn.execute(
             """
-            SELECT c.id AS contact_id, c.saved_name, c.is_pinned, c.created_at AS saved_at,
+            SELECT c.id AS contact_id, c.saved_name, c.is_pinned, COALESCE(c.is_favorite, 0) AS is_favorite, c.created_at AS saved_at,
                    u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.last_seen
             FROM contacts c
             JOIN users u ON u.id = c.contact_user_id
             WHERE c.owner_id = ?
-            ORDER BY c.is_pinned DESC, c.saved_name COLLATE NOCASE ASC
+            ORDER BY c.is_pinned DESC, COALESCE(c.is_favorite, 0) DESC, c.saved_name COLLATE NOCASE ASC
             """,
             (user["id"],),
         ).fetchall()
@@ -876,7 +881,9 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
         }
         online_ids = manager.online_user_ids()
         result = []
+        seen_uids = set()
         for r in rows:
+            seen_uids.add(r["id"])
             result.append(
                 {
                     "contact_id": r["contact_id"],
@@ -889,12 +896,78 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
                     "avatar_url": r["avatar_url"] or "",
                     "is_verified": bool(r["is_verified"]),
                     "is_pinned": bool(r["is_pinned"]),
+                    "is_favorite": bool(r["is_favorite"]),
+                    "is_auto_chat": False,
                     "is_online": r["id"] in online_ids,
                     "last_seen": r["last_seen"],
                     "is_blocked": r["id"] in blocked_ids,
                 }
             )
+
+        # Auto-include all direct-chat partners (even if user didn't manually add them yet!)
+        chat_peers = conn.execute(
+            """
+            SELECT DISTINCT u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.last_seen
+            FROM conversations cv
+            JOIN conversation_members m1 ON m1.conversation_id = cv.id AND m1.user_id = ?
+            JOIN conversation_members m2 ON m2.conversation_id = cv.id AND m2.user_id != ?
+            JOIN users u ON u.id = m2.user_id
+            WHERE cv.type = 'direct' AND COALESCE(u.is_bot, 0) = 0
+            ORDER BY u.display_name COLLATE NOCASE ASC
+            """,
+            (user["id"], user["id"]),
+        ).fetchall()
+        for cp in chat_peers:
+            if cp["id"] in seen_uids:
+                continue
+            seen_uids.add(cp["id"])
+            result.append(
+                {
+                    "contact_id": None,
+                    "user_id": cp["id"],
+                    "saved_name": cp["display_name"],
+                    "display_name": cp["display_name"],
+                    "pager_number": cp["pager_number"],
+                    "bio": cp["bio"] or "",
+                    "avatar_color": cp["avatar_color"],
+                    "avatar_url": cp["avatar_url"] or "",
+                    "is_verified": bool(cp["is_verified"]),
+                    "is_pinned": False,
+                    "is_favorite": False,
+                    "is_auto_chat": True,
+                    "is_online": cp["id"] in online_ids,
+                    "last_seen": cp["last_seen"],
+                    "is_blocked": cp["id"] in blocked_ids,
+                }
+            )
+
         return {"contacts": result}
+    finally:
+        conn.close()
+
+
+@app.post("/api/contacts/{contact_user_id}/favorite")
+def toggle_favorite_contact(contact_user_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id, COALESCE(is_favorite, 0) AS is_favorite FROM contacts WHERE owner_id = ? AND contact_user_id = ?",
+            (user["id"], contact_user_id),
+        ).fetchone()
+        if row:
+            new_val = 0 if row["is_favorite"] else 1
+            conn.execute("UPDATE contacts SET is_favorite = ? WHERE id = ?", (new_val, row["id"]))
+        else:
+            target = conn.execute("SELECT display_name FROM users WHERE id = ?", (contact_user_id,)).fetchone()
+            if not target:
+                raise HTTPException(status_code=404, detail="المستخدم غير موجود")
+            new_val = 1
+            conn.execute(
+                "INSERT INTO contacts (owner_id, contact_user_id, saved_name, is_pinned, is_favorite, created_at) VALUES (?, ?, ?, 0, 1, ?)",
+                (user["id"], contact_user_id, target["display_name"], utc_now()),
+            )
+        conn.commit()
+        return {"ok": True, "is_favorite": bool(new_val)}
     finally:
         conn.close()
 
@@ -2547,12 +2620,28 @@ async def _start_background_scheduler():
     asyncio.create_task(_scheduled_messages_loop())
 
 
-# --- Stories / Statuses (24h) ---
+# --- Stories / Statuses (24h — Contacts Only + Reactions & Like Replies) ---
 @app.get("/api/stories")
 def list_stories(user: sqlite3.Row = Depends(current_user)):
     conn = get_conn()
     try:
         now_iso = utc_now()
+        # Only show stories from self + saved contacts + direct chat partners!
+        allowed_ids = {user["id"]}
+        for r in conn.execute("SELECT contact_user_id FROM contacts WHERE owner_id = ?", (user["id"],)).fetchall():
+            allowed_ids.add(r["contact_user_id"])
+        for r in conn.execute(
+            """
+            SELECT DISTINCT m2.user_id
+            FROM conversations cv
+            JOIN conversation_members m1 ON m1.conversation_id = cv.id AND m1.user_id = ?
+            JOIN conversation_members m2 ON m2.conversation_id = cv.id AND m2.user_id != ?
+            WHERE cv.type = 'direct'
+            """,
+            (user["id"], user["id"]),
+        ).fetchall():
+            allowed_ids.add(r["user_id"])
+
         rows = conn.execute(
             """
             SELECT s.*, u.display_name, u.pager_number, u.avatar_url, u.avatar_color, u.is_verified
@@ -2566,6 +2655,8 @@ def list_stories(user: sqlite3.Row = Depends(current_user)):
         grouped: dict[int, dict[str, Any]] = {}
         for r in rows:
             uid = r["user_id"]
+            if uid not in allowed_ids:
+                continue
             views_cnt = conn.execute(
                 "SELECT COUNT(*) AS c FROM story_views WHERE story_id = ?", (r["id"],)
             ).fetchone()["c"]
@@ -2667,6 +2758,57 @@ def mark_story_viewed(story_id: int, user: sqlite3.Row = Depends(current_user)):
         )
         conn.commit()
         return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/stories/{story_id}/react")
+async def react_or_reply_story(story_id: int, req: StoryReactReq, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        st = conn.execute("SELECT * FROM stories WHERE id = ?", (story_id,)).fetchone()
+        if not st:
+            raise HTTPException(status_code=404, detail="الحالة غير موجودة")
+        owner_id = st["user_id"]
+        if owner_id == user["id"]:
+            raise HTTPException(status_code=400, detail="لا يمكنك التفاعل مع حالتك الخاصة")
+
+        now = utc_now()
+        conn.execute(
+            "INSERT OR IGNORE INTO story_views (story_id, viewer_id, viewed_at) VALUES (?, ?, ?)",
+            (story_id, user["id"], now),
+        )
+        # Find or create direct conversation with story owner
+        conv_row = conn.execute(
+            """
+            SELECT c.id FROM conversations c
+            JOIN conversation_members m1 ON m1.conversation_id = c.id AND m1.user_id = ?
+            JOIN conversation_members m2 ON m2.conversation_id = c.id AND m2.user_id = ?
+            WHERE c.type = 'direct' LIMIT 1
+            """,
+            (user["id"], owner_id),
+        ).fetchone()
+        if conv_row:
+            conv_id = conv_row["id"]
+        else:
+            cur_c = conn.execute(
+                "INSERT INTO conversations (type, title, avatar_color, created_by, created_at, updated_at) VALUES ('direct', '', '#0ea5ff', ?, ?, ?)",
+                (user["id"], now, now),
+            )
+            conv_id = cur_c.lastrowid
+            conn.execute("INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (conv_id, user["id"], now))
+            conn.execute("INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (conv_id, owner_id, now))
+            conn.commit()
+
+        st_snippet = (st["content"] or ("📷 صورة" if st["media_type"] == "image" else "🎬 فيديو"))[:50]
+        if req.reply_text.strip():
+            msg_body = f"💬 رداً على حالتك («{st_snippet}»):\n{req.reply_text.strip()}"
+        else:
+            em = (req.emoji or "❤️").strip()[:8]
+            msg_body = f"{em} أعجب بحالتك («{st_snippet}»)"
+
+        msg = await _validate_and_broadcast_message(conn, conv_id, user, msg_type="text", content=msg_body)
+        return {"ok": True, "message": msg}
     finally:
         conn.close()
 

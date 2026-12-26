@@ -24,6 +24,7 @@ perms = [
     "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.VIBRATE",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.READ_CONTACTS",
     "android.permission.READ_MEDIA_IMAGES",
     "android.permission.READ_MEDIA_VIDEO",
     "android.permission.READ_EXTERNAL_STORAGE",

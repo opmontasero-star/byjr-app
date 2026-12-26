@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -14,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.ContactsContract;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -69,6 +71,7 @@ public class MainActivity extends BridgeActivity {
     private static final String ONLINE_URL = "https://byjr-app-3.onrender.com/app";
     private static final String OFFLINE_URL = "file:///android_asset/public/index.html?offline=1";
     private static final int REQ_NEARBY_PERMS = 9042;
+    private static final int REQ_CONTACTS_PERM = 9043;
     private static final int LAN_UDP_PORT = 45454;
     private static final int LAN_TCP_PORT = 45455;
 
@@ -657,6 +660,49 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String getPhoneContacts() {
+            if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> ActivityCompat.requestPermissions(
+                    MainActivity.this, new String[]{Manifest.permission.READ_CONTACTS}, REQ_CONTACTS_PERM
+                ));
+                return "[]";
+            }
+            JSONArray arr = new JSONArray();
+            Set<String> seen = Collections.newSetFromMap(new ConcurrentHashMap<>());
+            Cursor cursor = null;
+            try {
+                cursor = getContentResolver().query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[]{
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    },
+                    null, null,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+                );
+                if (cursor != null) {
+                    int nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+                    int numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+                    while (cursor.moveToNext() && arr.length() < 300) {
+                        String nm = nameIdx >= 0 ? cursor.getString(nameIdx) : "";
+                        String ph = numIdx >= 0 ? cursor.getString(numIdx) : "";
+                        if (nm == null || nm.trim().isEmpty() || ph == null || ph.trim().isEmpty()) continue;
+                        String key = nm.trim() + "|" + ph.replaceAll("[^0-9+]", "");
+                        if (!seen.add(key)) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("name", nm.trim());
+                        o.put("phone", ph.trim());
+                        arr.put(o);
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (cursor != null) { try { cursor.close(); } catch (Exception ignored) {} }
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
         public boolean sendNearbyMessage(String targetPager, String messageJson) {
             boolean sent = false;
             try {
@@ -729,6 +775,14 @@ public class MainActivity extends BridgeActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_NEARBY_PERMS) {
             startNearbyInternal();
+        } else if (requestCode == REQ_CONTACTS_PERM) {
+            runOnUiThread(() -> {
+                try {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().evaluateJavascript("window.__byjrPhoneContactsReady && window.__byjrPhoneContactsReady();", null);
+                    }
+                } catch (Exception ignored) {}
+            });
         }
     }
 

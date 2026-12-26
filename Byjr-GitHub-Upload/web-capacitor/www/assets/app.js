@@ -9,7 +9,7 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.2.1';
+  const CLIENT_VERSION = '2.3.0';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -29,6 +29,8 @@
     channelPosts: [],
     channelRenderLimit: 25,
     contacts: [],
+    contactsFilter: 'byjr', // 'byjr' | 'favorites' | 'phone'
+    phoneContacts: [],
     calls: [],
     blocks: [],
     activeConv: null,
@@ -2206,17 +2208,96 @@
     } catch {}
   }
 
+  async function loadPhoneContacts() {
+    if (window.ByjrNative && typeof window.ByjrNative.getPhoneContacts === 'function') {
+      try {
+        const raw = window.ByjrNative.getPhoneContacts();
+        const arr = JSON.parse(raw || '[]');
+        if (Array.isArray(arr)) state.phoneContacts = arr;
+      } catch {}
+    } else if (navigator.contacts && typeof navigator.contacts.select === 'function') {
+      try {
+        const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+        state.phoneContacts = (picked || [])
+          .filter((p) => p.tel && p.tel.length)
+          .map((p) => ({ name: (p.name && p.name[0]) || 'جهة اتصال', phone: p.tel[0] }));
+      } catch {}
+    }
+    renderContacts();
+  }
+
+  function invitePhoneContact(name, phone) {
+    const myNum = state.user ? formatNumberDisplay(state.user.pager_number) : '';
+    const msg = `مرحباً ${name}! انضم إليّ على تطبيق بيجر (Byjr) للمحادثات والمكالمات الآمنة:\nhttps://byjr-app-3.onrender.com/download\nرقمي في بيجر: ${myNum}`;
+    if (navigator.share) {
+      navigator.share({ title: 'دعوة لتطبيق بيجر', text: msg, url: 'https://byjr-app-3.onrender.com/download' }).catch(() => {});
+    } else {
+      const cleanTel = String(phone || '').replace(/[^\d+]/g, '');
+      window.open(`sms:${cleanTel}?body=${encodeURIComponent(msg)}`, '_blank');
+      copyText(msg, 'تم نسخ رسالة الدعوة');
+    }
+  }
+
   function renderContacts() {
     const q = ($('contactsSearchInput').value || '').trim().toLowerCase();
     const list = $('contactsList');
-    const filtered = state.contacts.filter(
+    list.innerHTML = '';
+
+    // Tab 3: Phonebook Contacts (separate from Byjr contacts, with 1-tap Invite!)
+    if (state.contactsFilter === 'phone') {
+      const filteredPhone = (state.phoneContacts || []).filter(
+        (p) => (p.name || '').toLowerCase().includes(q) || (p.phone || '').includes(q)
+      );
+      $('contactsEmpty').classList.add('hidden');
+      if (!filteredPhone.length) {
+        list.innerHTML = `
+          <div class="empty-state" style="padding:26px 16px;">
+            <div class="empty-icon">📱</div>
+            <h3>جهات اتصال الهاتف</h3>
+            <p style="margin-bottom:14px;">اعرض جهات الاتصال المحفوظة على هاتفك لدعوتهم لتحميل تطبيق بيجر بضغطة واحدة.</p>
+            <button id="syncPhoneContactsBtn" type="button" class="btn btn-primary btn-sm">📱 عرض جهات اتصال الهاتف</button>
+          </div>
+        `;
+        const syncBtn = $('syncPhoneContactsBtn');
+        if (syncBtn) syncBtn.onclick = loadPhoneContacts;
+        return;
+      }
+      filteredPhone.forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'list-row';
+        row.innerHTML = `
+          <div class="avatar" style="background-color:#f59e0b;">${escapeHtml((p.name || 'ه').charAt(0))}</div>
+          <div class="row-content">
+            <div class="row-top">
+              <span class="row-title">${escapeHtml(p.name)}<span class="contact-source-badge phone">📱 من جهازك</span></span>
+            </div>
+            <div class="row-sub" dir="ltr" style="text-align:right">${escapeHtml(p.phone)}</div>
+          </div>
+          <div class="row-actions">
+            <button class="btn btn-primary btn-sm" data-invite-phone="1" style="padding:6px 12px;font-size:12px;">📩 دعوة</button>
+          </div>
+        `;
+        row.querySelector('[data-invite-phone]').onclick = (e) => {
+          e.stopPropagation();
+          invitePhoneContact(p.name, p.phone);
+        };
+        list.appendChild(row);
+      });
+      return;
+    }
+
+    // Tab 1 (Byjr Contacts: saved + auto-included from chats) & Tab 2 (Favorites)
+    let baseList = state.contacts || [];
+    if (state.contactsFilter === 'favorites') {
+      baseList = baseList.filter((c) => c.is_favorite);
+    }
+    const filtered = baseList.filter(
       (c) =>
         (c.saved_name || '').toLowerCase().includes(q) ||
         (c.pager_number || '').includes(q)
     );
 
     $('contactsEmpty').classList.toggle('hidden', filtered.length > 0);
-    list.innerHTML = '';
 
     filtered.forEach((c) => {
       const row = document.createElement('div');
@@ -2228,6 +2309,7 @@
       const avStyle = c.avatar_url
         ? `background-image:url('${mediaFullUrl(c.avatar_url)}');background-color:${c.avatar_color}`
         : `background-color:${c.avatar_color}`;
+      const srcBadge = `<span class="contact-source-badge">بيجر</span>`;
 
       row.innerHTML = `
         ${checkHtml}
@@ -2237,11 +2319,12 @@
         </div>
         <div class="row-content">
           <div class="row-top">
-            <span class="row-title">${c.is_pinned ? '📌 ' : ''}${escapeHtml(c.saved_name)}${verifiedBadgeHtml(c.is_verified)}${c.is_blocked ? ' <small class="muted">(محظور)</small>' : ''}</span>
+            <span class="row-title">${c.is_pinned ? '📌 ' : ''}${escapeHtml(c.saved_name)}${verifiedBadgeHtml(c.is_verified)}${srcBadge}${c.is_blocked ? ' <small class="muted">(محظور)</small>' : ''}</span>
           </div>
           <div class="row-sub" dir="ltr" style="text-align:right">${escapeHtml(formatNumberDisplay(c.pager_number))}</div>
         </div>
         <div class="row-actions">
+          <button class="icon-btn fav-star-btn ${c.is_favorite ? 'is-fav' : ''}" data-act="fav" title="المفضلة">${c.is_favorite ? '⭐' : '☆'}</button>
           <button class="icon-btn" data-act="chat" title="مراسلة">💬</button>
           <button class="icon-btn" data-act="audio" title="اتصال صوتي">📞</button>
           <button class="icon-btn" data-act="video" title="اتصال فيديو">📹</button>
@@ -2271,6 +2354,15 @@
         }
       };
 
+      row.querySelector('[data-act="fav"]').onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          const res = await api(`/api/contacts/${c.user_id}/favorite`, { method: 'POST' });
+          c.is_favorite = !!res.is_favorite;
+          showToast(c.is_favorite ? 'تمت الإضافة إلى المفضلة ⭐' : 'تمت الإزالة من المفضلة');
+          loadContacts();
+        } catch (err) { showToast(err.message); }
+      };
       row.querySelector('[data-act="chat"]').onclick = async (e) => {
         e.stopPropagation();
         try {
@@ -4612,12 +4704,51 @@
         stage.style.background = st.bg_color || '#0ea5ff';
         stage.innerHTML = `<div>${escapeHtml(st.content)}</div>`;
       }
+      const reactDock = $('storyReactDock');
       if (st.is_mine && st.views_count !== null) {
         $('storyViewsFooter').textContent = `👁️ عدد المشاهدات: ${st.views_count}`;
         $('storyViewsFooter').classList.remove('hidden');
+        if (reactDock) reactDock.classList.add('hidden');
       } else {
         $('storyViewsFooter').classList.add('hidden');
         api(`/api/stories/${st.id}/view`, { method: 'POST' }).catch(() => {});
+        if (reactDock) {
+          reactDock.classList.remove('hidden');
+          reactDock.querySelectorAll('.story-em-btn').forEach((eb) => {
+            eb.onclick = async (ev) => {
+              ev.stopPropagation();
+              try {
+                await api(`/api/stories/${st.id}/react`, {
+                  method: 'POST',
+                  body: JSON.stringify({ emoji: eb.dataset.sem }),
+                });
+                showToast(`تم إرسال إعجابك (${eb.dataset.sem}) لصاحب الحالة ✨`);
+              } catch (err) { showToast(err.message); }
+            };
+          });
+          const rForm = $('storyReplyForm');
+          const rInp = $('storyReplyInput');
+          if (rInp) {
+            rInp.value = '';
+            rInp.onfocus = () => clearInterval(storyTimer);
+          }
+          if (rForm) {
+            rForm.onsubmit = async (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              const txt = (rInp?.value || '').trim();
+              if (!txt) return;
+              rInp.value = '';
+              try {
+                await api(`/api/stories/${st.id}/react`, {
+                  method: 'POST',
+                  body: JSON.stringify({ reply_text: txt }),
+                });
+                showToast('تم إرسال رسالتك لصاحب الحالة 💬');
+              } catch (err) { showToast(err.message); }
+            };
+          }
+        }
       }
       let pct = 0;
       fill.style.width = '0%';
@@ -4939,6 +5070,19 @@
   async function init() {
     try { localStorage.removeItem('byjr_app_pin'); } catch {}
     if ($('addStoryBtn')) $('addStoryBtn').onclick = openCreateStoryModal;
+    document.querySelectorAll('.cfilter-btn').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.cfilter-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.contactsFilter = btn.dataset.cfilter || 'byjr';
+        if (state.contactsFilter === 'phone' && !state.phoneContacts.length) {
+          loadPhoneContacts();
+        } else {
+          renderContacts();
+        }
+      };
+    });
+    window.__byjrPhoneContactsReady = () => loadPhoneContacts();
     // Register Network-First Service Worker so Byjr opens seamlessly WITH or WITHOUT internet
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('/sw.js').then((reg) => { try { reg.update(); } catch {} }).catch(() => {});

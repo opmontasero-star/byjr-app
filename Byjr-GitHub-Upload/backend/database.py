@@ -44,12 +44,12 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.3.0"
 APP_CHANGELOG = (
-    "✨ تحديث بيجر (الإصدار 2.2.0)!\n\n"
-    "• 🎵 تحديث وترتيب جميع زوامل قناة «زوامل سالم المسعودي» الموثّقة بأسمائها الصحيحة.\n"
-    "• 📡 تحسين اتصال القريبين في نفس الغرفة (بلوتوث + Wi-Fi Direct + شبكة محلية).\n"
-    "• ⚡ تبسيط الإعدادات وإزالة القفل الإضافي لتجربة أسرع وأكثر سلاسة 💙"
+    "✨ تحديث بيجر (الإصدار 2.3.0)!\n\n"
+    "• 👥 حفظ أرقام المحادثات تلقائياً في جهات الاتصال + إضافة التثبيت 📌 والمفضلة ⭐.\n"
+    "• 📱 التعرّف على جهات اتصال الهاتف ودعوتهم لتحميل بيجر بضغطة واحدة (مع التمييز الواضح بين جهات اتصال بيجر وجهات اتصال جهازك).\n"
+    "• ⭕ حالات جهات الاتصال فقط مع تسجيل المشاهدة والتفاعل بالإيموجي وإرسال رسالة إعجاب أو رد مباشر لصاحب الحالة 💙"
 )
 
 DB_PATH = DATA_DIR / "pager.db"
@@ -412,6 +412,8 @@ def init_db() -> None:
             c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contacts)").fetchall()}
             if "is_pinned" not in c_cols:
                 conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+            if "is_favorite" not in c_cols:
+                conn.execute("ALTER TABLE contacts ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0")
         else:
             for ddl in (
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT DEFAULT ''",
@@ -421,6 +423,7 @@ def init_db() -> None:
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_forwarded INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS expires_at TEXT DEFAULT NULL",
                 "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_pinned INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_favorite INTEGER NOT NULL DEFAULT 0",
             ):
                 try:
                     conn.execute(ddl)
