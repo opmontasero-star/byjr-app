@@ -781,6 +781,9 @@
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
     renderNearbyPanel();
+    if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function' && !state.nearbyActive) {
+      startNearbyMesh();
+    }
     connectWebSocket();
     await Promise.all([loadConversations(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
   }

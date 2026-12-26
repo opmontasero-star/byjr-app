@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
@@ -45,10 +46,13 @@ import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -81,6 +85,7 @@ public class MainActivity extends BridgeActivity {
 
     private DatagramSocket udpSocket;
     private ServerSocket tcpServer;
+    private WifiManager.MulticastLock multicastLock;
 
     static class PeerInfo {
         String pagerNumber;
@@ -112,7 +117,10 @@ public class MainActivity extends BridgeActivity {
                 Network nw = cm.getActiveNetwork();
                 if (nw == null) return false;
                 NetworkCapabilities caps = cm.getNetworkCapabilities(nw);
-                return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                if (caps == null) return false;
+                // Require BOTH INTERNET and VALIDATED so offline Wi-Fi/Hotspot without real internet boots offline immediately!
+                return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
             }
             return cm.getActiveNetworkInfo() != null && cm.getActiveNetworkInfo().isConnected();
         } catch (Exception e) {
@@ -280,11 +288,23 @@ public class MainActivity extends BridgeActivity {
             if (p.pagerNumber.equals(myPager)) return;
             endpointToPeer.put(endpointId, p);
             emitPeersUpdated();
-            try {
-                if (connectionsClient != null) {
-                    connectionsClient.requestConnection(encodeMyEndpointName(), endpointId, connectionLifecycleCallback);
-                }
-            } catch (Exception ignored) {}
+            // Deterministic tie-breaking prevents dual-initiation collision when two nearby phones discover each other simultaneously
+            if (myPager.compareTo(p.pagerNumber) < 0) {
+                try {
+                    if (connectionsClient != null && !pagerToEndpoint.containsKey(p.pagerNumber)) {
+                        connectionsClient.requestConnection(encodeMyEndpointName(), endpointId, connectionLifecycleCallback);
+                    }
+                } catch (Exception ignored) {}
+            } else {
+                // Backup request after 1.5s in case the lower-numbered peer didn't discover us yet
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    try {
+                        if (nearbyActive && connectionsClient != null && !pagerToEndpoint.containsKey(p.pagerNumber)) {
+                            connectionsClient.requestConnection(encodeMyEndpointName(), endpointId, connectionLifecycleCallback);
+                        }
+                    } catch (Exception ignored) {}
+                }, 1500);
+            }
         }
 
         @Override
@@ -348,17 +368,27 @@ public class MainActivity extends BridgeActivity {
         if (lanRunning) return;
         lanRunning = true;
 
-        // UDP Listener + Beacon Broadcaster
+        // Acquire Wi-Fi MulticastLock so Android Wi-Fi chip receives UDP broadcasts on offline routers/hotspots!
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null && (multicastLock == null || !multicastLock.isHeld())) {
+                multicastLock = wm.createMulticastLock("byjr_lan_lock");
+                multicastLock.setReferenceCounted(false);
+                multicastLock.acquire();
+            }
+        } catch (Exception ignored) {}
+
+        // UDP Listener + Multi-Interface Subnet Broadcast Beacons
         new Thread(() -> {
             try {
                 udpSocket = new DatagramSocket(LAN_UDP_PORT);
                 udpSocket.setBroadcast(true);
-                udpSocket.setSoTimeout(2500);
+                udpSocket.setSoTimeout(2000);
                 byte[] buf = new byte[2048];
                 long lastBeacon = 0;
                 while (lanRunning) {
                     long now = System.currentTimeMillis();
-                    if (now - lastBeacon >= 3000) {
+                    if (now - lastBeacon >= 2500) {
                         lastBeacon = now;
                         try {
                             JSONObject beacon = new JSONObject();
@@ -367,10 +397,26 @@ public class MainActivity extends BridgeActivity {
                             beacon.put("display_name", myName);
                             beacon.put("avatar_color", myColor);
                             byte[] out = beacon.toString().getBytes(StandardCharsets.UTF_8);
-                            DatagramPacket dp = new DatagramPacket(
-                                out, out.length, InetAddress.getByName("255.255.255.255"), LAN_UDP_PORT
-                            );
-                            udpSocket.send(dp);
+                            // 1) Global broadcast
+                            try {
+                                udpSocket.send(new DatagramPacket(out, out.length, InetAddress.getByName("255.255.255.255"), LAN_UDP_PORT));
+                            } catch (Exception ignored) {}
+                            // 2) Every active Wi-Fi / Hotspot subnet broadcast address (works on Android Hotspot 192.168.43.255 etc.)
+                            try {
+                                Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+                                while (ifaces != null && ifaces.hasMoreElements()) {
+                                    NetworkInterface nif = ifaces.nextElement();
+                                    if (nif.isLoopback() || !nif.isUp()) continue;
+                                    for (InterfaceAddress ia : nif.getInterfaceAddresses()) {
+                                        InetAddress bcast = ia.getBroadcast();
+                                        if (bcast != null) {
+                                            try {
+                                                udpSocket.send(new DatagramPacket(out, out.length, bcast, LAN_UDP_PORT));
+                                            } catch (Exception ignored) {}
+                                        }
+                                    }
+                                }
+                            } catch (Exception ignored) {}
                         } catch (Exception ignored) {}
                     }
                     try {
@@ -440,6 +486,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
         try { if (udpSocket != null) udpSocket.close(); } catch (Exception ignored) {}
         try { if (tcpServer != null) tcpServer.close(); } catch (Exception ignored) {}
+        try { if (multicastLock != null && multicastLock.isHeld()) multicastLock.release(); } catch (Exception ignored) {}
         endpointToPeer.clear();
         pagerToEndpoint.clear();
         lanPeers.clear();
@@ -622,24 +669,37 @@ public class MainActivity extends BridgeActivity {
             settings.setAllowUniversalAccessFromFileURLs(true);
             wv.addJavascriptInterface(new ByjrBridge(), "ByjrNative");
 
-            // Fallback to local offline bundle if Render cannot be reached (no internet)
+            // Fallback to local offline bundle if Render cannot be reached (no internet / DNS failure)
             wv.setWebViewClient(new BridgeWebViewClient(getBridge()) {
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                     if (request != null && request.isForMainFrame()) {
                         String u = request.getUrl() != null ? request.getUrl().toString() : "";
                         if (u.startsWith("http")) {
+                            view.stopLoading();
                             view.loadUrl(OFFLINE_URL);
                             return;
                         }
                     }
                     super.onReceivedError(view, request, error);
                 }
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                    if (failingUrl != null && failingUrl.startsWith("http")) {
+                        view.stopLoading();
+                        view.loadUrl(OFFLINE_URL);
+                        return;
+                    }
+                    super.onReceivedError(view, errorCode, description, failingUrl);
+                }
             });
 
-            // If opened with zero internet, immediately boot the bundled offline UI!
+            // If opened with zero validated internet, immediately boot the bundled offline UI!
             if (!isNetworkAvailable()) {
-                wv.post(() -> wv.loadUrl(OFFLINE_URL));
+                wv.stopLoading();
+                wv.loadUrl(OFFLINE_URL);
             }
         }
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
