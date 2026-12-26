@@ -880,10 +880,6 @@
     $('authScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
-    renderNearbyPanel();
-    if (getNativeBridge() && !state.nearbyActive) {
-      startNearbyMesh();
-    }
     connectWebSocket();
     await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
   }
@@ -1173,8 +1169,38 @@
         (c.subtitle || '').toLowerCase().includes(q)
     );
 
-    $('chatsEmpty').classList.toggle('hidden', filtered.length > 0);
+    const isOfflineNow = !navigator.onLine || state.isOfflineShell;
+    const nearbyMatches = isOfflineNow
+      ? (state.nearbyPeers || []).filter(
+          (p) =>
+            (p.display_name || '').toLowerCase().includes(q) ||
+            (p.pager_number || '').includes(q)
+        )
+      : [];
+
+    $('chatsEmpty').classList.toggle('hidden', filtered.length > 0 || nearbyMatches.length > 0);
     list.innerHTML = '';
+
+    // When internet is OFF, show currently connected nearby users directly in the chats list (1-tap chat, no Add Contact needed!)
+    nearbyMatches.forEach((peer) => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      row.innerHTML = `
+        <div class="avatar" style="background-color:${escapeHtml(peer.avatar_color || '#0ea5ff')}">
+          ${escapeHtml((peer.display_name || 'ب').charAt(0))}
+          <span class="online-badge"></span>
+        </div>
+        <div class="row-content">
+          <div class="row-top">
+            <span class="row-title">${escapeHtml(peer.display_name || 'مستخدم بيجر')}</span>
+            <span class="row-time" style="color:#34d399;font-weight:700;">متصل الآن</span>
+          </div>
+          <div class="row-sub" dir="ltr" style="text-align:right">${escapeHtml(formatNumberDisplay(peer.pager_number))}</div>
+        </div>
+      `;
+      row.onclick = () => openNearbyChatRoom(peer);
+      list.appendChild(row);
+    });
 
     filtered.forEach((conv) => {
       const row = document.createElement('div');
@@ -5076,7 +5102,7 @@
         if (evt.type === 'peers') {
           state.nearbyPeers = Array.isArray(evt.peers) ? evt.peers : [];
           if (typeof evt.active === 'boolean') state.nearbyActive = evt.active;
-          renderNearbyPanel();
+          if (!navigator.onLine || state.isOfflineShell) renderConversations();
           if (state.nearbyPeers.length) flushPendingNearbyQueue();
         } else if (evt.type === 'message' && evt.message) {
           const m = evt.message;
@@ -5681,11 +5707,13 @@
     setupAndroidBackNavigation();
 
     window.addEventListener('online', () => {
+      if (state.nearbyActive) stopNearbyMesh();
       if (state.isOfflineShell) {
         if (window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
           window.ByjrNative.openOnlineApp();
         }
       } else {
+        renderConversations();
         if (state.token) {
           connectWebSocket();
           if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
@@ -5702,7 +5730,11 @@
       }
     });
     window.addEventListener('offline', () => {
-      // No blocking red banner; users manage offline/nearby manually
+      // Automatically and silently activate nearby P2P ONLY when user turns off internet!
+      if (!state.nearbyActive && getNativeBridge()) {
+        startNearbyMesh();
+      }
+      renderConversations();
     });
     document.addEventListener('click', closeAllDropdowns);
     $('modalCloseBtn').onclick = closeModal;
@@ -5746,15 +5778,22 @@
     }
 
     if (state.token) {
-      // Restore cached profile immediately so updates/restarts never flash the login screen
+      // Instant zero-black-screen restore of cached profile, chats, contacts & channels BEFORE network fetch!
       const cached = localStorage.getItem('pager_cached_user');
       if (cached) {
         try {
           state.user = JSON.parse(cached);
           applyUserSettings(state.user.settings);
+          document.documentElement.classList.add('byjr-logged-in');
           $('authScreen').classList.add('hidden');
           $('appShell').classList.remove('hidden');
           renderSettingsProfileHeader();
+          state.conversations = JSON.parse(localStorage.getItem('byjr_cache_convs') || '[]');
+          state.contacts = JSON.parse(localStorage.getItem('byjr_cache_contacts') || '[]');
+          state.channels = JSON.parse(localStorage.getItem('byjr_cache_channels') || '[]');
+          renderConversations();
+          renderContacts();
+          renderChannels();
         } catch {}
       }
       try {
