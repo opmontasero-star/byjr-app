@@ -2617,9 +2617,11 @@
 
   let activeLiveHls = null;
   let liveStreamActive = false;
+  let activeLiveChannelKey = '';
 
   function stopChannelLiveVideo() {
     liveStreamActive = false;
+    activeLiveChannelKey = '';
     try {
       if (activeLiveHls) { activeLiveHls.destroy(); activeLiveHls = null; }
       const v = $('channelLiveVideo');
@@ -2643,7 +2645,7 @@
     });
   }
 
-  async function startAlMasirahLiveStream() {
+  async function startAlMasirahLiveStream(mode = 'news') {
     const playerBox = $('floatingLivePlayer');
     const video = $('channelLiveVideo');
     const statusEl = $('channelLiveStatus');
@@ -2651,16 +2653,19 @@
     playerBox.classList.remove('hidden');
     playerBox.classList.remove('minimized');
     if ($('channelLiveMiniBtn')) $('channelLiveMiniBtn').textContent = '🗕';
-    if (liveStreamActive && activeLiveHls) return;
+    if (liveStreamActive && activeLiveHls && activeLiveChannelKey === mode) return;
 
+    // Switching between News stream and Mubasher stream -> cleanly load the requested independent stream
+    if (activeLiveHls) { try { activeLiveHls.destroy(); } catch {} activeLiveHls = null; }
     liveStreamActive = true;
-    if (statusEl) statusEl.textContent = 'جاري الاتصال بالبث المباشر...';
+    activeLiveChannelKey = mode;
+    const label = mode === 'mubasher' ? 'قناة المسيرة مباشر' : 'قناة المسيرة الفضائية (الأخبار)';
+    if (statusEl) statusEl.textContent = `جاري الاتصال بـ ${label}...`;
 
     const proxyBase = `${apiBase()}/api/live/hls?url=`;
-    const urls = [
-      proxyBase + encodeURIComponent('https://live.cdnbridge.tv/Almasirah/Almasirah_all/playlist.m3u8'),
-      proxyBase + encodeURIComponent('https://live2.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8'),
-    ];
+    const newsUrl = proxyBase + encodeURIComponent('https://live.cdnbridge.tv/Almasirah/Almasirah_all/playlist.m3u8');
+    const mubasherUrl = proxyBase + encodeURIComponent('https://live2.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8');
+    const urls = mode === 'mubasher' ? [mubasherUrl, newsUrl] : [newsUrl, mubasherUrl];
     let idx = 0;
 
     const speeds = [1, 1.25, 1.5, 2, 0.75];
@@ -2801,7 +2806,7 @@
               };
             });
           }
-          if (statusEl) statusEl.textContent = '🔴 مباشر الآن • قناة المسيرة الفضائية';
+          if (statusEl) statusEl.textContent = `🔴 مباشر الآن • ${label}`;
           video.muted = false;
           video.play().catch(() => {});
         });
@@ -2826,11 +2831,28 @@
   async function openChannelRoom(ch) {
     state.activeChannel = ch;
     $('channelRoomView').classList.remove('hidden');
-    const isLiveCh = (ch.title || '').includes('البث المباشر');
+    const title = ch.title || '';
+    const isMasirahMubasher = title.includes('البث المباشر');
+    const isMasirahNews = title.includes('المسيرة') && !isMasirahMubasher;
+    const showLive = isMasirahMubasher || isMasirahNews;
     if ($('channelLiveBar')) {
-      $('channelLiveBar').classList.toggle('hidden', !isLiveCh);
-      if (isLiveCh && $('channelLivePlayBtn')) {
-        $('channelLivePlayBtn').onclick = startAlMasirahLiveStream;
+      $('channelLiveBar').classList.toggle('hidden', !showLive);
+      if (showLive) {
+        const pill = $('channelLiveBar').querySelector('.live-pill');
+        if (pill) {
+          pill.innerHTML = isMasirahMubasher
+            ? '<span class="live-dot"></span> البث المباشر • قناة المسيرة مباشر'
+            : '<span class="live-dot"></span> البث المباشر • قناة المسيرة الفضائية (الأخبار)';
+        }
+        const tgBtn = $('channelLiveTgBtn');
+        if (tgBtn) {
+          tgBtn.href = isMasirahMubasher
+            ? 'https://t.me/ALMASIRAH_LIVE_YE?livestream'
+            : 'https://t.me/almasirah2';
+        }
+        if ($('channelLivePlayBtn')) {
+          $('channelLivePlayBtn').onclick = () => startAlMasirahLiveStream(isMasirahMubasher ? 'mubasher' : 'news');
+        }
       }
     }
     renderAvatar($('channelRoomAvatar'), { name: '📢', color: ch.avatar_color, url: ch.avatar_url });
