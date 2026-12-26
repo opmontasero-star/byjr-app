@@ -55,11 +55,29 @@ def run_tests():
     ok_c = client.post("/api/contacts", headers=h1, json={"saved_name": "سارة", "pager_number": n2})
     assert ok_c.status_code == 200
 
-    # 6. Direct chat + text + voice/image media
+    # 6. Direct chat + text + voice/image media + per-message deletion
     dc = client.post("/api/conversations/direct", headers=h1, json={"pager_number": n2}).json()
     cid = dc["conversation"]["id"]
     m1 = client.post(f"/api/conversations/{cid}/messages", headers=h1, json={"content": "مرحباً سارة!"}).json()
     assert m1["message"]["content"] == "مرحباً سارة!"
+    m2 = client.post(f"/api/conversations/{cid}/messages", headers=h1, json={"content": "رسالة للحذف"}).json()
+    del_m = client.post(
+        f"/api/conversations/{cid}/messages/delete-bulk",
+        headers=h1,
+        json={"message_ids": [m2["message"]["id"]]},
+    )
+    assert del_m.status_code == 200 and m2["message"]["id"] in del_m.json()["deleted_ids"]
+
+    # 6b. Verify Admin Bot auto-welcome + Owner Broadcast via Admin Bot
+    u1_convs = client.get("/api/conversations", headers=h1).json()["conversations"]
+    bot_conv = next((c for c in u1_convs if c["title"] == "Admin Bot" and c["is_verified"]), None)
+    assert bot_conv is not None, "Expected automatic Admin Bot welcome conversation"
+    bc = client.post(
+        "/api/owner/broadcast",
+        headers=h_owner,
+        json={"content": "تحديث جديد متاح الآن!", "include_download_link": True},
+    )
+    assert bc.status_code == 200 and bc.json()["sent_count"] >= 2
     mv = client.post(
         f"/api/conversations/{cid}/media",
         headers=h1,

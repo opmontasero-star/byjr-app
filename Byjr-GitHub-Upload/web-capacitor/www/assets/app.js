@@ -8,8 +8,11 @@
   // -------------------------------------------------------------------------
   // State & Config
   // -------------------------------------------------------------------------
+  const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
+
   const state = {
-    serverUrl: (localStorage.getItem('pager_server_url') || '').replace(/\/+$/, ''),
+    lang: localStorage.getItem('pager_lang') || 'ar',
+    serverUrl: (localStorage.getItem('pager_server_url') || DEFAULT_CLOUD_SERVER).replace(/\/+$/, ''),
     token: localStorage.getItem('pager_token') || '',
     user: null,
     activeTab: 'chats',
@@ -21,6 +24,8 @@
     messages: [],
     selectMode: false,
     selectedConvIds: new Set(),
+    msgSelectMode: false,
+    selectedMsgIds: new Set(),
     ws: null,
     wsReconnectTimer: null,
     // Voice recording
@@ -66,11 +71,129 @@
     { id: 'sand', label: 'رملي', cls: 'wallpaper-sand' },
   ];
 
+  const I18N = {
+    ar: {
+      brandSubtitle: 'أهلاً بكم في تطبيق رسائل البيجر 👋',
+      createAccount: 'إنشاء حساب جديد',
+      signIn: 'تسجيل الدخول',
+      profileNameLabel: 'اسم الملف الشخصي',
+      profileNamePh: 'مثال: أحمد محمد',
+      passwordLabel: 'كلمة السر',
+      passwordRegPh: 'أدخل كلمة سر قوية (4 أحرف على الأقل)',
+      passwordLoginPh: 'أدخل كلمة السر',
+      registerSubmit: 'إنشاء حساب',
+      pagerNumberLabel: 'رقم بيجر (9 أرقام)',
+      pagerNumberPh: 'مثال: 100000001',
+      loginSubmit: 'تسجيل الدخول',
+      serverConfigTitle: '⚙️ إعدادات الخادم (للربط بين الأجهزة والإنترنت)',
+      serverUrlLabel: 'رابط خادم بيجر (Render HTTPS أو Wi-Fi IP)',
+      saveServer: 'حفظ الرابط',
+      testServer: 'فحص الاتصال',
+      navChats: 'الرسائل',
+      navCalls: 'الاتصالات',
+      navContacts: 'جهات الاتصال',
+      navSettings: 'الإعدادات',
+      langSettingTitle: 'اللغة / Language',
+      langSettingSub: 'تغيير لغة التطبيق بين العربية والإنجليزية',
+      appearanceTitle: 'المظهر وخلفية المحادثة',
+      appearanceSub: 'تغيير خلفية المحادثة، الوضع الفاتح/الداكن، ولون التطبيق',
+      headerChats: 'بيجر - الرسائل',
+      headerCalls: 'سجل الاتصالات',
+      headerContacts: 'جهات الاتصال',
+      headerSettings: 'الإعدادات',
+      langSwitchBtn: '🌐 English',
+      serverUnreachable: 'تعذر الاتصال بالخادم — أدخل رابط السيرفر في «إعدادات الخادم» أسفل الشاشة وتأكد من تشغيله',
+    },
+    en: {
+      brandSubtitle: 'Welcome to Byjr Messaging App 👋',
+      createAccount: 'Create Account',
+      signIn: 'Sign In',
+      profileNameLabel: 'Profile Name',
+      profileNamePh: 'e.g. Alex Carter',
+      passwordLabel: 'Password',
+      passwordRegPh: 'Enter a strong password (min 4 chars)',
+      passwordLoginPh: 'Enter your password',
+      registerSubmit: 'Create Account',
+      pagerNumberLabel: 'Byjr Number (9 digits)',
+      pagerNumberPh: 'e.g. 100000001',
+      loginSubmit: 'Sign In',
+      serverConfigTitle: '⚙️ Server Settings (Multi-device & Internet)',
+      serverUrlLabel: 'Byjr Server URL (Render HTTPS or Wi-Fi IP)',
+      saveServer: 'Save URL',
+      testServer: 'Test Connection',
+      navChats: 'Chats',
+      navCalls: 'Calls',
+      navContacts: 'Contacts',
+      navSettings: 'Settings',
+      langSettingTitle: 'Language / اللغة',
+      langSettingSub: 'Switch app language between Arabic & English',
+      appearanceTitle: 'Appearance & Chat Wallpaper',
+      appearanceSub: 'Change chat wallpaper, dark/light theme & accent color',
+      headerChats: 'Byjr - Chats',
+      headerCalls: 'Call History',
+      headerContacts: 'Contacts',
+      headerSettings: 'Settings',
+      langSwitchBtn: '🌐 العربية',
+      serverUnreachable: 'Cannot reach server — enter your Byjr server URL in Server Settings below',
+    },
+  };
+
+  function t(key) {
+    return (I18N[state.lang] && I18N[state.lang][key]) || I18N.ar[key] || key;
+  }
+
+  function applyLanguage(lang) {
+    state.lang = lang === 'en' ? 'en' : 'ar';
+    localStorage.setItem('pager_lang', state.lang);
+    document.documentElement.lang = state.lang;
+    document.documentElement.dir = state.lang === 'en' ? 'ltr' : 'rtl';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    const authLangBtn = $('authLangBtn');
+    if (authLangBtn) authLangBtn.textContent = t('langSwitchBtn');
+    const titleMap = {
+      chats: t('headerChats'),
+      calls: t('headerCalls'),
+      contacts: t('headerContacts'),
+      settings: t('headerSettings'),
+    };
+    if ($('headerTitle')) $('headerTitle').textContent = titleMap[state.activeTab] || 'Byjr';
+  }
+
+  function normalizeDigits(str) {
+    return String(str || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776));
+  }
+
+  function bindPasswordEyeToggles(root = document) {
+    root.querySelectorAll('.eye-toggle-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const inp = document.getElementById(btn.dataset.eyeFor);
+        if (!inp) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        btn.textContent = show ? '🙈' : '👁️';
+        btn.classList.toggle('showing', show);
+      };
+    });
+  }
+
   // -------------------------------------------------------------------------
   // DOM Helpers
   // -------------------------------------------------------------------------
   const $ = (id) => document.getElementById(id);
-  const apiBase = () => state.serverUrl || window.location.origin;
+  const isCapacitorLocal = () =>
+    window.location.origin === 'https://localhost' ||
+    window.location.origin === 'http://localhost' ||
+    window.location.protocol === 'capacitor:';
+  const apiBase = () => {
+    if (state.serverUrl) return state.serverUrl;
+    if (isCapacitorLocal()) return DEFAULT_CLOUD_SERVER;
+    return window.location.origin;
+  };
   const wsBase = () => {
     const base = apiBase();
     return base.replace(/^http/i, 'ws');
@@ -180,7 +303,12 @@
   async function api(path, options = {}) {
     if (!navigator.onLine) {
       $('offlineBanner').classList.remove('hidden');
-      throw new Error('لا يوجد اتصال بالإنترنت — يتطلب التطبيق اتصالاً بالإنترنت');
+      throw new Error(state.lang === 'en' ? 'No internet connection' : 'لا يوجد اتصال بالإنترنت — يتطلب التطبيق اتصالاً بالإنترنت');
+    }
+    if (isCapacitorLocal() && !state.serverUrl) {
+      const box = $('serverConfigBox');
+      if (box) box.open = true;
+      throw new Error(t('serverUnreachable'));
     }
     const headers = Object.assign({}, options.headers || {});
     if (state.token) {
@@ -189,16 +317,30 @@
     if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
-    const res = await fetch(apiBase() + path, {
-      ...options,
-      headers,
-    });
-    const data = await res.json().catch(() => ({}));
+    let res;
+    try {
+      res = await fetch(apiBase() + path, {
+        ...options,
+        headers,
+      });
+    } catch {
+      const box = $('serverConfigBox');
+      if (box) box.open = true;
+      throw new Error(t('serverUnreachable'));
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      const box = $('serverConfigBox');
+      if (box) box.open = true;
+      throw new Error(t('serverUnreachable'));
+    }
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== 'object') {
+      throw new Error(t('serverUnreachable'));
+    }
     if (!res.ok) {
-      if (res.status === 401 && state.token && !path.startsWith('/api/auth/')) {
-        handleLogout(false);
-      }
-      throw new Error(data.detail || 'حدث خطأ في الاتصال بالخادم');
+      // Never auto-logout during server updates/restarts; only logout when user clicks Logout!
+      throw new Error(data.detail || (state.lang === 'en' ? 'Server error' : 'حدث خطأ في الاتصال بالخادم'));
     }
     return data;
   }
@@ -244,11 +386,41 @@
   // Auth Flow
   // -------------------------------------------------------------------------
   function setupAuthUI() {
+    applyLanguage(state.lang);
+    bindPasswordEyeToggles(document);
+
+    $('authLangBtn').onclick = () => {
+      applyLanguage(state.lang === 'ar' ? 'en' : 'ar');
+    };
+
     $('serverUrlInput').value = state.serverUrl;
+
     $('saveServerUrlBtn').onclick = () => {
-      state.serverUrl = $('serverUrlInput').value.trim().replace(/\/+$/, '');
+      let val = $('serverUrlInput').value.trim().replace(/\/+$/, '');
+      if (val && !/^https?:\/\//i.test(val)) val = 'https://' + val;
+      $('serverUrlInput').value = val;
+      state.serverUrl = val;
       localStorage.setItem('pager_server_url', state.serverUrl);
-      showToast('تم حفظ رابط الخادم');
+      showToast(state.lang === 'en' ? 'Server URL saved' : 'تم حفظ رابط الخادم بنجاح');
+    };
+
+    $('testServerBtn').onclick = async () => {
+      $('saveServerUrlBtn').click();
+      const statusEl = $('serverStatusText');
+      statusEl.textContent = state.lang === 'en' ? 'Checking connection...' : 'جاري فحص الاتصال...';
+      try {
+        const res = await fetch(apiBase() + '/api/health');
+        const data = await res.json();
+        if (res.ok && data.status === 'ok') {
+          statusEl.textContent = state.lang === 'en' ? '✅ Connected to Byjr server!' : '✅ تم الاتصال بخادم بيجر بنجاح! يمكنك تسجيل الدخول الآن.';
+          statusEl.style.color = '#10b981';
+        } else {
+          throw new Error('bad');
+        }
+      } catch {
+        statusEl.textContent = state.lang === 'en' ? '❌ Could not connect to this URL' : '❌ تعذر الاتصال بهذا الرابط — تأكد منه ومن تشغيل الخادم';
+        statusEl.style.color = '#ef4444';
+      }
     };
 
     $('tabRegisterBtn').onclick = () => {
@@ -294,7 +466,7 @@
 
     $('loginForm').onsubmit = async (e) => {
       e.preventDefault();
-      const pager_number = $('loginNumber').value.trim();
+      const pager_number = normalizeDigits($('loginNumber').value).replace(/\D/g, '');
       const password = $('loginPassword').value;
       try {
         const res = await api('/api/auth/login', {
@@ -314,6 +486,10 @@
   }
 
   async function enterApp() {
+    // Cache user profile locally so app opens immediately even while Render wakes up
+    if (state.user) {
+      localStorage.setItem('pager_cached_user', JSON.stringify(state.user));
+    }
     $('authScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
@@ -328,6 +504,7 @@
     state.token = '';
     state.user = null;
     localStorage.removeItem('pager_token');
+    localStorage.removeItem('pager_cached_user');
     if (state.ws) {
       try { state.ws.close(); } catch {}
       state.ws = null;
@@ -380,6 +557,18 @@
               showToast(`💬 ${data.message.sender_name}: ${data.message.content || 'ملف وسائط'}`);
             }
           }
+          break;
+
+        case 'messages_deleted':
+          if (state.activeConv && state.activeConv.id === data.conversation_id) {
+            const delSet = new Set(data.message_ids || []);
+            state.messages = state.messages.filter((m) => !delSet.has(m.id));
+            delSet.forEach((id) => {
+              const el = document.querySelector(`.msg-wrap[data-msg-id="${id}"]`);
+              if (el) el.remove();
+            });
+          }
+          await loadConversations();
           break;
 
         case 'conversation_updated':
@@ -701,6 +890,8 @@
     }
 
     wrap.className = 'msg-wrap ' + (msg.is_mine ? 'mine' : 'theirs');
+    wrap.dataset.msgId = String(msg.id);
+    wrap.dataset.msgText = msg.content || '';
     const showSender = state.activeConv?.type === 'group' && !msg.is_mine;
 
     let bodyHtml = '';
@@ -724,7 +915,50 @@
       </div>
     `;
     container.appendChild(wrap);
+
+    // Long-press (touch/mouse) or click in select mode to select/delete message
+    let pressTimer = null;
+    const toggleThisMsg = () => {
+      const id = Number(wrap.dataset.msgId);
+      if (!state.msgSelectMode) {
+        state.msgSelectMode = true;
+        state.selectedMsgIds.clear();
+        $('msgSelectBar').classList.remove('hidden');
+      }
+      if (state.selectedMsgIds.has(id)) {
+        state.selectedMsgIds.delete(id);
+        wrap.classList.remove('msg-selected');
+      } else {
+        state.selectedMsgIds.add(id);
+        wrap.classList.add('msg-selected');
+      }
+      if (state.selectedMsgIds.size === 0) {
+        exitMsgSelectMode();
+      } else {
+        $('msgSelectedCount').textContent = `${state.selectedMsgIds.size} ${state.lang === 'en' ? 'selected' : 'محدد'}`;
+      }
+    };
+
+    wrap.addEventListener('pointerdown', () => {
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        toggleThisMsg();
+      }, 420);
+    });
+    wrap.addEventListener('pointerup', () => { clearTimeout(pressTimer); });
+    wrap.addEventListener('pointerleave', () => { clearTimeout(pressTimer); });
+    wrap.addEventListener('click', () => {
+      if (state.msgSelectMode) toggleThisMsg();
+    });
+
     if (scroll) container.scrollTop = container.scrollHeight;
+  }
+
+  function exitMsgSelectMode() {
+    state.msgSelectMode = false;
+    state.selectedMsgIds.clear();
+    $('msgSelectBar').classList.add('hidden');
+    document.querySelectorAll('.msg-wrap.msg-selected').forEach((el) => el.classList.remove('msg-selected'));
   }
 
   window.__openLightbox = (src) => {
@@ -736,10 +970,42 @@
     $('lightbox').onclick = () => $('lightbox').classList.add('hidden');
 
     $('chatBackBtn').onclick = () => {
+      exitMsgSelectMode();
       stopVoiceRecording(true);
       $('chatRoomView').classList.add('hidden');
       state.activeConv = null;
       loadConversations();
+    };
+
+    $('cancelMsgSelectBtn').onclick = exitMsgSelectMode;
+    $('copySelectedMsgsBtn').onclick = () => {
+      const texts = [];
+      state.selectedMsgIds.forEach((id) => {
+        const el = document.querySelector(`.msg-wrap[data-msg-id="${id}"]`);
+        if (el && el.dataset.msgText) texts.push(el.dataset.msgText);
+      });
+      if (texts.length) copyText(texts.join('\n'), state.lang === 'en' ? 'Copied' : 'تم نسخ الرسائل المحددة');
+      exitMsgSelectMode();
+    };
+    $('deleteSelectedMsgsBtn').onclick = async () => {
+      if (!state.activeConv || !state.selectedMsgIds.size) return;
+      const ids = Array.from(state.selectedMsgIds);
+      if (!confirm(state.lang === 'en' ? `Delete ${ids.length} selected message(s)?` : `حذف ${ids.length} رسالة محددة؟`)) return;
+      try {
+        await api(`/api/conversations/${state.activeConv.id}/messages/delete-bulk`, {
+          method: 'POST',
+          body: JSON.stringify({ message_ids: ids }),
+        });
+        ids.forEach((id) => {
+          const el = document.querySelector(`.msg-wrap[data-msg-id="${id}"]`);
+          if (el) el.remove();
+        });
+        exitMsgSelectMode();
+        showToast(state.lang === 'en' ? 'Messages deleted' : 'تم حذف الرسائل المحددة');
+        loadConversations();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
 
     $('chatRoomMenuBtn').onclick = (e) => {
@@ -751,6 +1017,12 @@
       item.onclick = async () => {
         closeAllDropdowns();
         const act = item.dataset.chatAction;
+        if (act === 'select-msgs') {
+          state.msgSelectMode = true;
+          state.selectedMsgIds.clear();
+          $('msgSelectBar').classList.remove('hidden');
+          $('msgSelectedCount').textContent = state.lang === 'en' ? 'Tap messages to select' : 'اضغط على الرسائل لتحديدها';
+        }
         if (act === 'wallpaper') openChatSettingsModal();
         if (act === 'toggle-block' && state.activeConv?.peer) {
           const peerId = state.activeConv.peer.id;
@@ -1142,6 +1414,8 @@
     $('settingsPagerNumber').textContent = formatNumberDisplay(state.user.pager_number);
     const ownerBtn = $('ownerApkSettingBtn');
     if (ownerBtn) ownerBtn.classList.toggle('hidden', !state.user.is_owner);
+    const bcBtn = $('ownerBroadcastSettingBtn');
+    if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
   }
 
   function setupSettingsTab() {
@@ -1149,6 +1423,30 @@
       if (state.user) copyText(state.user.pager_number, 'تم نسخ رقمك المكون من 9 أرقام');
     };
     $('shareMyNumberBtn').onclick = shareMyNumber;
+
+    // 1-tap Profile Photo from Gallery directly in Settings header
+    const quickAvatarInput = $('quickAvatarInput');
+    const triggerAvatarPick = () => quickAvatarInput && quickAvatarInput.click();
+    if ($('settingsAvatar')) $('settingsAvatar').onclick = triggerAvatarPick;
+    if ($('changeAvatarQuickBtn')) $('changeAvatarQuickBtn').onclick = triggerAvatarPick;
+    if (quickAvatarInput) {
+      quickAvatarInput.onchange = async () => {
+        const f = quickAvatarInput.files[0];
+        quickAvatarInput.value = '';
+        if (!f) return;
+        const fd = new FormData();
+        fd.append('file', f);
+        showToast(state.lang === 'en' ? 'Uploading profile photo...' : 'جاري رفع صورة الملف الشخصي...');
+        try {
+          const res = await api('/api/profile/avatar', { method: 'POST', body: fd });
+          state.user = res.user;
+          renderSettingsProfileHeader();
+          showToast(state.lang === 'en' ? 'Profile photo updated!' : 'تم تحديث صورة الملف الشخصي بنجاح ✓');
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
 
     document.querySelectorAll('.settings-item').forEach((btn) => {
       btn.onclick = async () => {
@@ -1165,7 +1463,9 @@
         if (s === 'notifications') openNotificationsModal();
         if (s === 'chat-settings') openChatSettingsModal();
         if (s === 'storage') openStorageModal();
+        if (s === 'language') openLanguageModal();
         if (s === 'appearance') openAppearanceModal();
+        if (s === 'owner-broadcast') openOwnerBroadcastModal();
         if (s === 'owner-apk') openOwnerApkModal();
         if (s === 'logout') {
           if (confirm('هل تريد تسجيل الخروج من حسابك في بيجر؟')) handleLogout(true);
@@ -1464,12 +1764,23 @@
 
       <h4 style="margin-bottom:8px;">تغيير كلمة السر</h4>
       <form id="changePwForm">
-        <div class="form-group"><input id="curPw" type="password" placeholder="كلمة السر الحالية" required /></div>
-        <div class="form-group"><input id="newPw" type="password" placeholder="كلمة السر الجديدة (4 أحرف+)" required minlength="4" /></div>
+        <div class="form-group">
+          <div class="password-wrap">
+            <input id="curPw" type="password" placeholder="كلمة السر الحالية" required />
+            <button type="button" class="eye-toggle-btn" data-eye-for="curPw">👁️</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <div class="password-wrap">
+            <input id="newPw" type="password" placeholder="كلمة السر الجديدة (4 أحرف+)" required minlength="4" />
+            <button type="button" class="eye-toggle-btn" data-eye-for="newPw">👁️</button>
+          </div>
+        </div>
         <button type="submit" class="btn btn-secondary btn-block">تحديث كلمة السر</button>
       </form>
       `
     );
+    bindPasswordEyeToggles($('modalBody'));
 
     $('savePrivacyBtn').onclick = async () => {
       await updateUserSettings({
@@ -1626,6 +1937,40 @@
     };
   }
 
+  function openLanguageModal() {
+    openModal(
+      state.lang === 'en' ? 'App Language' : 'لغة التطبيق / Language',
+      `
+      <div class="action-cards-body" style="padding:4px 0;">
+        <button id="langArBtn" class="action-big-card" type="button">
+          <span class="action-big-icon">🇸🇦</span>
+          <div>
+            <h4>العربية (Arabic)</h4>
+            <p>الواجهة العربية الكاملة من اليمين إلى اليسار</p>
+          </div>
+        </button>
+        <button id="langEnBtn" class="action-big-card" type="button">
+          <span class="action-big-icon">🇬🇧</span>
+          <div>
+            <h4>English (الإنجليزية)</h4>
+            <p>Full English interface (Left-to-Right)</p>
+          </div>
+        </button>
+      </div>
+      `
+    );
+    $('langArBtn').onclick = () => {
+      applyLanguage('ar');
+      closeModal();
+      showToast('تم تحويل اللغة إلى العربية');
+    };
+    $('langEnBtn').onclick = () => {
+      applyLanguage('en');
+      closeModal();
+      showToast('Language switched to English');
+    };
+  }
+
   function openAppearanceModal() {
     const s = state.user.settings || {};
     const curWp = s.wallpaper || 'byjr';
@@ -1699,6 +2044,41 @@
       });
       showToast('تم تغيير المظهر وخلفية المحادثة بنجاح');
       closeModal();
+    };
+  }
+
+  function openOwnerBroadcastModal() {
+    openModal(
+      '🤖 إرسال تحديث للجميع عبر Admin Bot',
+      `
+      <form id="ownerBroadcastForm">
+        <div class="form-group">
+          <label>نص التحديث أو الإشعار الذي سيصل لكل مستخدمي بيجر</label>
+          <textarea id="bcContent" rows="4" placeholder="مثال: تم إضافة ميزة حذف الرسائل وتحديث المظهر! استمتعوا بالتحديث الجديد ✨" required minlength="2"></textarea>
+        </div>
+        <label class="toggle-row">
+          <span>إرفاق رابط تحميل أحدث نسخة تلقائياً</span>
+          <input id="bcIncludeLink" type="checkbox" checked />
+        </label>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:14px;">🚀 إرسال للجميع عبر Admin Bot</button>
+      </form>
+      `
+    );
+    $('ownerBroadcastForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/owner/broadcast', {
+          method: 'POST',
+          body: JSON.stringify({
+            content: $('bcContent').value.trim(),
+            include_download_link: $('bcIncludeLink').checked,
+          }),
+        });
+        showToast(res.message);
+        closeModal();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
   }
 
@@ -2058,6 +2438,86 @@
   }
 
   // -------------------------------------------------------------------------
+  // Android Hardware/Gesture Back Button — Step Back One Screen at a Time
+  // -------------------------------------------------------------------------
+  let lastBackExitTap = 0;
+  function pushBackState(tag = 'view') {
+    try { history.pushState({ byjr: tag, ts: Date.now() }, ''); } catch {}
+  }
+
+  function setupAndroidBackNavigation() {
+    // Seed a sentinel history entry so pressing Back triggers popstate instead of killing the app
+    try {
+      history.replaceState({ byjr: 'root' }, '');
+      history.pushState({ byjr: 'guard' }, '');
+    } catch {}
+
+    window.addEventListener('popstate', () => {
+      // 1. Close Lightbox
+      if (!$('lightbox').classList.contains('hidden')) {
+        $('lightbox').classList.add('hidden');
+        pushBackState('guard');
+        return;
+      }
+      // 2. Close Modal
+      if (!$('dynamicModal').classList.contains('hidden')) {
+        closeModal();
+        pushBackState('guard');
+        return;
+      }
+      // 3. Close Dropdowns
+      if (!$('chatsDropdown').classList.contains('hidden') || !$('chatRoomDropdown').classList.contains('hidden')) {
+        closeAllDropdowns();
+        pushBackState('guard');
+        return;
+      }
+      // 4. Exit Message Select Mode
+      if (state.msgSelectMode) {
+        exitMsgSelectMode();
+        pushBackState('guard');
+        return;
+      }
+      // 5. Close Chat Room
+      if (!$('chatRoomView').classList.contains('hidden')) {
+        $('chatBackBtn').click();
+        pushBackState('guard');
+        return;
+      }
+      // 6. Close Dialer or New Action Page
+      if (!$('dialerView').classList.contains('hidden')) {
+        $('dialerView').classList.add('hidden');
+        pushBackState('guard');
+        return;
+      }
+      if (!$('newActionView').classList.contains('hidden')) {
+        $('newActionView').classList.add('hidden');
+        pushBackState('guard');
+        return;
+      }
+      // 7. Exit Chat List Select Mode
+      if (state.selectMode) {
+        exitSelectMode();
+        pushBackState('guard');
+        return;
+      }
+      // 8. If on another tab (Calls / Contacts / Settings), return to Chats tab first
+      if (state.user && state.activeTab !== 'chats') {
+        const chatsNav = document.querySelector('.nav-btn[data-tab="chats"]');
+        if (chatsNav) chatsNav.click();
+        pushBackState('guard');
+        return;
+      }
+      // 9. Already on main Chats screen: Double-tap Back within 2 seconds to exit
+      const now = Date.now();
+      if (now - lastBackExitTap > 2000) {
+        lastBackExitTap = now;
+        showToast(state.lang === 'en' ? 'Press back again to exit Byjr' : 'اضغط مرة أخرى للخروج من بيجر');
+        pushBackState('guard');
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // Bootstrap
   // -------------------------------------------------------------------------
   async function init() {
@@ -2065,6 +2525,8 @@
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
+
+    setupAndroidBackNavigation();
 
     window.addEventListener('online', () => {
       $('offlineBanner').classList.add('hidden');
@@ -2089,13 +2551,31 @@
     setupCallControls();
 
     if (state.token) {
+      // Restore cached profile immediately so updates/restarts never flash the login screen
+      const cached = localStorage.getItem('pager_cached_user');
+      if (cached) {
+        try {
+          state.user = JSON.parse(cached);
+          applyUserSettings(state.user.settings);
+          $('authScreen').classList.add('hidden');
+          $('appShell').classList.remove('hidden');
+          renderSettingsProfileHeader();
+        } catch {}
+      }
       try {
         const res = await api('/api/auth/me');
         state.user = res.user;
         applyUserSettings(res.user.settings);
         await enterApp();
-      } catch {
-        handleLogout(false);
+      } catch (err) {
+        // Keep user logged in if we have cached session (e.g. server waking up after update);
+        // only fall back to auth screen if there is NO cached user at all.
+        if (!state.user) {
+          handleLogout(false);
+        } else {
+          showToast(state.lang === 'en' ? 'Reconnecting to Byjr server...' : 'جاري إعادة الاتصال بخادم بيجر...');
+          connectWebSocket();
+        }
       }
     }
   }

@@ -1,3 +1,4 @@
+import hmac
 import os
 import sqlite3
 import json
@@ -5,6 +6,28 @@ import secrets
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
+
+TOKEN_SECRET = os.environ.get("PAGER_TOKEN_SECRET", "byjr-pager-permanent-session-secret-2026-v1").encode("utf-8")
+
+
+def create_signed_token(pager_number: str) -> str:
+    """Create a persistent signed token tied to pager_number so sessions survive Render redeploys."""
+    sig = hmac.new(TOKEN_SECRET, pager_number.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"v2.{pager_number}.{sig}"
+
+
+def verify_signed_token(token: str) -> str | None:
+    """Verify persistent signed token and return pager_number if valid."""
+    if not token or not token.startswith("v2."):
+        return None
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    _, pager_number, sig = parts
+    expected = hmac.new(TOKEN_SECRET, pager_number.encode("utf-8"), hashlib.sha256).hexdigest()
+    if hmac.compare_digest(sig, expected):
+        return pager_number
+    return None
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("PAGER_DATA_DIR", str(BASE_DIR / "data")))
@@ -17,6 +40,9 @@ RELEASES_DIR.mkdir(parents=True, exist_ok=True)
 OWNER_PAGER_NUMBER = os.environ.get("PAGER_OWNER_NUMBER", "100000001")
 OWNER_DEFAULT_PASSWORD = os.environ.get("PAGER_OWNER_PASSWORD", "ByjrAdmin2026")
 OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر الرسمي")
+
+BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
+BOT_DEFAULT_NAME = "Admin Bot"
 
 DB_PATH = DATA_DIR / "pager.db"
 
@@ -70,6 +96,7 @@ def init_db() -> None:
                 avatar_color TEXT DEFAULT '#0ea5ff',
                 is_verified INTEGER NOT NULL DEFAULT 0,
                 is_owner INTEGER NOT NULL DEFAULT 0,
+                is_bot INTEGER NOT NULL DEFAULT 0,
                 settings_json TEXT NOT NULL,
                 last_seen TEXT NOT NULL,
                 created_at TEXT NOT NULL
@@ -167,6 +194,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0")
         if "is_owner" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
+        if "is_bot" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0")
 
         # Seed Official Verified Owner Account ("Byjr • بيجر الرسمي")
         owner = conn.execute(
@@ -203,6 +232,41 @@ def init_db() -> None:
                 (owner["id"],),
             )
 
+        # Seed Independent Verified "Admin Bot" Account (same Byjr logo, sends welcome & updates)
+        bot = conn.execute(
+            "SELECT id FROM users WHERE is_bot = 1 OR pager_number = ?",
+            (BOT_PAGER_NUMBER,),
+        ).fetchone()
+        if not bot:
+            bot_pw_hash, bot_salt = hash_password(secrets.token_urlsafe(24))
+            now = utc_now()
+            conn.execute(
+                """
+                INSERT INTO users (
+                    pager_number, display_name, password_hash, salt, bio,
+                    avatar_url, avatar_color, is_verified, is_owner, is_bot, settings_json, last_seen, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?, ?)
+                """,
+                (
+                    BOT_PAGER_NUMBER,
+                    BOT_DEFAULT_NAME,
+                    bot_pw_hash,
+                    bot_salt,
+                    "Official Byjr Notifications & Updates Bot • بوت التحديثات والترحيب الرسمي",
+                    "/assets/logo.jpg",
+                    "#0ea5ff",
+                    json.dumps(DEFAULT_SETTINGS),
+                    now,
+                    now,
+                ),
+            )
+        else:
+            conn.execute(
+                "UPDATE users SET display_name = ?, avatar_url = '/assets/logo.jpg', is_verified = 1, is_bot = 1 WHERE id = ?",
+                (BOT_DEFAULT_NAME, bot["id"]),
+            )
+
         conn.commit()
     finally:
         conn.close()
@@ -220,10 +284,30 @@ def verify_password(password: str, password_hash: str, salt: str) -> bool:
     return secrets.compare_digest(computed, password_hash)
 
 
+def _is_vip_pattern(num: str) -> bool:
+    """Reserve VIP / special / repeated-digit numbers exclusively for the app owner."""
+    if num == OWNER_PAGER_NUMBER or num.startswith("100"):
+        return True
+    # Reject any consecutive identical digits (e.g., 00, 11, 22, 44, 77, 99)
+    for i in range(len(num) - 1):
+        if num[i] == num[i + 1]:
+            return True
+    # Reject numbers where any digit repeats more than twice overall
+    if any(num.count(d) > 2 for d in set(num)):
+        return True
+    # Reject obvious sequential runs (e.g., 1234, 4321, 5678)
+    for seq in ("0123", "1234", "2345", "3456", "4567", "5678", "6789", "9876", "8765", "7654", "6543", "5432", "4321", "3210"):
+        if seq in num:
+            return True
+    return False
+
+
 def generate_unique_9_digit_number(conn: sqlite3.Connection) -> str:
-    for _ in range(100):
-        # 9-digit number between 100000000 and 999999999
-        num = str(secrets.randbelow(900_000_000) + 100_000_000)
+    for _ in range(500):
+        # Normal random 9-digit number between 200000000 and 999999999 (no consecutive repeats, no VIP patterns)
+        num = str(secrets.randbelow(800_000_000) + 200_000_000)
+        if _is_vip_pattern(num):
+            continue
         row = conn.execute("SELECT id FROM users WHERE pager_number = ?", (num,)).fetchone()
         if row is None:
             return num
@@ -252,6 +336,7 @@ def user_to_public(row: sqlite3.Row, include_settings: bool = False, online_ids:
         "avatar_color": row["avatar_color"] or "#0ea5ff",
         "is_verified": bool(row["is_verified"]) if "is_verified" in row.keys() else False,
         "is_owner": bool(row["is_owner"]) if "is_owner" in row.keys() else False,
+        "is_bot": bool(row["is_bot"]) if "is_bot" in row.keys() else False,
         "last_seen": row["last_seen"],
         "is_online": is_online,
         "created_at": row["created_at"],

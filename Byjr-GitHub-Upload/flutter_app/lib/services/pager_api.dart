@@ -9,8 +9,8 @@ class PagerApi {
   static final PagerApi instance = PagerApi._();
   PagerApi._();
 
-  // Default for Android Emulator -> host machine. Change in app settings to your cloud server URL!
-  String serverUrl = 'http://10.0.2.2:8080';
+  // Live cloud backend on Render
+  String serverUrl = 'https://byjr-app-3.onrender.com';
   String? token;
   Map<String, dynamic>? currentUser;
 

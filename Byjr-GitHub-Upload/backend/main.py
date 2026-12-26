@@ -26,9 +26,11 @@ from pydantic import BaseModel, Field
 
 from .database import (
     AVATAR_COLORS,
+    BOT_PAGER_NUMBER,
     DEFAULT_SETTINGS,
     RELEASES_DIR,
     UPLOAD_DIR,
+    create_signed_token,
     generate_unique_9_digit_number,
     get_conn,
     hash_password,
@@ -37,6 +39,7 @@ from .database import (
     user_to_public,
     utc_now,
     verify_password,
+    verify_signed_token,
 )
 
 init_db()
@@ -161,6 +164,15 @@ class BulkDeleteChatsReq(BaseModel):
     delete_all: bool = False
 
 
+class BulkDeleteMessagesReq(BaseModel):
+    message_ids: list[int] = Field(default_factory=list)
+
+
+class OwnerBroadcastReq(BaseModel):
+    content: str = Field(..., min_length=2, max_length=4000)
+    include_download_link: bool = False
+
+
 class TextMessageReq(BaseModel):
     content: str = Field(..., min_length=1, max_length=4000)
 
@@ -180,8 +192,12 @@ class CallStatusReq(BaseModel):
 # ---------------------------------------------------------------------------
 # Helpers & Auth Dependency
 # ---------------------------------------------------------------------------
+ARABIC_DIGITS_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
 def clean_number(raw: str) -> str:
-    return re.sub(r"\D+", "", raw or "")
+    normalized = (raw or "").translate(ARABIC_DIGITS_MAP)
+    return re.sub(r"\D+", "", normalized)
 
 
 def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
@@ -189,6 +205,7 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
         return None
     conn = get_conn()
     try:
+        # 1. Check active sessions table first
         row = conn.execute(
             """
             SELECT u.* FROM sessions s
@@ -197,7 +214,21 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
             """,
             (token,),
         ).fetchone()
-        return row
+        if row:
+            return row
+
+        # 2. Fallback to persistent HMAC-signed token (survives Render restarts/updates!)
+        pager_number = verify_signed_token(token)
+        if pager_number:
+            user = conn.execute("SELECT * FROM users WHERE pager_number = ?", (pager_number,)).fetchone()
+            if user:
+                conn.execute(
+                    "INSERT OR IGNORE INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, 'Persistent Device', ?)",
+                    (token, user["id"], utc_now()),
+                )
+                conn.commit()
+                return user
+        return None
     finally:
         conn.close()
 
@@ -382,6 +413,58 @@ def serialize_conversation(
     }
 
 
+def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, content: str) -> tuple[int, dict[str, Any]] | None:
+    bot = conn.execute("SELECT * FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1", (BOT_PAGER_NUMBER,)).fetchone()
+    if not bot or bot["id"] == target_user_id:
+        return None
+    existing = conn.execute(
+        """
+        SELECT c.id FROM conversations c
+        JOIN conversation_members m1 ON m1.conversation_id = c.id AND m1.user_id = ?
+        JOIN conversation_members m2 ON m2.conversation_id = c.id AND m2.user_id = ?
+        WHERE c.type = 'direct' LIMIT 1
+        """,
+        (bot["id"], target_user_id),
+    ).fetchone()
+    now = utc_now()
+    if existing:
+        conv_id = existing["id"]
+        conn.execute(
+            "UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ?",
+            (conv_id,),
+        )
+    else:
+        cur = conn.execute(
+            """
+            INSERT INTO conversations (type, title, avatar_color, created_by, created_at, updated_at)
+            VALUES ('direct', '', '#0ea5ff', ?, ?, ?)
+            """,
+            (bot["id"], now, now),
+        )
+        conv_id = cur.lastrowid
+        conn.execute(
+            "INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)",
+            (conv_id, bot["id"], now),
+        )
+        conn.execute(
+            "INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)",
+            (conv_id, target_user_id, now),
+        )
+
+    cur_m = conn.execute(
+        """
+        INSERT INTO messages (conversation_id, sender_id, msg_type, content, created_at)
+        VALUES (?, ?, 'text', ?, ?)
+        """,
+        (conv_id, bot["id"], content, now),
+    )
+    msg_id = cur_m.lastrowid
+    conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conv_id))
+    conn.commit()
+    msg_row = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
+    return conv_id, serialize_message(conn, msg_row, target_user_id)
+
+
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
@@ -424,15 +507,23 @@ def register(req: RegisterReq):
             ),
         )
         user_id = cur.lastrowid
-        token = secrets.token_urlsafe(32)
+        token = create_signed_token(pager_number)
         conn.execute(
-            "INSERT INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, ?, ?)",
             (token, user_id, req.device_name, now),
         )
         conn.commit()
 
         # Create personal saved-messages chat automatically
         get_or_create_self_chat(conn, user_id)
+
+        # Send automatic welcome message from independent verified Admin Bot
+        welcome_text = (
+            f"أهلاً بك يا {display_name} في تطبيق رسائل البيجر (Byjr) 👋\n\n"
+            f"رقمك الخاص في بيجر هو: {pager_number}\n"
+            f"من خلال هذا الحساب الرسمي (Admin Bot) ستصلك جميع التحديثات والمميزات الجديدة أولاً بأول تلقائياً ✨"
+        )
+        send_admin_bot_message_sync(conn, user_id, welcome_text)
 
         user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return {
@@ -457,9 +548,9 @@ def login(req: LoginReq):
             raise HTTPException(status_code=401, detail="رقم بيجر أو كلمة السر غير صحيحة")
 
         now = utc_now()
-        token = secrets.token_urlsafe(32)
+        token = create_signed_token(user_row["pager_number"])
         conn.execute(
-            "INSERT INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, ?, ?)",
             (token, user_row["id"], req.device_name, now),
         )
         conn.execute("UPDATE users SET last_seen = ? WHERE id = ?", (now, user_row["id"]))
@@ -1038,6 +1129,87 @@ async def send_text_message(
             conn, conversation_id, user, msg_type="text", content=content
         )
         return {"message": msg}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/messages/delete-bulk")
+async def delete_messages_bulk(
+    conversation_id: int, req: BulkDeleteMessagesReq, user: sqlite3.Row = Depends(current_user)
+):
+    if not req.message_ids:
+        return {"ok": True, "deleted_ids": []}
+    conn = get_conn()
+    try:
+        member = conn.execute(
+            "SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+            (conversation_id, user["id"]),
+        ).fetchone()
+        if not member:
+            raise HTTPException(status_code=403, detail="ليس لديك صلاحية الوصول لهذه المحادثة")
+
+        placeholders = ",".join("?" for _ in req.message_ids)
+        # User can delete any selected message in this conversation they belong to
+        # (own messages or any message in their chat)
+        rows = conn.execute(
+            f"SELECT id FROM messages WHERE conversation_id = ? AND id IN ({placeholders})",
+            [conversation_id, *req.message_ids],
+        ).fetchall()
+        deleted_ids = [r["id"] for r in rows]
+        if deleted_ids:
+            ph2 = ",".join("?" for _ in deleted_ids)
+            conn.execute(f"DELETE FROM messages WHERE id IN ({ph2})", deleted_ids)
+            conn.commit()
+            members = conn.execute(
+                "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchall()
+            await manager.send_to_users(
+                [m["user_id"] for m in members],
+                {
+                    "event": "messages_deleted",
+                    "conversation_id": conversation_id,
+                    "message_ids": deleted_ids,
+                },
+            )
+        return {"ok": True, "deleted_ids": deleted_ids}
+    finally:
+        conn.close()
+
+
+@app.post("/api/owner/broadcast")
+async def owner_broadcast(req: OwnerBroadcastReq, user: sqlite3.Row = Depends(current_user)):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="هذه الصلاحية مخصصة لمالك التطبيق فقط")
+    content = req.content.strip()
+    if req.include_download_link:
+        content += "\n\n⬇️ رابط تحميل أحدث نسخة من بيجر:\nhttps://byjr-app-3.onrender.com/download"
+
+    conn = get_conn()
+    try:
+        bot = conn.execute("SELECT id FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1", (BOT_PAGER_NUMBER,)).fetchone()
+        bot_id = bot["id"] if bot else -1
+        targets = conn.execute("SELECT id FROM users WHERE id != ?", (bot_id,)).fetchall()
+        sent_count = 0
+        for row in targets:
+            uid = row["id"]
+            res = send_admin_bot_message_sync(conn, uid, content)
+            if res:
+                conv_id, payload_msg = res
+                sent_count += 1
+                await manager.send_to_user(
+                    uid,
+                    {
+                        "event": "new_message",
+                        "conversation_id": conv_id,
+                        "message": payload_msg,
+                    },
+                )
+        return {
+            "ok": True,
+            "sent_count": sent_count,
+            "message": f"تم إرسال التحديث عبر Admin Bot إلى {sent_count} مستخدم بنجاح!",
+        }
     finally:
         conn.close()
 

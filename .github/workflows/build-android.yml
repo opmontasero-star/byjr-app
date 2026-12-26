@@ -1,0 +1,136 @@
+name: Build Byjr Android APK & AAB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'رابط خادم بيجر السحابي (مثال: https://pager-chat-backend.onrender.com)'
+        required: false
+        default: ''
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Inject Default Cloud Server URL (if provided)
+        if: ${{ github.event.inputs.server_url != '' }}
+        run: |
+          python3 -c "
+          from pathlib import Path
+          p = Path('web-capacitor/www/assets/app.js')
+          txt = p.read_text(encoding='utf-8')
+          url = '${{ github.event.inputs.server_url }}'.rstrip('/')
+          txt = txt.replace(\"localStorage.getItem('pager_server_url') || ''\", f\"localStorage.getItem('pager_server_url') || '{url}'\")
+          p.write_text(txt, encoding='utf-8')
+          "
+
+      - name: Install Capacitor & Generate Android Project
+        working-directory: web-capacitor
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure Android Permissions & Byjr Launcher Icons
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - << 'EOF'
+          from pathlib import Path
+          from PIL import Image
+
+          # 1. Inject permissions into AndroidManifest.xml
+          manifest = Path('web-capacitor/android/app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text(encoding='utf-8')
+          perms = [
+              'android.permission.INTERNET',
+              'android.permission.ACCESS_NETWORK_STATE',
+              'android.permission.CAMERA',
+              'android.permission.RECORD_AUDIO',
+              'android.permission.MODIFY_AUDIO_SETTINGS',
+              'android.permission.VIBRATE',
+              'android.permission.POST_NOTIFICATIONS',
+          ]
+          inject = '\n'.join(f'    <uses-permission android:name="{p}" />' for p in perms if p not in xml)
+          if inject:
+              xml = xml.replace('<application', inject + '\n\n    <application', 1)
+          if 'android:usesCleartextTraffic' not in xml:
+              xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          manifest.write_text(xml, encoding='utf-8')
+
+          # 2. Generate launcher icons from Byjr logo.jpg
+          logo = Image.open('web-capacitor/www/assets/logo.jpg').convert('RGBA')
+          res_dir = Path('web-capacitor/android/app/src/main/res')
+          sizes = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+          for folder, sz in sizes.items():
+              d = res_dir / folder
+              d.mkdir(parents=True, exist_ok=True)
+              resized = logo.resize((sz, sz), Image.LANCZOS)
+              for name in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'):
+                  resized.save(d / name, format='PNG')
+          print('Android permissions and Byjr icons configured successfully.')
+          EOF
+
+      - name: Build Debug APK (for direct phone installation)
+        working-directory: web-capacitor/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Build Release AAB (for Google Play Store)
+        working-directory: web-capacitor/android
+        run: |
+          ./gradlew bundleRelease
+
+      - name: Sign Release AAB (when GitHub Secrets are configured)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        working-directory: web-capacitor/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > release.keystore
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore release.keystore \
+            -storepass "$KEYSTORE_PASS" \
+            -keypass "$KEY_PASS" \
+            app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+
+      - name: Upload Byjr Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Byjr-Android-APK
+          path: web-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Byjr Google Play AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Byjr-GooglePlay-AAB
+          path: web-capacitor/android/app/build/outputs/bundle/release/app-release.aab

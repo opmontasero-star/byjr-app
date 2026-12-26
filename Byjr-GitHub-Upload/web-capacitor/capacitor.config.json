@@ -2,8 +2,8 @@
   "appId": "com.pager.chatapp",
   "appName": "بيجر",
   "webDir": "www",
-  "bundledWebRuntime": false,
   "server": {
+    "url": "https://byjr-app-3.onrender.com/app",
     "androidScheme": "https",
     "cleartext": true
   },

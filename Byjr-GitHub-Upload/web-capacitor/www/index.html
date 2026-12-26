@@ -23,51 +23,63 @@
   <!-- ========================================================= -->
   <section id="authScreen" class="auth-screen">
     <div class="auth-card">
+      <div class="auth-top-bar">
+        <button id="authLangBtn" type="button" class="lang-pill">🌐 English</button>
+      </div>
       <div class="brand-header">
         <img src="/assets/logo.jpg" alt="بيجر Byjr" class="brand-logo" />
         <h1>بيجر • Byjr</h1>
-        <p class="brand-subtitle">تواصل فوري ومكالمات صوت وفيديو برقمك الخاص المكون من 9 أرقام</p>
+        <p class="brand-subtitle" data-i18n="brandSubtitle">أهلاً بكم في تطبيق رسائل البيجر 👋</p>
       </div>
 
       <div class="auth-tabs">
-        <button id="tabRegisterBtn" class="auth-tab active" type="button">إنشاء حساب جديد</button>
-        <button id="tabLoginBtn" class="auth-tab" type="button">تسجيل الدخول</button>
+        <button id="tabRegisterBtn" class="auth-tab active" type="button" data-i18n="createAccount">إنشاء حساب جديد</button>
+        <button id="tabLoginBtn" class="auth-tab" type="button" data-i18n="signIn">تسجيل الدخول</button>
       </div>
 
       <!-- Register Form -->
       <form id="registerForm" class="auth-form">
         <div class="form-group">
-          <label for="regName">اسم الملف الشخصي</label>
-          <input id="regName" type="text" placeholder="مثال: أحمد محمد" required minlength="2" maxlength="60" />
+          <label for="regName" data-i18n="profileNameLabel">اسم الملف الشخصي</label>
+          <input id="regName" type="text" data-i18n-placeholder="profileNamePh" placeholder="مثال: أحمد محمد" required minlength="2" maxlength="60" />
         </div>
         <div class="form-group">
-          <label for="regPassword">كلمة السر</label>
-          <input id="regPassword" type="password" placeholder="أدخل كلمة سر قوية (4 أحرف على الأقل)" required minlength="4" />
+          <label for="regPassword" data-i18n="passwordLabel">كلمة السر</label>
+          <div class="password-wrap">
+            <input id="regPassword" type="password" data-i18n-placeholder="passwordRegPh" placeholder="أدخل كلمة سر قوية (4 أحرف على الأقل)" required minlength="4" />
+            <button type="button" class="eye-toggle-btn" data-eye-for="regPassword" aria-label="إظهار كلمة السر">👁️</button>
+          </div>
         </div>
-        <p class="form-hint">✨ عند التسجيل ستحصل تلقائياً على رقم بيجر عشوائي فريد مكون من 9 أرقام.</p>
-        <button type="submit" class="btn btn-primary btn-block">إنشاء الحساب والحصول على رقمي</button>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="registerSubmit">إنشاء حساب</button>
       </form>
 
       <!-- Login Form -->
       <form id="loginForm" class="auth-form hidden">
         <div class="form-group">
-          <label for="loginNumber">رقم بيجر (9 أرقام)</label>
-          <input id="loginNumber" type="tel" inputmode="numeric" placeholder="مثال: 482910537" required maxlength="12" />
+          <label for="loginNumber" data-i18n="pagerNumberLabel">رقم بيجر (9 أرقام)</label>
+          <input id="loginNumber" type="tel" inputmode="numeric" dir="ltr" data-i18n-placeholder="pagerNumberPh" placeholder="مثال: 100000001" required maxlength="15" />
         </div>
         <div class="form-group">
-          <label for="loginPassword">كلمة السر</label>
-          <input id="loginPassword" type="password" placeholder="أدخل كلمة السر" required />
+          <label for="loginPassword" data-i18n="passwordLabel">كلمة السر</label>
+          <div class="password-wrap">
+            <input id="loginPassword" type="password" data-i18n-placeholder="passwordLoginPh" placeholder="أدخل كلمة السر" required />
+            <button type="button" class="eye-toggle-btn" data-eye-for="loginPassword" aria-label="إظهار كلمة السر">👁️</button>
+          </div>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">تسجيل الدخول</button>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="loginSubmit">تسجيل الدخول</button>
       </form>
 
-      <!-- Server URL (Optional for multi-device / APK) -->
-      <details class="server-config">
-        <summary>إعدادات الخادم (للربط بين عدة أجهزة)</summary>
-        <div class="form-group" style="margin-top:8px;">
-          <label for="serverUrlInput">رابط الخادم (اتركه فارغاً للاستخدام الحالي)</label>
-          <input id="serverUrlInput" type="url" placeholder="https://your-pager-server.onrender.com" dir="ltr" />
-          <button id="saveServerUrlBtn" type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;">حفظ رابط الخادم</button>
+      <!-- Server URL (For connecting phone APK to cloud/local server) -->
+      <details id="serverConfigBox" class="server-config">
+        <summary data-i18n="serverConfigTitle">⚙️ إعدادات الخادم (للربط بين الأجهزة والإنترنت)</summary>
+        <div class="form-group" style="margin-top:10px;">
+          <label for="serverUrlInput" data-i18n="serverUrlLabel">رابط خادم بيجر (Render HTTPS أو Wi-Fi IP)</label>
+          <input id="serverUrlInput" type="url" placeholder="https://pager-chat-backend.onrender.com" dir="ltr" />
+          <div class="btn-row" style="margin-top:8px;">
+            <button id="saveServerUrlBtn" type="button" class="btn btn-secondary btn-sm" data-i18n="saveServer">حفظ الرابط</button>
+            <button id="testServerBtn" type="button" class="btn btn-secondary btn-sm" data-i18n="testServer">فحص الاتصال</button>
+          </div>
+          <p id="serverStatusText" class="form-hint" style="margin-top:6px;margin-bottom:0;"></p>
         </div>
       </details>
     </div>
@@ -179,7 +191,11 @@
       <section id="tabSettings" class="tab-panel">
         <!-- Profile Summary Banner -->
         <div class="settings-profile-card">
-          <div id="settingsAvatar" class="avatar avatar-lg"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+            <div id="settingsAvatar" class="avatar avatar-lg" style="cursor:pointer;" title="اضغط لتغيير الصورة من المعرض"></div>
+            <input id="quickAvatarInput" type="file" accept="image/*" class="hidden" />
+            <button id="changeAvatarQuickBtn" type="button" class="chip-btn" style="font-size:11px;">📷 صورة</button>
+          </div>
           <div class="settings-profile-info">
             <h3 id="settingsDisplayName">...</h3>
             <p id="settingsBio" class="muted">...</p>
@@ -256,11 +272,29 @@
             <span class="chevron">‹</span>
           </button>
 
+          <button class="settings-item" data-setting="language">
+            <span class="settings-icon" style="background:#38bdf822;color:#38bdf8;">🌐</span>
+            <div class="settings-text">
+              <strong data-i18n="langSettingTitle">اللغة / Language</strong>
+              <span data-i18n="langSettingSub">تغيير لغة التطبيق بين العربية والإنجليزية</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
           <button class="settings-item" data-setting="appearance">
             <span class="settings-icon" style="background:#0ea5ff22;color:#0ea5ff;">🎨</span>
             <div class="settings-text">
-              <strong>المظهر وخلفية المحادثة</strong>
-              <span>تغيير خلفية المحادثة، الوضع الفاتح/الداكن، ولون التطبيق</span>
+              <strong data-i18n="appearanceTitle">المظهر وخلفية المحادثة</strong>
+              <span data-i18n="appearanceSub">تغيير خلفية المحادثة، الوضع الفاتح/الداكن، ولون التطبيق</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button id="ownerBroadcastSettingBtn" class="settings-item hidden" data-setting="owner-broadcast">
+            <span class="settings-icon" style="background:#38bdf822;color:#38bdf8;">🤖</span>
+            <div class="settings-text">
+              <strong>إرسال تحديث للجميع عبر Admin Bot</strong>
+              <span>أرسل رسالة تحديث أو إشعار فوري لجميع مستخدمي بيجر</span>
             </div>
             <span class="chevron">‹</span>
           </button>
@@ -289,19 +323,19 @@
     <nav class="bottom-nav">
       <button class="nav-btn active" data-tab="chats">
         <span class="nav-icon">💬</span>
-        <span class="nav-label">الرسائل</span>
+        <span class="nav-label" data-i18n="navChats">الرسائل</span>
       </button>
       <button class="nav-btn" data-tab="calls">
         <span class="nav-icon">📞</span>
-        <span class="nav-label">الاتصالات</span>
+        <span class="nav-label" data-i18n="navCalls">الاتصالات</span>
       </button>
       <button class="nav-btn" data-tab="contacts">
         <span class="nav-icon">👥</span>
-        <span class="nav-label">جهات الاتصال</span>
+        <span class="nav-label" data-i18n="navContacts">جهات الاتصال</span>
       </button>
       <button class="nav-btn" data-tab="settings">
         <span class="nav-icon">⚙️</span>
-        <span class="nav-label">الإعدادات</span>
+        <span class="nav-label" data-i18n="navSettings">الإعدادات</span>
       </button>
     </nav>
   </main>
@@ -311,6 +345,12 @@
   <!-- ========================================================= -->
   <section id="chatRoomView" class="fullscreen-view hidden">
     <header class="chat-room-header">
+      <div id="msgSelectBar" class="msg-select-bar hidden">
+        <button id="cancelMsgSelectBtn" class="icon-btn" title="إلغاء">✕</button>
+        <span id="msgSelectedCount" style="flex:1;font-weight:700;">0 محدد</span>
+        <button id="copySelectedMsgsBtn" class="icon-btn" title="نسخ">📋</button>
+        <button id="deleteSelectedMsgsBtn" class="icon-btn danger" title="حذف المحدد">🗑️</button>
+      </div>
       <button id="chatBackBtn" class="icon-btn" title="رجوع">➜</button>
       <div id="chatPeerAvatar" class="avatar"></div>
       <div class="chat-peer-meta">
@@ -323,6 +363,7 @@
         <button id="chatRoomMenuBtn" class="icon-btn" title="خيارات المحادثة">⋮</button>
       </div>
       <div id="chatRoomDropdown" class="dropdown-menu hidden">
+        <button class="dropdown-item" data-chat-action="select-msgs">☑️ تحديد رسائل للحذف</button>
         <button class="dropdown-item" data-chat-action="wallpaper">🖼️ تغيير خلفية المحادثة</button>
         <button id="chatBlockToggleBtn" class="dropdown-item danger" data-chat-action="toggle-block">🚫 حظر المستخدم</button>
         <button class="dropdown-item danger" data-chat-action="delete-chat">🗑️ حذف المحادثة</button>

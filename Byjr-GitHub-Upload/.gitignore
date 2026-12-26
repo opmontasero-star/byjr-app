@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+backend/data/
+backend/uploads/
+web-capacitor/node_modules/
+web-capacitor/android/
+flutter_app/.dart_tool/
+flutter_app/build/
+.DS_Store
+Thumbs.db
