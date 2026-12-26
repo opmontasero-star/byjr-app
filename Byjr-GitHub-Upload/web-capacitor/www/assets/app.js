@@ -2703,7 +2703,7 @@
     } catch (err) { showToast(err.message); }
   }
 
-  function renderChannelPosts(channelId) {
+  function renderChannelPosts(channelId, scrollToBottom = true) {
     const box = $('channelPostsContainer');
     const q = ($('channelSearchInput')?.value || '').trim().toLowerCase();
     const filtered = q
@@ -2718,7 +2718,23 @@
       return;
     }
 
-    const slice = filtered.slice(0, state.channelRenderLimit);
+    // Put "Load older posts" button at TOP and slice the LATEST posts so channels always open at the newest post!
+    if (filtered.length > state.channelRenderLimit) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'btn btn-secondary btn-block';
+      moreBtn.style.marginBottom = '10px';
+      moreBtn.textContent = `⬆️ عرض منشورات أقدم (${filtered.length - state.channelRenderLimit} متبقي)`;
+      moreBtn.onclick = () => {
+        const prevHeight = box.scrollHeight;
+        state.channelRenderLimit += 30;
+        renderChannelPosts(channelId, false);
+        box.scrollTop = Math.max(0, box.scrollHeight - prevHeight);
+      };
+      box.appendChild(moreBtn);
+    }
+
+    const slice = filtered.slice(-state.channelRenderLimit);
     slice.forEach((p) => {
       const card = document.createElement('div');
       card.className = 'channel-post-card';
@@ -2904,16 +2920,10 @@
       box.appendChild(card);
     });
 
-    if (filtered.length > state.channelRenderLimit) {
-      const moreBtn = document.createElement('button');
-      moreBtn.type = 'button';
-      moreBtn.className = 'btn btn-secondary btn-block';
-      moreBtn.textContent = `عرض المزيد (${filtered.length - state.channelRenderLimit} متبقي)`;
-      moreBtn.onclick = () => {
-        state.channelRenderLimit += 30;
-        renderChannelPosts(channelId);
-      };
-      box.appendChild(moreBtn);
+    if (scrollToBottom) {
+      box.scrollTop = box.scrollHeight;
+      requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+      setTimeout(() => { box.scrollTop = box.scrollHeight; }, 160);
     }
   }
 
