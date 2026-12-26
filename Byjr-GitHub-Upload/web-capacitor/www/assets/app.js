@@ -2660,15 +2660,45 @@
       if (activeLiveHls) { try { activeLiveHls.destroy(); } catch {} activeLiveHls = null; }
       const HlsLib = await loadHlsScript();
       if (HlsLib && HlsLib.isSupported()) {
-        const hls = new HlsLib({ enableWorker: true, lowLatencyMode: true, maxBufferLength: 18 });
+        // Lightweight smooth streaming config (auto-selects 360p/480p so it never buffers heavily!)
+        const hls = new HlsLib({
+          enableWorker: true,
+          lowLatencyMode: false,
+          maxBufferLength: 14,
+          maxMaxBufferLength: 24,
+          liveSyncDurationCount: 3,
+          capLevelToPlayerSize: true,
+        });
         activeLiveHls = hls;
         hls.loadSource(u);
         hls.attachMedia(video);
-        hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
-          if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن • قناة المسيرة الفضائية';
+        hls.on(HlsLib.Events.MANIFEST_PARSED, (_, data) => {
+          // Pick smooth lightweight 360p/480p quality by default (prevents heavy 1080p lag!)
+          if (data && Array.isArray(data.levels) && data.levels.length) {
+            let bestIdx = data.levels.length - 1;
+            for (let i = 0; i < data.levels.length; i++) {
+              const h = data.levels[i].height || 0;
+              if (h >= 360 && h <= 480) { bestIdx = i; break; }
+            }
+            hls.currentLevel = bestIdx;
+            hls.autoLevelCapping = bestIdx;
+          }
+          if (statusEl) statusEl.textContent = '🔴 مباشر الآن • قناة المسيرة الفضائية';
           video.muted = false;
           video.play().catch(() => {});
         });
+        if ($('channelLiveMuteBtn')) {
+          $('channelLiveMuteBtn').onclick = () => {
+            video.muted = !video.muted;
+            $('channelLiveMuteBtn').textContent = video.muted ? '🔇' : '🔊';
+          };
+        }
+        if ($('channelLiveFsBtn')) {
+          $('channelLiveFsBtn').onclick = () => {
+            if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
+            else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+          };
+        }
         hls.on(HlsLib.Events.ERROR, (_, data) => {
           if (data && data.fatal) {
             if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR) {
