@@ -9,7 +9,7 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.3.1';
+  const CLIENT_VERSION = '2.3.2';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -788,6 +788,7 @@
       saveVault(state.user);
       syncProfileToNative(state.user);
     }
+    document.documentElement.classList.add('byjr-logged-in');
     $('authScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
@@ -815,6 +816,7 @@
     $('chatRoomView').classList.add('hidden');
     $('dialerView').classList.add('hidden');
     $('newActionView').classList.add('hidden');
+    document.documentElement.classList.remove('byjr-logged-in');
     $('appShell').classList.add('hidden');
     $('authScreen').classList.remove('hidden');
   }

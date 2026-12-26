@@ -7,7 +7,14 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.3.1" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.3.2" />
+  <script>
+    try {
+      var _hasTok = !!localStorage.getItem('pager_token');
+      var _hasNat = !!(window.ByjrNative && typeof window.ByjrNative.getProfile === 'function' && window.ByjrNative.getProfile());
+      if (_hasTok || _hasNat) document.documentElement.classList.add('byjr-logged-in');
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -405,7 +412,7 @@
             </div>
           </button>
         </div>
-        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.3.1</div>
+        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.3.2</div>
       </section>
     </div>
 
@@ -809,6 +816,6 @@
     <div id="storyViewsFooter" class="story-views-footer hidden"></div>
   </div>
 
-  <script src="assets/app.js?v=2.3.1"></script>
+  <script src="assets/app.js?v=2.3.2"></script>
 </body>
 </html>

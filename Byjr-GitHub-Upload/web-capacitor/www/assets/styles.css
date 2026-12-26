@@ -2158,3 +2158,11 @@ html[data-theme="light"] .tab-container {
 .msg-jump-flash .msg-bubble {
   animation: msgJumpFlash 1.4s ease-in-out;
 }
+
+/* Zero-flash instant boot directly into App Shell when already logged in */
+html.byjr-logged-in #authScreen {
+  display: none !important;
+}
+html.byjr-logged-in #appShell.hidden {
+  display: flex !important;
+}
