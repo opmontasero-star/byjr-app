@@ -1,6 +1,7 @@
 package com.pager.chatapp;
 
 import android.Manifest;
+import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
@@ -10,13 +11,17 @@ import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.ContactsContract;
+import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -211,19 +216,16 @@ public class MainActivity extends BridgeActivity {
 
     private String[] getRequiredNearbyPermissions() {
         List<String> list = new ArrayList<>();
+        // NEVER request Location permission (uses neverForLocation flag on Android 12+)
         if (Build.VERSION.SDK_INT >= 33) {
             list.add(Manifest.permission.NEARBY_WIFI_DEVICES);
             list.add(Manifest.permission.BLUETOOTH_SCAN);
             list.add(Manifest.permission.BLUETOOTH_ADVERTISE);
             list.add(Manifest.permission.BLUETOOTH_CONNECT);
-            list.add(Manifest.permission.ACCESS_FINE_LOCATION);
         } else if (Build.VERSION.SDK_INT >= 31) {
             list.add(Manifest.permission.BLUETOOTH_SCAN);
             list.add(Manifest.permission.BLUETOOTH_ADVERTISE);
             list.add(Manifest.permission.BLUETOOTH_CONNECT);
-            list.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        } else {
-            list.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }
         return list.toArray(new String[0]);
     }
@@ -660,6 +662,11 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean downloadFile(String url, String fileName) {
+            return enqueueAndroidDownload(url, fileName, "audio/mpeg");
+        }
+
+        @JavascriptInterface
         public String getPhoneContacts() {
             if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread(() -> ActivityCompat.requestPermissions(
@@ -770,6 +777,28 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean enqueueAndroidDownload(String url, String fileName, String mimeType) {
+        try {
+            if (url == null || !url.startsWith("http")) return false;
+            String cleanName = (fileName != null && !fileName.trim().isEmpty())
+                ? fileName.replaceAll("[\\\\/:*?\"<>|]+", "_").trim()
+                : URLUtil.guessFileName(url, null, mimeType);
+            if (cleanName.isEmpty()) cleanName = "Byjr-Download.mp3";
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+            req.setTitle(cleanName);
+            req.setDescription("تنزيل من تطبيق بيجر • Byjr");
+            if (mimeType != null && !mimeType.isEmpty()) req.setMimeType(mimeType);
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, cleanName);
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm != null) {
+                dm.enqueue(req);
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -800,6 +829,13 @@ public class MainActivity extends BridgeActivity {
             settings.setAllowFileAccessFromFileURLs(true);
             settings.setAllowUniversalAccessFromFileURLs(true);
             wv.addJavascriptInterface(new ByjrBridge(), "ByjrNative");
+            wv.setDownloadListener(new DownloadListener() {
+                @Override
+                public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
+                    String fname = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                    enqueueAndroidDownload(url, fname, mimeType);
+                }
+            });
 
             // Fallback to local offline bundle if Render cannot be reached (no internet / DNS failure)
             wv.setWebViewClient(new BridgeWebViewClient(getBridge()) {

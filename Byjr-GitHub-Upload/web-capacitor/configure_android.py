@@ -13,12 +13,8 @@ perms = [
     "android.permission.CHANGE_WIFI_MULTICAST_STATE",
     "android.permission.BLUETOOTH",
     "android.permission.BLUETOOTH_ADMIN",
-    "android.permission.BLUETOOTH_SCAN",
     "android.permission.BLUETOOTH_ADVERTISE",
     "android.permission.BLUETOOTH_CONNECT",
-    "android.permission.NEARBY_WIFI_DEVICES",
-    "android.permission.ACCESS_FINE_LOCATION",
-    "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.CAMERA",
     "android.permission.RECORD_AUDIO",
     "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -29,7 +25,16 @@ perms = [
     "android.permission.READ_MEDIA_VIDEO",
     "android.permission.READ_EXTERNAL_STORAGE",
 ]
-inject = "\n".join(f'    <uses-permission android:name="{p}" />' for p in perms if p not in xml)
+special_perms = [
+    '    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />',
+    '    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />',
+]
+inject_lines = [f'    <uses-permission android:name="{p}" />' for p in perms if p not in xml]
+for sp in special_perms:
+    pname = sp.split('android:name="')[1].split('"')[0]
+    if pname not in xml:
+        inject_lines.append(sp)
+inject = "\n".join(inject_lines)
 if inject:
     xml = xml.replace("<application", inject + "\n\n    <application", 1)
 if "android:usesCleartextTraffic" not in xml:

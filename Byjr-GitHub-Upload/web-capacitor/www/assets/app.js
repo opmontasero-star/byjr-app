@@ -9,7 +9,7 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.3.2';
+  const CLIENT_VERSION = '2.3.3';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -2688,14 +2688,45 @@
           const title = menuBtn.dataset.trackMenuTitle || 'زامل';
           const sep = url.includes('?') ? '&' : '?';
           const dlUrl = `${url}${sep}download=1&name=${encodeURIComponent(title)}`;
+          const fullDlUrl = dlUrl.startsWith('http') ? dlUrl : `${apiBase()}${dlUrl}`;
+          const safeFileName = `${title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Byjr-Zamel'}.mp3`;
           openModal(
             `🎵 ${title}`,
             `
-            <a href="${escapeHtml(dlUrl)}" download="${escapeHtml(title)}.mp3" class="btn btn-primary btn-block" style="text-decoration:none;margin-bottom:10px;">⬇️ تنزيل الزامل على الجهاز (MP3)</a>
+            <button id="tmDownloadBtn" type="button" class="btn btn-primary btn-block" style="margin-bottom:10px;">⬇️ تنزيل الزامل على الجهاز (MP3)</button>
             <button id="tmPlayBtn" type="button" class="btn btn-secondary btn-block" style="margin-bottom:10px;">▶ تشغيل في الخلفية</button>
             <button id="tmShareBtn" type="button" class="btn btn-secondary btn-block">📤 مشاركة رابط الزامل</button>
             `
           );
+          $('tmDownloadBtn').onclick = async () => {
+            closeModal();
+            // 1) Native Android DownloadManager (saves directly to phone Downloads folder with notification!)
+            if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
+              const ok = window.ByjrNative.downloadFile(fullDlUrl, safeFileName);
+              if (ok) {
+                showToast(`⬇️ بدأ تنزيل «${title}» — ستجده في مجلد التنزيلات (Downloads)`);
+                return;
+              }
+            }
+            // 2) Universal real Blob download (works on Windows Desktop, browsers, and older APKs!)
+            showToast(`⏳ جاري تنزيل «${title}»...`);
+            try {
+              const resp = await fetch(fullDlUrl);
+              if (!resp.ok) throw new Error('download_failed');
+              const blob = await resp.blob();
+              const blobUrl = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = blobUrl;
+              a.download = safeFileName;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+              showToast(`✅ تم تنزيل «${title}» على جهازك بنجاح!`);
+            } catch {
+              window.open(fullDlUrl, '_blank');
+            }
+          };
           $('tmPlayBtn').onclick = () => { closeModal(); window.__playGlobalAudio(url, title); };
           $('tmShareBtn').onclick = async () => {
             closeModal();
