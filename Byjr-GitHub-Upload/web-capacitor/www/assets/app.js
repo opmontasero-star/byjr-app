@@ -9,6 +9,7 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
+  const CLIENT_VERSION = '1.9.7';
 
   const state = {
     lang: localStorage.getItem('pager_lang') || 'ar',
@@ -4301,11 +4302,39 @@
     renderNearbyPanel();
   }
 
+  let liveUpdateInProgress = false;
+  async function checkForLiveUpdate() {
+    if (liveUpdateInProgress || !navigator.onLine) return;
+    try {
+      const resp = await fetch(`${apiBase()}/api/health?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && data.version && data.version !== CLIENT_VERSION) {
+        liveUpdateInProgress = true;
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+        } catch {}
+        if (state.isOfflineShell && window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
+          window.ByjrNative.openOnlineApp();
+        } else {
+          location.replace(`${location.pathname}?v=${encodeURIComponent(data.version)}&t=${Date.now()}`);
+        }
+      }
+    } catch {}
+  }
+
   async function init() {
     // Register Network-First Service Worker so Byjr opens seamlessly WITH or WITHOUT internet
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('/sw.js').then((reg) => { try { reg.update(); } catch {} }).catch(() => {});
     }
+    const verEl = $('appVersionBadge');
+    if (verEl) verEl.textContent = `بيجر • الإصدار ${CLIENT_VERSION}`;
+    checkForLiveUpdate();
+    setInterval(checkForLiveUpdate, 60000);
 
     setupAndroidBackNavigation();
 
@@ -4322,9 +4351,12 @@
       }
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && state.token && !state.isOfflineShell) {
-        if (!state.ws || state.ws.readyState !== WebSocket.OPEN) connectWebSocket();
-        if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
+      if (document.visibilityState === 'visible') {
+        checkForLiveUpdate();
+        if (state.token && !state.isOfflineShell) {
+          if (!state.ws || state.ws.readyState !== WebSocket.OPEN) connectWebSocket();
+          if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
+        }
       }
     });
     window.addEventListener('offline', () => {
