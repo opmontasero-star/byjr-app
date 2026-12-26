@@ -374,7 +374,21 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void startNearbyInternal() {
-        if (myPager == null || myPager.isEmpty()) return;
+        if (myPager == null || myPager.isEmpty()) {
+            try {
+                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                String raw = sp.getString("profile", "");
+                if (!raw.isEmpty()) {
+                    JSONObject p = new JSONObject(raw);
+                    myPager = p.optString("pager_number", "");
+                    myName = p.optString("display_name", "مستخدم بيجر");
+                    myColor = p.optString("avatar_color", "#0ea5ff");
+                }
+            } catch (Exception ignored) {}
+            if (myPager == null || myPager.isEmpty()) {
+                myPager = String.valueOf(200000000 + (System.currentTimeMillis() % 700000000));
+            }
+        }
         nearbyActive = true;
 
         // 1) Start Google Nearby Connections (Bluetooth + BLE + Wi-Fi Direct)

@@ -44,16 +44,12 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 APP_CHANGELOG = (
-    "🌟 تحديث بيجر الاحترافي (الإصدار 2.1.0)!\n\n"
-    "✨ أبرز الإضافات الجديدة:\n"
-    "• ⭕ الحالات والقصص (24 ساعة): شارك حالاتك النصية والصور وشاهد من زار حالتك!\n"
-    "• ↩️ الرد على رسالة محددة + ✏️ تعديل رسائلك + ↪️ إعادة التوجيه + 🔍 البحث داخل المحادثة.\n"
-    "• ⏰ جدولة الرسائل (تُرسل تلقائياً في الموعد المحدد) + ⏳ الرسائل ذاتية الاختفاء (24 ساعة / 7 أيام / 30 يوماً).\n"
-    "• 🎙️ تغيير سرعة التسجيلات الصوتية (1× / 1.5× / 2×).\n"
-    "• 🗄️ خزنة الملفات الشخصية + 🔐 قفل التطبيق برمز PIN + 📱 إدارة الأجهزة والجلسات.\n"
-    "• 🪪 معرّف @username فريد ورمز QR + ✨ مساعد بيجر الذكي (Byjr AI) الاختياري 💙"
+    "✨ تحديث بيجر (الإصدار 2.2.0)!\n\n"
+    "• 🎵 تحديث وترتيب جميع زوامل قناة «زوامل سالم المسعودي» الموثّقة بأسمائها الصحيحة.\n"
+    "• 📡 تحسين اتصال القريبين في نفس الغرفة (بلوتوث + Wi-Fi Direct + شبكة محلية).\n"
+    "• ⚡ تبسيط الإعدادات وإزالة القفل الإضافي لتجربة أسرع وأكثر سلاسة 💙"
 )
 
 DB_PATH = DATA_DIR / "pager.db"
@@ -614,6 +610,11 @@ def init_db() -> None:
                                 VALUES (?, ?, 'audio', ?, '', ?, ?, ?)
                                 """,
                                 (cs_id, owner_row["id"], title, proxy_url, size, now),
+                            )
+                        elif proxy_url:
+                            conn.execute(
+                                "UPDATE channel_posts SET title = ?, media_size = ? WHERE channel_id = ? AND media_url = ?",
+                                (title, size, cs_id, proxy_url),
                             )
                 except Exception:
                     pass

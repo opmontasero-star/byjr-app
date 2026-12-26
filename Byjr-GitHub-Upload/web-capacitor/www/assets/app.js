@@ -9,7 +9,7 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.1.0';
+  const CLIENT_VERSION = '2.2.0';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -2821,7 +2821,6 @@
         if (s === 'appearance') openAppearanceModal();
         if (s === 'username-qr') openUsernameQrModal();
         if (s === 'vault') openVaultModal();
-        if (s === 'pin-lock') openPinLockModal();
         if (s === 'sessions') openSessionsModal();
         if (s === 'byjr-ai') openByjrAiModal(false);
         if (s === 'owner-broadcast') openOwnerBroadcastModal();
@@ -4938,7 +4937,7 @@
   }
 
   async function init() {
-    checkPinLockOnBoot();
+    try { localStorage.removeItem('byjr_app_pin'); } catch {}
     if ($('addStoryBtn')) $('addStoryBtn').onclick = openCreateStoryModal;
     // Register Network-First Service Worker so Byjr opens seamlessly WITH or WITHOUT internet
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

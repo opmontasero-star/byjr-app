@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.1.0" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.2.0" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -355,15 +355,6 @@
             <span class="chevron">‹</span>
           </button>
 
-          <button class="settings-item" data-setting="pin-lock">
-            <span class="settings-icon" style="background:#f59e0b22;color:#f59e0b;">🔐</span>
-            <div class="settings-text">
-              <strong>قفل التطبيق برمز PIN</strong>
-              <span>حماية التطبيق برمز سري عند الفتح</span>
-            </div>
-            <span class="chevron">‹</span>
-          </button>
-
           <button class="settings-item" data-setting="sessions">
             <span class="settings-icon" style="background:#8b5cf622;color:#8b5cf6;">📱</span>
             <div class="settings-text">
@@ -408,7 +399,7 @@
             </div>
           </button>
         </div>
-        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.1.0</div>
+        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.2.0</div>
       </section>
     </div>
 
@@ -798,17 +789,6 @@
     <div id="storyViewsFooter" class="story-views-footer hidden"></div>
   </div>
 
-  <!-- App PIN Lock Screen -->
-  <div id="pinLockOverlay" class="pin-lock-overlay hidden">
-    <div class="pin-lock-card">
-      <img src="assets/logo.jpg" alt="Byjr" class="brand-logo" style="width:68px;height:68px;margin-bottom:10px;" />
-      <h3 style="margin-bottom:6px;">🔐 التطبيق مقفول</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:14px;">أدخل رمز PIN لفتح بيجر</p>
-      <input id="pinUnlockInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••" dir="ltr" style="text-align:center;font-size:22px;letter-spacing:8px;margin-bottom:12px;" />
-      <button id="pinUnlockBtn" type="button" class="btn btn-primary btn-block">فتح التطبيق</button>
-    </div>
-  </div>
-
-  <script src="assets/app.js?v=2.1.0"></script>
+  <script src="assets/app.js?v=2.2.0"></script>
 </body>
 </html>
