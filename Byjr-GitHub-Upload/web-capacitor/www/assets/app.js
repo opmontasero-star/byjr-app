@@ -2616,12 +2616,19 @@
   }
 
   let activeLiveHls = null;
+  let liveStreamActive = false;
+
   function stopChannelLiveVideo() {
+    liveStreamActive = false;
     try {
       if (activeLiveHls) { activeLiveHls.destroy(); activeLiveHls = null; }
       const v = $('channelLiveVideo');
       if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
-      if ($('channelLiveVideoWrap')) $('channelLiveVideoWrap').classList.add('hidden');
+      if ($('floatingLivePlayer')) {
+        $('floatingLivePlayer').classList.add('hidden');
+        $('floatingLivePlayer').classList.remove('minimized');
+      }
+      if ($('liveQualityMenu')) $('liveQualityMenu').classList.add('hidden');
     } catch {}
   }
 
@@ -2637,11 +2644,16 @@
   }
 
   async function startAlMasirahLiveStream() {
-    const wrap = $('channelLiveVideoWrap');
+    const playerBox = $('floatingLivePlayer');
     const video = $('channelLiveVideo');
     const statusEl = $('channelLiveStatus');
-    if (!wrap || !video) return;
-    wrap.classList.remove('hidden');
+    if (!playerBox || !video) return;
+    playerBox.classList.remove('hidden');
+    playerBox.classList.remove('minimized');
+    if ($('channelLiveMiniBtn')) $('channelLiveMiniBtn').textContent = '🗕';
+    if (liveStreamActive && activeLiveHls) return;
+
+    liveStreamActive = true;
     if (statusEl) statusEl.textContent = 'جاري الاتصال بالبث المباشر...';
 
     const proxyBase = `${apiBase()}/api/live/hls?url=`;
@@ -2651,16 +2663,91 @@
     ];
     let idx = 0;
 
+    const speeds = [1, 1.25, 1.5, 2, 0.75];
+    let speedIdx = 0;
+    if ($('channelLiveSpeedBtn')) {
+      $('channelLiveSpeedBtn').textContent = '1×';
+      $('channelLiveSpeedBtn').onclick = (e) => {
+        e.stopPropagation();
+        speedIdx = (speedIdx + 1) % speeds.length;
+        video.playbackRate = speeds[speedIdx];
+        $('channelLiveSpeedBtn').textContent = `${speeds[speedIdx]}×`;
+      };
+    }
+    if ($('channelLiveMiniBtn')) {
+      $('channelLiveMiniBtn').onclick = (e) => {
+        e.stopPropagation();
+        const isMini = playerBox.classList.toggle('minimized');
+        $('channelLiveMiniBtn').textContent = isMini ? '🗖' : '🗕';
+        if ($('liveQualityMenu')) $('liveQualityMenu').classList.add('hidden');
+      };
+    }
+    if ($('channelLiveCloseBtn')) {
+      $('channelLiveCloseBtn').onclick = (e) => {
+        e.stopPropagation();
+        stopChannelLiveVideo();
+      };
+    }
+    if ($('channelLiveMuteBtn')) {
+      $('channelLiveMuteBtn').onclick = (e) => {
+        e.stopPropagation();
+        video.muted = !video.muted;
+        $('channelLiveMuteBtn').textContent = video.muted ? '🔇' : '🔊';
+      };
+    }
+    if ($('channelLiveFsBtn')) {
+      $('channelLiveFsBtn').onclick = (e) => {
+        e.stopPropagation();
+        if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
+        else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      };
+    }
+
+    const frame = $('livePlayerFrame');
+    const seekToast = $('liveSeekToast');
+    if (frame && !frame.dataset.seekBound) {
+      frame.dataset.seekBound = '1';
+      let lastTapTime = 0;
+      let lastTapSide = '';
+      let accumSec = 0;
+      let toastTimer = null;
+      frame.addEventListener('click', (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest('.live-overlay-controls')) return;
+        const rect = frame.getBoundingClientRect();
+        const isRight = (ev.clientX - rect.left) >= rect.width / 2;
+        const side = isRight ? 'right' : 'left';
+        const now = Date.now();
+        if (now - lastTapTime <= 420 && lastTapSide === side) {
+          const delta = isRight ? 10 : -10;
+          accumSec = (lastTapSide === side ? accumSec : 0) + delta;
+          const seekable = video.seekable;
+          const minT = seekable && seekable.length ? seekable.start(0) : 0;
+          const maxT = seekable && seekable.length ? seekable.end(seekable.length - 1) : (video.duration || video.currentTime + 10);
+          video.currentTime = Math.max(minT, Math.min(maxT, (video.currentTime || 0) + delta));
+          if (seekToast) {
+            seekToast.className = `live-seek-toast ${side}`;
+            seekToast.textContent = accumSec > 0 ? `+${accumSec} ثوانٍ ⏩` : `⏪ ${accumSec} ثوانٍ`;
+            seekToast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { seekToast.classList.add('hidden'); accumSec = 0; }, 750);
+          }
+        } else {
+          accumSec = 0;
+        }
+        lastTapTime = now;
+        lastTapSide = side;
+      });
+    }
+
     const tryNext = async () => {
       if (idx >= urls.length) {
-        if (statusEl) statusEl.textContent = '⚠️ البث التلفزيوني متوقف مؤقتاً — يمكنك المحاولة بعد قليل أو عبر تليجرام';
+        if (statusEl) statusEl.textContent = '⚠️ البث التلفزيوني متوقف مؤقتاً — يمكنك المحاولة بعد قليل';
         return;
       }
       const u = urls[idx++];
       if (activeLiveHls) { try { activeLiveHls.destroy(); } catch {} activeLiveHls = null; }
       const HlsLib = await loadHlsScript();
       if (HlsLib && HlsLib.isSupported()) {
-        // Lightweight smooth streaming config (auto-selects 360p/480p so it never buffers heavily!)
         const hls = new HlsLib({
           enableWorker: true,
           lowLatencyMode: false,
@@ -2674,81 +2761,60 @@
         hls.loadSource(u);
         hls.attachMedia(video);
         hls.on(HlsLib.Events.MANIFEST_PARSED, (_, data) => {
-          // Pick smooth lightweight 360p/480p quality by default (prevents heavy 1080p lag!)
-          if (data && Array.isArray(data.levels) && data.levels.length) {
-            let bestIdx = data.levels.length - 1;
-            for (let i = 0; i < data.levels.length; i++) {
-              const h = data.levels[i].height || 0;
-              if (h >= 360 && h <= 480) { bestIdx = i; break; }
-            }
+          const levels = (data && Array.isArray(data.levels)) ? data.levels : [];
+          let bestIdx = levels.length ? levels.length - 1 : -1;
+          for (let i = 0; i < levels.length; i++) {
+            const h = levels[i].height || 0;
+            if (h >= 360 && h <= 480) { bestIdx = i; break; }
+          }
+          if (bestIdx >= 0) {
             hls.currentLevel = bestIdx;
             hls.autoLevelCapping = bestIdx;
+            if ($('channelLiveQualityBtn')) $('channelLiveQualityBtn').textContent = `${levels[bestIdx].height || 480}p`;
+          }
+          const qMenu = $('liveQualityMenu');
+          const qBtn = $('channelLiveQualityBtn');
+          if (qBtn && qMenu && levels.length) {
+            qBtn.onclick = (e) => { e.stopPropagation(); qMenu.classList.toggle('hidden'); };
+            const opts = [{ idx: -1, label: 'تلقائي' }].concat(
+              levels.map((lv, i) => ({ idx: i, label: `${lv.height || '?'}p` }))
+            );
+            qMenu.innerHTML = opts
+              .map((o) => `<button type="button" class="live-q-opt ${o.idx === bestIdx ? 'active' : ''}" data-qidx="${o.idx}">${o.label}</button>`)
+              .join('');
+            qMenu.querySelectorAll('.live-q-opt').forEach((b) => {
+              b.onclick = (e) => {
+                e.stopPropagation();
+                const qi = Number(b.dataset.qidx);
+                if (qi === -1) {
+                  hls.autoLevelCapping = -1;
+                  hls.currentLevel = -1;
+                  qBtn.textContent = 'تلقائي';
+                } else {
+                  hls.autoLevelCapping = qi;
+                  hls.currentLevel = qi;
+                  qBtn.textContent = b.textContent;
+                }
+                qMenu.querySelectorAll('.live-q-opt').forEach((x) => x.classList.remove('active'));
+                b.classList.add('active');
+                qMenu.classList.add('hidden');
+              };
+            });
           }
           if (statusEl) statusEl.textContent = '🔴 مباشر الآن • قناة المسيرة الفضائية';
           video.muted = false;
           video.play().catch(() => {});
         });
-        // Unlimited double-tap (and continuous rapid tap) ±10s seek on right/left side of live player!
-        const frame = $('livePlayerFrame');
-        const seekToast = $('liveSeekToast');
-        if (frame && !frame.dataset.seekBound) {
-          frame.dataset.seekBound = '1';
-          let lastTapTime = 0;
-          let lastTapSide = '';
-          let accumSec = 0;
-          let toastTimer = null;
-          frame.addEventListener('click', (ev) => {
-            if (ev.target && ev.target.closest && ev.target.closest('.live-overlay-controls')) return;
-            const rect = frame.getBoundingClientRect();
-            const isRight = (ev.clientX - rect.left) >= rect.width / 2;
-            const side = isRight ? 'right' : 'left';
-            const now = Date.now();
-            if (now - lastTapTime <= 420 && lastTapSide === side) {
-              const delta = isRight ? 10 : -10;
-              accumSec = (lastTapSide === side ? accumSec : 0) + delta;
-              const seekable = video.seekable;
-              const minT = seekable && seekable.length ? seekable.start(0) : 0;
-              const maxT = seekable && seekable.length ? seekable.end(seekable.length - 1) : (video.duration || video.currentTime + 10);
-              video.currentTime = Math.max(minT, Math.min(maxT, (video.currentTime || 0) + delta));
-              if (seekToast) {
-                seekToast.className = `live-seek-toast ${side}`;
-                seekToast.textContent = accumSec > 0 ? `+${accumSec} ثوانٍ ⏩` : `⏪ ${accumSec} ثوانٍ`;
-                seekToast.classList.remove('hidden');
-                clearTimeout(toastTimer);
-                toastTimer = setTimeout(() => { seekToast.classList.add('hidden'); accumSec = 0; }, 750);
-              }
-            } else {
-              accumSec = 0;
-            }
-            lastTapTime = now;
-            lastTapSide = side;
-          });
-        }
-        if ($('channelLiveMuteBtn')) {
-          $('channelLiveMuteBtn').onclick = () => {
-            video.muted = !video.muted;
-            $('channelLiveMuteBtn').textContent = video.muted ? '🔇' : '🔊';
-          };
-        }
-        if ($('channelLiveFsBtn')) {
-          $('channelLiveFsBtn').onclick = () => {
-            if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
-            else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-          };
-        }
         hls.on(HlsLib.Events.ERROR, (_, data) => {
           if (data && data.fatal) {
-            if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR) {
-              tryNext();
-            } else {
-              hls.recoverMediaError();
-            }
+            if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR) tryNext();
+            else hls.recoverMediaError();
           }
         });
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = u;
         video.onerror = () => tryNext();
-        video.onplaying = () => { if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن • قناة المسيرة الفضائية'; };
+        video.onplaying = () => { if (statusEl) statusEl.textContent = '🔴 مباشر الآن • قناة المسيرة الفضائية'; };
         video.play().catch(() => {});
       } else {
         tryNext();
@@ -2759,14 +2825,12 @@
 
   async function openChannelRoom(ch) {
     state.activeChannel = ch;
-    stopChannelLiveVideo();
     $('channelRoomView').classList.remove('hidden');
     const isLiveCh = (ch.title || '').includes('البث المباشر');
     if ($('channelLiveBar')) {
       $('channelLiveBar').classList.toggle('hidden', !isLiveCh);
-      if (isLiveCh) {
-        if ($('channelLivePlayBtn')) $('channelLivePlayBtn').onclick = startAlMasirahLiveStream;
-        if ($('channelLiveCloseBtn')) $('channelLiveCloseBtn').onclick = stopChannelLiveVideo;
+      if (isLiveCh && $('channelLivePlayBtn')) {
+        $('channelLivePlayBtn').onclick = startAlMasirahLiveStream;
       }
     }
     renderAvatar($('channelRoomAvatar'), { name: '📢', color: ch.avatar_color, url: ch.avatar_url });
