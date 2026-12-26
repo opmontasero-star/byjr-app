@@ -3628,9 +3628,14 @@
   // Bootstrap
   // -------------------------------------------------------------------------
   async function init() {
-    // Register PWA Service Worker
+    // Unregister any legacy Service Workers that could serve stale cached JS/CSS
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.getRegistrations()
+        .then((regs) => regs.forEach((r) => r.unregister()))
+        .catch(() => {});
+    }
+    if ('caches' in window) {
+      caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
     }
 
     setupAndroidBackNavigation();

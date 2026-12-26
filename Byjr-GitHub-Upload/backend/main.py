@@ -29,6 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .database import (
+    APP_VERSION,
     AVATAR_COLORS,
     BOT_PAGER_NUMBER,
     DEFAULT_SETTINGS,
@@ -533,7 +534,7 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 # ---------------------------------------------------------------------------
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": "بيجر (Pager)", "time": utc_now()}
+    return {"status": "ok", "app": "بيجر (Pager)", "version": APP_VERSION, "time": utc_now()}
 
 
 # ---------------------------------------------------------------------------
