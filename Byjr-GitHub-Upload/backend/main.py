@@ -166,6 +166,16 @@ class BulkDeleteChatsReq(BaseModel):
 
 class BulkDeleteMessagesReq(BaseModel):
     message_ids: list[int] = Field(default_factory=list)
+    scope: str = Field(default="everyone")  # "me" | "everyone"
+
+
+class ReactionReq(BaseModel):
+    emoji: str = Field(..., min_length=1, max_length=16)
+
+
+class ChannelTextPostReq(BaseModel):
+    title: str = Field(default="", max_length=160)
+    content: str = Field(..., min_length=1, max_length=4000)
 
 
 class OwnerBroadcastReq(BaseModel):
@@ -298,18 +308,38 @@ def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id:
         "SELECT id, pager_number, display_name, avatar_color, avatar_url FROM users WHERE id = ?",
         (msg_row["sender_id"],),
     ).fetchone()
+    ustate = conn.execute(
+        "SELECT is_starred FROM message_user_state WHERE message_id = ? AND user_id = ?",
+        (msg_row["id"], viewer_id),
+    ).fetchone()
+    rx_rows = conn.execute(
+        "SELECT emoji, user_id FROM message_reactions WHERE message_id = ?",
+        (msg_row["id"],),
+    ).fetchall()
+    rx_map: dict[str, dict[str, Any]] = {}
+    for r in rx_rows:
+        em = r["emoji"]
+        if em not in rx_map:
+            rx_map[em] = {"emoji": em, "count": 0, "reacted_by_me": False}
+        rx_map[em]["count"] += 1
+        if r["user_id"] == viewer_id:
+            rx_map[em]["reacted_by_me"] = True
+
     return {
         "id": msg_row["id"],
         "conversation_id": msg_row["conversation_id"],
         "sender_id": msg_row["sender_id"],
         "sender_name": sender["display_name"] if sender else "مستخدم",
         "sender_number": sender["pager_number"] if sender else "",
-        "sender_avatar_color": sender["avatar_color"] if sender else "#00c896",
+        "sender_avatar_color": sender["avatar_color"] if sender else "#0ea5ff",
         "msg_type": msg_row["msg_type"],
         "content": msg_row["content"],
         "media_url": msg_row["media_url"],
         "media_size": msg_row["media_size"],
         "media_duration": msg_row["media_duration"],
+        "is_pinned": bool(msg_row["is_pinned"]) if "is_pinned" in msg_row.keys() else False,
+        "is_starred": bool(ustate["is_starred"]) if ustate else False,
+        "reactions": list(rx_map.values()),
         "created_at": msg_row["created_at"],
         "is_mine": msg_row["sender_id"] == viewer_id,
     }
@@ -396,6 +426,12 @@ def serialize_conversation(
     elif ctype == "group":
         subtitle = f"{len(members)} أعضاء"
 
+    my_mem = conn.execute(
+        "SELECT is_pinned FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+        (conv_id, viewer_id),
+    ).fetchone()
+    is_pinned = bool(my_mem["is_pinned"]) if my_mem and "is_pinned" in my_mem.keys() else False
+
     return {
         "id": conv_id,
         "type": ctype,
@@ -404,6 +440,7 @@ def serialize_conversation(
         "avatar_color": avatar_color,
         "avatar_url": avatar_url,
         "is_verified": bool(peer and peer.get("is_verified")),
+        "is_pinned": is_pinned,
         "is_online": is_online,
         "is_blocked": is_blocked,
         "peer": peer,
@@ -665,12 +702,12 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
     try:
         rows = conn.execute(
             """
-            SELECT c.id AS contact_id, c.saved_name, c.created_at AS saved_at,
+            SELECT c.id AS contact_id, c.saved_name, c.is_pinned, c.created_at AS saved_at,
                    u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.last_seen
             FROM contacts c
             JOIN users u ON u.id = c.contact_user_id
             WHERE c.owner_id = ?
-            ORDER BY c.saved_name COLLATE NOCASE ASC
+            ORDER BY c.is_pinned DESC, c.saved_name COLLATE NOCASE ASC
             """,
             (user["id"],),
         ).fetchall()
@@ -692,6 +729,7 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
                     "avatar_color": r["avatar_color"],
                     "avatar_url": r["avatar_url"] or "",
                     "is_verified": bool(r["is_verified"]),
+                    "is_pinned": bool(r["is_pinned"]),
                     "is_online": r["id"] in online_ids,
                     "last_seen": r["last_seen"],
                     "is_blocked": r["id"] in blocked_ids,
@@ -760,6 +798,27 @@ def delete_contact(contact_user_id: int, user: sqlite3.Row = Depends(current_use
         )
         conn.commit()
         return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/contacts/{contact_user_id}/pin")
+def toggle_pin_contact(contact_user_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT is_pinned FROM contacts WHERE owner_id = ? AND contact_user_id = ?",
+            (user["id"], contact_user_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="جهة الاتصال غير موجودة")
+        new_val = 0 if row["is_pinned"] else 1
+        conn.execute(
+            "UPDATE contacts SET is_pinned = ? WHERE owner_id = ? AND contact_user_id = ?",
+            (new_val, user["id"], contact_user_id),
+        )
+        conn.commit()
+        return {"ok": True, "is_pinned": bool(new_val)}
     finally:
         conn.close()
 
@@ -838,7 +897,7 @@ def list_conversations(user: sqlite3.Row = Depends(current_user)):
             FROM conversations c
             JOIN conversation_members cm ON cm.conversation_id = c.id
             WHERE cm.user_id = ? AND cm.deleted_at IS NULL
-            ORDER BY c.updated_at DESC
+            ORDER BY cm.is_pinned DESC, c.updated_at DESC
             """,
             (user["id"],),
         ).fetchall()
@@ -989,6 +1048,27 @@ async def create_group_chat(req: GroupChatReq, user: sqlite3.Row = Depends(curre
         conn.close()
 
 
+@app.post("/api/conversations/{conversation_id}/pin")
+def toggle_pin_conversation(conversation_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT is_pinned FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+            (conversation_id, user["id"]),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+        new_val = 0 if row["is_pinned"] else 1
+        conn.execute(
+            "UPDATE conversation_members SET is_pinned = ? WHERE conversation_id = ? AND user_id = ?",
+            (new_val, conversation_id, user["id"]),
+        )
+        conn.commit()
+        return {"ok": True, "is_pinned": bool(new_val)}
+    finally:
+        conn.close()
+
+
 @app.delete("/api/conversations/{conversation_id}")
 def delete_conversation(conversation_id: int, user: sqlite3.Row = Depends(current_user)):
     conn = get_conn()
@@ -1043,10 +1123,15 @@ def get_messages(
         rows = conn.execute(
             """
             SELECT * FROM (
-                SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?
+                SELECT m.* FROM messages m
+                LEFT JOIN message_user_state mus
+                  ON mus.message_id = m.id AND mus.user_id = ?
+                WHERE m.conversation_id = ?
+                  AND COALESCE(mus.is_deleted_for_me, 0) = 0
+                ORDER BY m.id DESC LIMIT ?
             ) sub ORDER BY id ASC
             """,
-            (conversation_id, limit),
+            (user["id"], conversation_id, limit),
         ).fetchall()
         return {"messages": [serialize_message(conn, r, user["id"]) for r in rows]}
     finally:
@@ -1149,30 +1234,385 @@ async def delete_messages_bulk(
             raise HTTPException(status_code=403, detail="ليس لديك صلاحية الوصول لهذه المحادثة")
 
         placeholders = ",".join("?" for _ in req.message_ids)
-        # User can delete any selected message in this conversation they belong to
-        # (own messages or any message in their chat)
         rows = conn.execute(
             f"SELECT id FROM messages WHERE conversation_id = ? AND id IN ({placeholders})",
             [conversation_id, *req.message_ids],
         ).fetchall()
         deleted_ids = [r["id"] for r in rows]
         if deleted_ids:
-            ph2 = ",".join("?" for _ in deleted_ids)
-            conn.execute(f"DELETE FROM messages WHERE id IN ({ph2})", deleted_ids)
-            conn.commit()
-            members = conn.execute(
-                "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
-                (conversation_id,),
-            ).fetchall()
-            await manager.send_to_users(
-                [m["user_id"] for m in members],
+            if req.scope == "me":
+                for mid in deleted_ids:
+                    conn.execute(
+                        """
+                        INSERT INTO message_user_state (message_id, user_id, is_deleted_for_me)
+                        VALUES (?, ?, 1)
+                        ON CONFLICT(message_id, user_id) DO UPDATE SET is_deleted_for_me = 1
+                        """,
+                        (mid, user["id"]),
+                    )
+                conn.commit()
+            else:
+                ph2 = ",".join("?" for _ in deleted_ids)
+                conn.execute(f"DELETE FROM messages WHERE id IN ({ph2})", deleted_ids)
+                conn.commit()
+                members = conn.execute(
+                    "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+                    (conversation_id,),
+                ).fetchall()
+                await manager.send_to_users(
+                    [m["user_id"] for m in members],
+                    {
+                        "event": "messages_deleted",
+                        "conversation_id": conversation_id,
+                        "message_ids": deleted_ids,
+                    },
+                )
+        return {"ok": True, "deleted_ids": deleted_ids, "scope": req.scope}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/messages/{message_id}/star")
+def toggle_star_message(conversation_id: int, message_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "SELECT is_starred FROM message_user_state WHERE message_id = ? AND user_id = ?",
+            (message_id, user["id"]),
+        ).fetchone()
+        new_val = 0 if (cur and cur["is_starred"]) else 1
+        conn.execute(
+            """
+            INSERT INTO message_user_state (message_id, user_id, is_starred)
+            VALUES (?, ?, ?)
+            ON CONFLICT(message_id, user_id) DO UPDATE SET is_starred = excluded.is_starred
+            """,
+            (message_id, user["id"], new_val),
+        )
+        conn.commit()
+        return {"ok": True, "is_starred": bool(new_val)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/messages/{message_id}/pin")
+async def toggle_pin_message(conversation_id: int, message_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        msg = conn.execute(
+            "SELECT * FROM messages WHERE id = ? AND conversation_id = ?",
+            (message_id, conversation_id),
+        ).fetchone()
+        if not msg:
+            raise HTTPException(status_code=404, detail="الرسالة غير موجودة")
+        new_val = 0 if msg["is_pinned"] else 1
+        if new_val == 1:
+            conn.execute("UPDATE messages SET is_pinned = 0 WHERE conversation_id = ?", (conversation_id,))
+        conn.execute("UPDATE messages SET is_pinned = ? WHERE id = ?", (new_val, message_id))
+        conn.commit()
+        members = conn.execute(
+            "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+            (conversation_id,),
+        ).fetchall()
+        await manager.send_to_users(
+            [m["user_id"] for m in members],
+            {"event": "message_updated", "conversation_id": conversation_id, "message_id": message_id, "is_pinned": bool(new_val)},
+        )
+        return {"ok": True, "is_pinned": bool(new_val)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/messages/{message_id}/react")
+async def toggle_react_message(
+    conversation_id: int, message_id: int, req: ReactionReq, user: sqlite3.Row = Depends(current_user)
+):
+    conn = get_conn()
+    try:
+        exists = conn.execute(
+            "SELECT 1 FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
+            (message_id, user["id"], req.emoji),
+        ).fetchone()
+        if exists:
+            conn.execute(
+                "DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
+                (message_id, user["id"], req.emoji),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO message_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+                (message_id, user["id"], req.emoji, utc_now()),
+            )
+        conn.commit()
+        msg_row = conn.execute("SELECT * FROM messages WHERE id = ?", (message_id,)).fetchone()
+        members = conn.execute(
+            "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+            (conversation_id,),
+        ).fetchall()
+        for m in members:
+            await manager.send_to_user(
+                m["user_id"],
                 {
-                    "event": "messages_deleted",
+                    "event": "message_updated",
                     "conversation_id": conversation_id,
-                    "message_ids": deleted_ids,
+                    "message": serialize_message(conn, msg_row, m["user_id"]),
                 },
             )
-        return {"ok": True, "deleted_ids": deleted_ids}
+        return {"ok": True, "message": serialize_message(conn, msg_row, user["id"])}
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Channels (قنوات) - Create, Subscribe, Audio/Media Posts & Emoji Reactions
+# ---------------------------------------------------------------------------
+def _serialize_channel_post(conn: sqlite3.Connection, row: sqlite3.Row, viewer_id: int) -> dict[str, Any]:
+    rx_rows = conn.execute(
+        "SELECT emoji, user_id FROM channel_post_reactions WHERE post_id = ?",
+        (row["id"],),
+    ).fetchall()
+    rx_map: dict[str, dict[str, Any]] = {}
+    for r in rx_rows:
+        em = r["emoji"]
+        if em not in rx_map:
+            rx_map[em] = {"emoji": em, "count": 0, "reacted_by_me": False}
+        rx_map[em]["count"] += 1
+        if r["user_id"] == viewer_id:
+            rx_map[em]["reacted_by_me"] = True
+    return {
+        "id": row["id"],
+        "channel_id": row["channel_id"],
+        "post_type": row["post_type"],
+        "title": row["title"] or "",
+        "content": row["content"] or "",
+        "media_url": row["media_url"] or "",
+        "media_size": row["media_size"] or 0,
+        "reactions": list(rx_map.values()),
+        "created_at": row["created_at"],
+    }
+
+
+@app.get("/api/channels")
+def list_channels(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT ch.*,
+                   (SELECT COUNT(*) FROM channel_subscribers cs WHERE cs.channel_id = ch.id) AS subscribers_count,
+                   (SELECT COUNT(*) FROM channel_posts cp WHERE cp.channel_id = ch.id) AS posts_count,
+                   EXISTS(SELECT 1 FROM channel_subscribers cs WHERE cs.channel_id = ch.id AND cs.user_id = ?) AS is_subscribed
+            FROM channels ch
+            ORDER BY ch.is_verified DESC, subscribers_count DESC, ch.id ASC
+            """,
+            (user["id"],),
+        ).fetchall()
+        out = []
+        for r in rows:
+            out.append(
+                {
+                    "id": r["id"],
+                    "title": r["title"],
+                    "description": r["description"] or "",
+                    "avatar_url": r["avatar_url"] or "",
+                    "avatar_color": r["avatar_color"] or "#0ea5ff",
+                    "owner_id": r["owner_id"],
+                    "is_owner": r["owner_id"] == user["id"],
+                    "is_verified": bool(r["is_verified"]),
+                    "subscribers_count": r["subscribers_count"],
+                    "posts_count": r["posts_count"],
+                    "is_subscribed": bool(r["is_subscribed"]),
+                    "created_at": r["created_at"],
+                }
+            )
+        return {"channels": out}
+    finally:
+        conn.close()
+
+
+@app.post("/api/channels")
+async def create_channel(
+    title: str = Form(...),
+    description: str = Form(default=""),
+    avatar: Optional[UploadFile] = File(default=None),
+    user: sqlite3.Row = Depends(current_user),
+):
+    title = title.strip()
+    if len(title) < 2:
+        raise HTTPException(status_code=400, detail="يرجى كتابة اسم للقناة (حرفين على الأقل)")
+    avatar_url = ""
+    if avatar and avatar.filename:
+        ext = Path(avatar.filename).suffix.lower()
+        if ext in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
+            data = await avatar.read()
+            if len(data) <= 5 * 1024 * 1024:
+                fname = f"ch_avatar_{secrets.token_hex(6)}{ext}"
+                (UPLOAD_DIR / fname).write_bytes(data)
+                avatar_url = f"/uploads/{fname}"
+
+    conn = get_conn()
+    try:
+        now = utc_now()
+        cur = conn.execute(
+            """
+            INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (title, description.strip(), avatar_url, secrets.choice(AVATAR_COLORS), user["id"], 1 if user["is_owner"] else 0, now),
+        )
+        ch_id = cur.lastrowid
+        conn.execute(
+            "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+            (ch_id, user["id"], now),
+        )
+        conn.commit()
+        return {"ok": True, "channel_id": ch_id, "message": f"تم إنشاء قناة «{title}» بنجاح"}
+    finally:
+        conn.close()
+
+
+@app.post("/api/channels/{channel_id}/subscribe")
+def subscribe_channel(channel_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+            (channel_id, user["id"], utc_now()),
+        )
+        conn.commit()
+        return {"ok": True, "is_subscribed": True}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/channels/{channel_id}/subscribe")
+def unsubscribe_channel(channel_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute(
+            "DELETE FROM channel_subscribers WHERE channel_id = ? AND user_id = ?",
+            (channel_id, user["id"]),
+        )
+        conn.commit()
+        return {"ok": True, "is_subscribed": False}
+    finally:
+        conn.close()
+
+
+@app.get("/api/channels/{channel_id}/posts")
+def list_channel_posts(channel_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        ch = conn.execute("SELECT * FROM channels WHERE id = ?", (channel_id,)).fetchone()
+        if not ch:
+            raise HTTPException(status_code=404, detail="القناة غير موجودة")
+        rows = conn.execute(
+            "SELECT * FROM channel_posts WHERE channel_id = ? ORDER BY id ASC",
+            (channel_id,),
+        ).fetchall()
+        return {"posts": [_serialize_channel_post(conn, r, user["id"]) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/channels/{channel_id}/posts")
+def create_channel_text_post(channel_id: int, req: ChannelTextPostReq, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        ch = conn.execute("SELECT * FROM channels WHERE id = ?", (channel_id,)).fetchone()
+        if not ch:
+            raise HTTPException(status_code=404, detail="القناة غير موجودة")
+        if ch["owner_id"] != user["id"] and not user["is_owner"]:
+            raise HTTPException(status_code=403, detail="فقط مالك القناة يمكنه النشر فيها")
+        cur = conn.execute(
+            """
+            INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, created_at)
+            VALUES (?, ?, 'text', ?, ?, ?)
+            """,
+            (channel_id, user["id"], req.title.strip(), req.content.strip(), utc_now()),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM channel_posts WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return {"post": _serialize_channel_post(conn, row, user["id"])}
+    finally:
+        conn.close()
+
+
+@app.post("/api/channels/{channel_id}/media")
+async def create_channel_media_post(
+    channel_id: int,
+    post_type: str = Form(default="audio"),
+    title: str = Form(default=""),
+    caption: str = Form(default=""),
+    file: UploadFile = File(...),
+    user: sqlite3.Row = Depends(current_user),
+):
+    conn = get_conn()
+    try:
+        ch = conn.execute("SELECT * FROM channels WHERE id = ?", (channel_id,)).fetchone()
+        if not ch:
+            raise HTTPException(status_code=404, detail="القناة غير موجودة")
+        if ch["owner_id"] != user["id"] and not user["is_owner"]:
+            raise HTTPException(status_code=403, detail="فقط مالك القناة يمكنه النشر فيها")
+        data = await file.read()
+        if len(data) > 50 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="حجم الملف يتجاوز 50 ميجابايت")
+        orig_name = Path(file.filename or "media.mp3")
+        ext = orig_name.suffix.lower() or ".mp3"
+        safe_name = f"ch_{channel_id}_{secrets.token_hex(8)}{ext}"
+        (UPLOAD_DIR / safe_name).write_bytes(data)
+        track_title = title.strip() or orig_name.stem
+        cur = conn.execute(
+            """
+            INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, media_url, media_size, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (channel_id, user["id"], post_type, track_title, caption.strip(), f"/uploads/{safe_name}", len(data), utc_now()),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM channel_posts WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return {"post": _serialize_channel_post(conn, row, user["id"])}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/channels/{channel_id}/posts/{post_id}")
+def delete_channel_post(channel_id: int, post_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        ch = conn.execute("SELECT * FROM channels WHERE id = ?", (channel_id,)).fetchone()
+        if not ch or (ch["owner_id"] != user["id"] and not user["is_owner"]):
+            raise HTTPException(status_code=403, detail="ليس لديك صلاحية حذف هذا المنشور")
+        conn.execute("DELETE FROM channel_posts WHERE id = ? AND channel_id = ?", (post_id, channel_id))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/channels/{channel_id}/posts/{post_id}/react")
+def toggle_react_channel_post(
+    channel_id: int, post_id: int, req: ReactionReq, user: sqlite3.Row = Depends(current_user)
+):
+    conn = get_conn()
+    try:
+        exists = conn.execute(
+            "SELECT 1 FROM channel_post_reactions WHERE post_id = ? AND user_id = ? AND emoji = ?",
+            (post_id, user["id"], req.emoji),
+        ).fetchone()
+        if exists:
+            conn.execute(
+                "DELETE FROM channel_post_reactions WHERE post_id = ? AND user_id = ? AND emoji = ?",
+                (post_id, user["id"], req.emoji),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO channel_post_reactions (post_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+                (post_id, user["id"], req.emoji, utc_now()),
+            )
+        conn.commit()
+        row = conn.execute("SELECT * FROM channel_posts WHERE id = ?", (post_id,)).fetchone()
+        return {"ok": True, "post": _serialize_channel_post(conn, row, user["id"])}
     finally:
         conn.close()
 

@@ -17,13 +17,17 @@
     user: null,
     activeTab: 'chats',
     conversations: [],
+    channels: [],
+    activeChannel: null,
     contacts: [],
     calls: [],
     blocks: [],
     activeConv: null,
     messages: [],
     selectMode: false,
+    selectTarget: 'chats', // 'chats' | 'contacts'
     selectedConvIds: new Set(),
+    selectedContactIds: new Set(),
     msgSelectMode: false,
     selectedMsgIds: new Set(),
     ws: null,
@@ -90,6 +94,7 @@
       saveServer: 'حفظ الرابط',
       testServer: 'فحص الاتصال',
       navChats: 'الرسائل',
+      navChannels: 'قنوات',
       navCalls: 'الاتصالات',
       navContacts: 'جهات الاتصال',
       navSettings: 'الإعدادات',
@@ -98,6 +103,7 @@
       appearanceTitle: 'المظهر وخلفية المحادثة',
       appearanceSub: 'تغيير خلفية المحادثة، الوضع الفاتح/الداكن، ولون التطبيق',
       headerChats: 'بيجر - الرسائل',
+      headerChannels: 'القنوات',
       headerCalls: 'سجل الاتصالات',
       headerContacts: 'جهات الاتصال',
       headerSettings: 'الإعدادات',
@@ -122,6 +128,7 @@
       saveServer: 'Save URL',
       testServer: 'Test Connection',
       navChats: 'Chats',
+      navChannels: 'Channels',
       navCalls: 'Calls',
       navContacts: 'Contacts',
       navSettings: 'Settings',
@@ -130,6 +137,7 @@
       appearanceTitle: 'Appearance & Chat Wallpaper',
       appearanceSub: 'Change chat wallpaper, dark/light theme & accent color',
       headerChats: 'Byjr - Chats',
+      headerChannels: 'Channels',
       headerCalls: 'Call History',
       headerContacts: 'Contacts',
       headerSettings: 'Settings',
@@ -157,6 +165,7 @@
     if (authLangBtn) authLangBtn.textContent = t('langSwitchBtn');
     const titleMap = {
       chats: t('headerChats'),
+      channels: t('headerChannels'),
       calls: t('headerCalls'),
       contacts: t('headerContacts'),
       settings: t('headerSettings'),
@@ -494,7 +503,7 @@
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
     connectWebSocket();
-    await Promise.all([loadConversations(), loadContacts(), loadCalls(), loadBlocks()]);
+    await Promise.all([loadConversations(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
   }
 
   async function handleLogout(callApi = true) {
@@ -567,8 +576,15 @@
               const el = document.querySelector(`.msg-wrap[data-msg-id="${id}"]`);
               if (el) el.remove();
             });
+            updatePinnedMsgBanner();
           }
           await loadConversations();
+          break;
+
+        case 'message_updated':
+          if (state.activeConv && state.activeConv.id === data.conversation_id) {
+            await loadMessages(state.activeConv.id);
+          }
           break;
 
         case 'conversation_updated':
@@ -634,13 +650,6 @@
   // Tabs Navigation
   // -------------------------------------------------------------------------
   function setupTabs() {
-    const titles = {
-      chats: 'بيجر - الرسائل',
-      calls: 'سجل الاتصالات',
-      contacts: 'جهات الاتصال',
-      settings: 'الإعدادات',
-    };
-
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.onclick = () => {
         const tab = btn.dataset.tab;
@@ -651,15 +660,24 @@
         document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
         const panelMap = {
           chats: 'tabChats',
+          channels: 'tabChannels',
           calls: 'tabCalls',
           contacts: 'tabContacts',
           settings: 'tabSettings',
         };
         $(panelMap[tab]).classList.add('active');
-        $('headerTitle').textContent = titles[tab];
+        const titleMap = {
+          chats: t('headerChats'),
+          channels: t('headerChannels'),
+          calls: t('headerCalls'),
+          contacts: t('headerContacts'),
+          settings: t('headerSettings'),
+        };
+        $('headerTitle').textContent = titleMap[tab] || 'Byjr';
         $('chatsMenuBtn').classList.toggle('hidden', tab !== 'chats');
 
         if (tab === 'chats') loadConversations();
+        if (tab === 'channels') loadChannels();
         if (tab === 'calls') loadCalls();
         if (tab === 'contacts') loadContacts();
         if (tab === 'settings') renderSettingsProfileHeader();
@@ -699,7 +717,7 @@
       const row = document.createElement('div');
       row.className = 'list-row' + (state.selectedConvIds.has(conv.id) ? ' selected' : '');
 
-      const checkHtml = state.selectMode
+      const checkHtml = state.selectMode && state.selectTarget === 'chats'
         ? `<input type="checkbox" class="row-checkbox" ${state.selectedConvIds.has(conv.id) ? 'checked' : ''} />`
         : '';
 
@@ -718,19 +736,33 @@
         </div>
         <div class="row-content">
           <div class="row-top">
-            <span class="row-title">${escapeHtml(conv.title)}${verifiedBadgeHtml(conv.is_verified)}</span>
+            <span class="row-title">${conv.is_pinned ? '📌 ' : ''}${escapeHtml(conv.title)}${verifiedBadgeHtml(conv.is_verified)}</span>
             <span class="row-time">${escapeHtml(lastTime)}</span>
           </div>
           <div class="row-sub">${escapeHtml(lastPreview)}</div>
         </div>
       `;
 
+      // Long-press to select individual chat (Pin / Block / Delete) without copying text!
+      let rowTimer = null;
+      let longPressed = false;
+      row.addEventListener('pointerdown', () => {
+        longPressed = false;
+        rowTimer = setTimeout(() => {
+          longPressed = true;
+          if (!state.selectMode || state.selectTarget !== 'chats') {
+            enterSelectMode(false, 'chats');
+          }
+          toggleConvSelection(conv.id);
+        }, 420);
+      });
+      row.addEventListener('pointerup', () => clearTimeout(rowTimer));
+      row.addEventListener('pointerleave', () => clearTimeout(rowTimer));
+
       row.onclick = () => {
-        if (state.selectMode) {
-          if (state.selectedConvIds.has(conv.id)) state.selectedConvIds.delete(conv.id);
-          else state.selectedConvIds.add(conv.id);
-          updateSelectToolbar();
-          renderConversations();
+        if (longPressed) return;
+        if (state.selectMode && state.selectTarget === 'chats') {
+          toggleConvSelection(conv.id);
         } else {
           openChatRoom(conv);
         }
@@ -740,28 +772,48 @@
     });
   }
 
-  function enterSelectMode(selectAll = false) {
+  function toggleConvSelection(convId) {
+    if (state.selectedConvIds.has(convId)) state.selectedConvIds.delete(convId);
+    else state.selectedConvIds.add(convId);
+    if (state.selectedConvIds.size === 0) exitSelectMode();
+    else { updateSelectToolbar(); renderConversations(); }
+  }
+
+  function toggleContactSelection(userId) {
+    if (state.selectedContactIds.has(userId)) state.selectedContactIds.delete(userId);
+    else state.selectedContactIds.add(userId);
+    if (state.selectedContactIds.size === 0) exitSelectMode();
+    else { updateSelectToolbar(); renderContacts(); }
+  }
+
+  function enterSelectMode(selectAll = false, target = 'chats') {
     state.selectMode = true;
+    state.selectTarget = target;
     state.selectedConvIds.clear();
-    if (selectAll) {
+    state.selectedContactIds.clear();
+    if (selectAll && target === 'chats') {
       state.conversations.forEach((c) => state.selectedConvIds.add(c.id));
     }
     $('selectToolbar').classList.remove('hidden');
     $('normalHeaderActions').classList.add('hidden');
     updateSelectToolbar();
-    renderConversations();
+    if (target === 'chats') renderConversations();
+    else renderContacts();
   }
 
   function exitSelectMode() {
     state.selectMode = false;
     state.selectedConvIds.clear();
+    state.selectedContactIds.clear();
     $('selectToolbar').classList.add('hidden');
     $('normalHeaderActions').classList.remove('hidden');
     renderConversations();
+    renderContacts();
   }
 
   function updateSelectToolbar() {
-    $('selectedCountLabel').textContent = `${state.selectedConvIds.size} محدد`;
+    const count = state.selectTarget === 'contacts' ? state.selectedContactIds.size : state.selectedConvIds.size;
+    $('selectedCountLabel').textContent = `${count} محدد`;
   }
 
   function setupChatsActions() {
@@ -798,7 +850,73 @@
     });
 
     $('cancelSelectBtn').onclick = exitSelectMode;
+
+    // Pin selected chat(s) or contact(s)
+    $('pinSelectedBtn').onclick = async () => {
+      try {
+        if (state.selectTarget === 'contacts') {
+          for (const uid of state.selectedContactIds) {
+            await api(`/api/contacts/${uid}/pin`, { method: 'POST' });
+          }
+          showToast('تم تحديث التثبيت في جهات الاتصال 📌');
+          exitSelectMode();
+          await loadContacts();
+        } else {
+          for (const cid of state.selectedConvIds) {
+            await api(`/api/conversations/${cid}/pin`, { method: 'POST' });
+          }
+          showToast('تم تحديث التثبيت في المحادثات 📌');
+          exitSelectMode();
+          await loadConversations();
+        }
+      } catch (err) { showToast(err.message); }
+    };
+
+    // Block / Unblock selected contact(s) or direct chat peer(s)
+    $('blockSelectedBtn').onclick = async () => {
+      try {
+        if (state.selectTarget === 'contacts') {
+          for (const uid of state.selectedContactIds) {
+            const c = state.contacts.find((x) => x.user_id === uid);
+            if (c && c.is_blocked) await api(`/api/blocks/${uid}`, { method: 'DELETE' });
+            else await api(`/api/blocks/${uid}`, { method: 'POST' });
+          }
+          showToast('تم تحديث حالة الحظر');
+          exitSelectMode();
+          await Promise.all([loadContacts(), loadBlocks()]);
+        } else {
+          let changed = 0;
+          for (const cid of state.selectedConvIds) {
+            const conv = state.conversations.find((x) => x.id === cid);
+            if (conv && conv.peer) {
+              if (conv.is_blocked) await api(`/api/blocks/${conv.peer.id}`, { method: 'DELETE' });
+              else await api(`/api/blocks/${conv.peer.id}`, { method: 'POST' });
+              changed++;
+            }
+          }
+          if (!changed) showToast('يمكن الحظر في المحادثات الفردية فقط');
+          else showToast('تم تحديث حالة الحظر');
+          exitSelectMode();
+          await Promise.all([loadConversations(), loadContacts(), loadBlocks()]);
+        }
+      } catch (err) { showToast(err.message); }
+    };
+
     $('deleteSelectedBtn').onclick = async () => {
+      if (state.selectTarget === 'contacts') {
+        const ids = Array.from(state.selectedContactIds);
+        if (!ids.length) return showToast('لم يتم تحديد أي جهة اتصال');
+        if (!confirm(`حذف ${ids.length} جهة اتصال محددة؟`)) return;
+        try {
+          for (const uid of ids) {
+            await api(`/api/contacts/${uid}`, { method: 'DELETE' });
+          }
+          showToast('تم حذف جهات الاتصال المحددة');
+          exitSelectMode();
+          await loadContacts();
+        } catch (err) { showToast(err.message); }
+        return;
+      }
       const ids = Array.from(state.selectedConvIds);
       if (!ids.length) return showToast('لم يتم تحديد أي محادثة');
       if (!confirm(`حذف ${ids.length} محادثة محددة؟`)) return;
@@ -872,9 +990,26 @@
       state.messages = res.messages || [];
       container.innerHTML = '';
       state.messages.forEach((m) => appendMessageToUI(m, false));
+      updatePinnedMsgBanner();
       container.scrollTop = container.scrollHeight;
     } catch (err) {
       showToast(err.message);
+    }
+  }
+
+  function updatePinnedMsgBanner() {
+    const pinned = state.messages.find((m) => m.is_pinned);
+    const bar = $('pinnedMsgBar');
+    if (!bar) return;
+    if (pinned) {
+      bar.classList.remove('hidden');
+      $('pinnedMsgText').textContent = pinned.content || 'رسالة وسائط مثبتة';
+      bar.onclick = () => {
+        const el = document.querySelector(`.msg-wrap[data-msg-id="${pinned.id}"]`);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      };
+    } else {
+      bar.classList.add('hidden');
     }
   }
 
@@ -907,13 +1042,37 @@
       bodyHtml += `<div>${escapeHtml(msg.content)}</div>`;
     }
 
+    const rxList = msg.reactions || [];
+    const rxHtml = rxList.length
+      ? `<div class="reactions-row">${rxList
+          .map(
+            (r) =>
+              `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-rx-msg="${msg.id}" data-rx-emoji="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
+          )
+          .join('')}</div>`
+      : '';
+
     wrap.innerHTML = `
       <div class="msg-bubble">
         ${showSender ? `<div class="msg-sender">${escapeHtml(msg.sender_name)} (${escapeHtml(msg.sender_number)})</div>` : ''}
         ${bodyHtml}
-        <div class="msg-time">${formatTime(msg.created_at)} ${msg.is_mine ? '✓✓' : ''}</div>
+        <div class="msg-time">${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)} ${msg.is_mine ? '✓✓' : ''}</div>
+        ${rxHtml}
       </div>
     `;
+    wrap.querySelectorAll('.reaction-pill').forEach((pill) => {
+      pill.onclick = async (e) => {
+        e.stopPropagation();
+        if (!state.activeConv) return;
+        try {
+          await api(`/api/conversations/${state.activeConv.id}/messages/${pill.dataset.rxMsg}/react`, {
+            method: 'POST',
+            body: JSON.stringify({ emoji: pill.dataset.rxEmoji }),
+          });
+          await loadMessages(state.activeConv.id);
+        } catch (err) { showToast(err.message); }
+      };
+    });
     container.appendChild(wrap);
 
     // Long-press (touch/mouse) or click in select mode to select/delete message
@@ -958,6 +1117,7 @@
     state.msgSelectMode = false;
     state.selectedMsgIds.clear();
     $('msgSelectBar').classList.add('hidden');
+    $('emojiReactBar').classList.add('hidden');
     document.querySelectorAll('.msg-wrap.msg-selected').forEach((el) => el.classList.remove('msg-selected'));
   }
 
@@ -978,6 +1138,54 @@
     };
 
     $('cancelMsgSelectBtn').onclick = exitMsgSelectMode;
+
+    // Emoji reaction picker toggle + click handler
+    $('reactSelectedMsgBtn').onclick = () => {
+      $('emojiReactBar').classList.toggle('hidden');
+    };
+    document.querySelectorAll('#emojiReactBar .emoji-opt').forEach((btn) => {
+      btn.onclick = async () => {
+        if (!state.activeConv || !state.selectedMsgIds.size) return;
+        const emoji = btn.dataset.emoji;
+        const ids = Array.from(state.selectedMsgIds);
+        try {
+          for (const mid of ids) {
+            await api(`/api/conversations/${state.activeConv.id}/messages/${mid}/react`, {
+              method: 'POST',
+              body: JSON.stringify({ emoji }),
+            });
+          }
+          exitMsgSelectMode();
+          await loadMessages(state.activeConv.id);
+        } catch (err) { showToast(err.message); }
+      };
+    });
+
+    // Star selected message(s)
+    $('starSelectedMsgBtn').onclick = async () => {
+      if (!state.activeConv || !state.selectedMsgIds.size) return;
+      try {
+        for (const mid of state.selectedMsgIds) {
+          await api(`/api/conversations/${state.activeConv.id}/messages/${mid}/star`, { method: 'POST' });
+        }
+        exitMsgSelectMode();
+        showToast('تم تحديث التمييز بنجمة ⭐');
+        await loadMessages(state.activeConv.id);
+      } catch (err) { showToast(err.message); }
+    };
+
+    // Pin selected message
+    $('pinSelectedMsgBtn').onclick = async () => {
+      if (!state.activeConv || !state.selectedMsgIds.size) return;
+      const mid = Array.from(state.selectedMsgIds)[0];
+      try {
+        await api(`/api/conversations/${state.activeConv.id}/messages/${mid}/pin`, { method: 'POST' });
+        exitMsgSelectMode();
+        showToast('تم تحديث تثبيت الرسالة 📌');
+        await loadMessages(state.activeConv.id);
+      } catch (err) { showToast(err.message); }
+    };
+
     $('copySelectedMsgsBtn').onclick = () => {
       const texts = [];
       state.selectedMsgIds.forEach((id) => {
@@ -987,25 +1195,37 @@
       if (texts.length) copyText(texts.join('\n'), state.lang === 'en' ? 'Copied' : 'تم نسخ الرسائل المحددة');
       exitMsgSelectMode();
     };
-    $('deleteSelectedMsgsBtn').onclick = async () => {
+
+    // Delete for Me vs Delete for Everyone!
+    $('deleteSelectedMsgsBtn').onclick = () => {
       if (!state.activeConv || !state.selectedMsgIds.size) return;
       const ids = Array.from(state.selectedMsgIds);
-      if (!confirm(state.lang === 'en' ? `Delete ${ids.length} selected message(s)?` : `حذف ${ids.length} رسالة محددة؟`)) return;
-      try {
-        await api(`/api/conversations/${state.activeConv.id}/messages/delete-bulk`, {
-          method: 'POST',
-          body: JSON.stringify({ message_ids: ids }),
-        });
-        ids.forEach((id) => {
-          const el = document.querySelector(`.msg-wrap[data-msg-id="${id}"]`);
-          if (el) el.remove();
-        });
-        exitMsgSelectMode();
-        showToast(state.lang === 'en' ? 'Messages deleted' : 'تم حذف الرسائل المحددة');
-        loadConversations();
-      } catch (err) {
-        showToast(err.message);
-      }
+      openModal(
+        `حذف ${ids.length} رسالة محددة`,
+        `
+        <p class="muted" style="margin-bottom:14px;">اختر طريقة الحذف:</p>
+        <button id="delForMeBtn" class="btn btn-secondary btn-block" style="margin-bottom:10px;">🗑️ حذف من عندي فقط</button>
+        <button id="delForEveryoneBtn" class="btn btn-danger btn-block">🗑️ حذف من كلا الجهتين (للجميع)</button>
+        `
+      );
+      const doDelete = async (scope) => {
+        closeModal();
+        try {
+          await api(`/api/conversations/${state.activeConv.id}/messages/delete-bulk`, {
+            method: 'POST',
+            body: JSON.stringify({ message_ids: ids, scope }),
+          });
+          ids.forEach((id) => {
+            const el = document.querySelector(`.msg-wrap[data-msg-id="${id}"]`);
+            if (el) el.remove();
+          });
+          exitMsgSelectMode();
+          showToast(scope === 'me' ? 'تم الحذف من عندك فقط' : 'تم الحذف من كلا الجهتين');
+          loadConversations();
+        } catch (err) { showToast(err.message); }
+      };
+      $('delForMeBtn').onclick = () => doDelete('me');
+      $('delForEveryoneBtn').onclick = () => doDelete('everyone');
     };
 
     $('chatRoomMenuBtn').onclick = (e) => {
@@ -1337,15 +1557,24 @@
 
     filtered.forEach((c) => {
       const row = document.createElement('div');
-      row.className = 'list-row';
+      const isSelected = state.selectMode && state.selectTarget === 'contacts' && state.selectedContactIds.has(c.user_id);
+      row.className = 'list-row' + (isSelected ? ' selected' : '');
+      const checkHtml = state.selectMode && state.selectTarget === 'contacts'
+        ? `<input type="checkbox" class="row-checkbox" ${isSelected ? 'checked' : ''} />`
+        : '';
+      const avStyle = c.avatar_url
+        ? `background-image:url('${mediaFullUrl(c.avatar_url)}');background-color:${c.avatar_color}`
+        : `background-color:${c.avatar_color}`;
+
       row.innerHTML = `
-        <div class="avatar" style="background-color:${c.avatar_color}">
-          ${escapeHtml((c.saved_name || 'م').charAt(0))}
+        ${checkHtml}
+        <div class="avatar" style="${avStyle}">
+          ${c.avatar_url ? '' : escapeHtml((c.saved_name || 'م').charAt(0))}
           ${c.is_online ? '<span class="online-badge"></span>' : ''}
         </div>
         <div class="row-content">
           <div class="row-top">
-            <span class="row-title">${escapeHtml(c.saved_name)}${verifiedBadgeHtml(c.is_verified)} ${c.is_blocked ? '🚫' : ''}</span>
+            <span class="row-title">${c.is_pinned ? '📌 ' : ''}${escapeHtml(c.saved_name)}${verifiedBadgeHtml(c.is_verified)}${c.is_blocked ? ' <small class="muted">(محظور)</small>' : ''}</span>
           </div>
           <div class="row-sub" dir="ltr" style="text-align:right">${escapeHtml(formatNumberDisplay(c.pager_number))}</div>
         </div>
@@ -1353,9 +1582,31 @@
           <button class="icon-btn" data-act="chat" title="مراسلة">💬</button>
           <button class="icon-btn" data-act="audio" title="اتصال صوتي">📞</button>
           <button class="icon-btn" data-act="video" title="اتصال فيديو">📹</button>
-          <button class="icon-btn" data-act="block" title="${c.is_blocked ? 'إلغاء الحظر' : 'حظر'}">${c.is_blocked ? '✅' : '🚫'}</button>
         </div>
       `;
+
+      // Long-press on contact row -> select for Pin / Block / Delete (no text copy!)
+      let cTimer = null;
+      let cLongPressed = false;
+      row.addEventListener('pointerdown', () => {
+        cLongPressed = false;
+        cTimer = setTimeout(() => {
+          cLongPressed = true;
+          if (!state.selectMode || state.selectTarget !== 'contacts') {
+            enterSelectMode(false, 'contacts');
+          }
+          toggleContactSelection(c.user_id);
+        }, 420);
+      });
+      row.addEventListener('pointerup', () => clearTimeout(cTimer));
+      row.addEventListener('pointerleave', () => clearTimeout(cTimer));
+
+      row.onclick = () => {
+        if (cLongPressed) return;
+        if (state.selectMode && state.selectTarget === 'contacts') {
+          toggleContactSelection(c.user_id);
+        }
+      };
 
       row.querySelector('[data-act="chat"]').onclick = async (e) => {
         e.stopPropagation();
@@ -1375,22 +1626,233 @@
         e.stopPropagation();
         initiateDirectCall({ target_user_id: c.user_id }, 'video');
       };
-      row.querySelector('[data-act="block"]').onclick = async (e) => {
-        e.stopPropagation();
-        try {
-          if (c.is_blocked) {
-            await api(`/api/blocks/${c.user_id}`, { method: 'DELETE' });
-            showToast(`تم إلغاء حظر ${c.saved_name}`);
-          } else {
-            await api(`/api/blocks/${c.user_id}`, { method: 'POST' });
-            showToast(`تم حظر ${c.saved_name}`);
-          }
-          await Promise.all([loadContacts(), loadBlocks()]);
-        } catch (err) { showToast(err.message); }
-      };
 
       list.appendChild(row);
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // CHANNELS (قنوات) - Browse, Create, Subscribe, Audio/Media & Emoji Reacts
+  // -------------------------------------------------------------------------
+  async function loadChannels() {
+    try {
+      const res = await api('/api/channels');
+      state.channels = res.channels || [];
+      renderChannels();
+    } catch {}
+  }
+
+  function renderChannels() {
+    const q = ($('channelsSearchInput')?.value || '').trim().toLowerCase();
+    const list = $('channelsList');
+    if (!list) return;
+    const filtered = state.channels.filter(
+      (ch) => (ch.title || '').toLowerCase().includes(q) || (ch.description || '').toLowerCase().includes(q)
+    );
+    $('channelsEmpty').classList.toggle('hidden', filtered.length > 0);
+    list.innerHTML = '';
+
+    filtered.forEach((ch) => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      const avStyle = ch.avatar_url
+        ? `background-image:url('${mediaFullUrl(ch.avatar_url)}');background-color:${ch.avatar_color}`
+        : `background-color:${ch.avatar_color}`;
+      row.innerHTML = `
+        <div class="avatar" style="${avStyle}">
+          ${ch.avatar_url ? '' : '📢'}
+        </div>
+        <div class="row-content">
+          <div class="row-top">
+            <span class="row-title">${escapeHtml(ch.title)}${verifiedBadgeHtml(ch.is_verified)}</span>
+            <span class="row-time">${ch.subscribers_count} مشترك</span>
+          </div>
+          <div class="row-sub">${escapeHtml(ch.description || `${ch.posts_count} منشور`)}</div>
+        </div>
+      `;
+      row.onclick = () => openChannelRoom(ch);
+      list.appendChild(row);
+    });
+  }
+
+  async function openChannelRoom(ch) {
+    state.activeChannel = ch;
+    $('channelRoomView').classList.remove('hidden');
+    renderAvatar($('channelRoomAvatar'), { name: '📢', color: ch.avatar_color, url: ch.avatar_url });
+    $('channelRoomTitle').innerHTML = escapeHtml(ch.title) + verifiedBadgeHtml(ch.is_verified);
+    $('channelRoomSub').textContent = `${ch.subscribers_count} مشترك • ${ch.posts_count} منشور`;
+
+    const subBtn = $('channelSubscribeBtn');
+    subBtn.textContent = ch.is_subscribed ? 'مشترك ✓' : 'اشتراك';
+    subBtn.className = ch.is_subscribed ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
+    subBtn.onclick = async () => {
+      try {
+        if (state.activeChannel.is_subscribed) {
+          await api(`/api/channels/${ch.id}/subscribe`, { method: 'DELETE' });
+          state.activeChannel.is_subscribed = false;
+          state.activeChannel.subscribers_count = Math.max(0, state.activeChannel.subscribers_count - 1);
+        } else {
+          await api(`/api/channels/${ch.id}/subscribe`, { method: 'POST' });
+          state.activeChannel.is_subscribed = true;
+          state.activeChannel.subscribers_count += 1;
+        }
+        openChannelRoom(state.activeChannel);
+        loadChannels();
+      } catch (err) { showToast(err.message); }
+    };
+
+    const canPost = ch.is_owner || (state.user && state.user.is_owner);
+    $('channelComposer').classList.toggle('hidden', !canPost);
+    await loadChannelPosts(ch.id);
+  }
+
+  async function loadChannelPosts(channelId) {
+    const box = $('channelPostsContainer');
+    box.innerHTML = '<div class="empty-state"><p>جاري تحميل منشورات القناة...</p></div>';
+    try {
+      const res = await api(`/api/channels/${channelId}/posts`);
+      const posts = res.posts || [];
+      box.innerHTML = '';
+      if (!posts.length) {
+        box.innerHTML = '<div class="empty-state"><div class="empty-icon">📢</div><h3>لا توجد منشورات بعد</h3></div>';
+        return;
+      }
+      posts.forEach((p) => {
+        const card = document.createElement('div');
+        card.className = 'channel-post-card';
+        let mediaHtml = '';
+        if (p.post_type === 'audio' && p.media_url) {
+          mediaHtml = `
+            <div class="audio-track-header">
+              <div class="audio-track-icon">🎵</div>
+              <div class="audio-track-title">${escapeHtml(p.title || 'ملف صوتي')}</div>
+            </div>
+            <audio src="${mediaFullUrl(p.media_url)}" controls preload="none"></audio>
+          `;
+        } else if (p.post_type === 'image' && p.media_url) {
+          const full = mediaFullUrl(p.media_url);
+          mediaHtml = `<img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" />`;
+        } else if (p.post_type === 'video' && p.media_url) {
+          mediaHtml = `<video src="${mediaFullUrl(p.media_url)}" class="msg-media-video" controls playsinline></video>`;
+        } else if (p.title) {
+          mediaHtml = `<div class="audio-track-title" style="margin-bottom:6px;">${escapeHtml(p.title)}</div>`;
+        }
+
+        const rxMap = {};
+        (p.reactions || []).forEach((r) => { rxMap[r.emoji] = r; });
+        const quickEmojis = ['❤️', '👍', '🔥', '😮', '🙏'];
+        const reactsHtml = quickEmojis
+          .map((em) => {
+            const info = rxMap[em];
+            const cnt = info ? info.count : 0;
+            const mine = info && info.reacted_by_me ? 'mine' : '';
+            return `<button type="button" class="reaction-pill ${mine}" data-ch-rx="${p.id}" data-ch-em="${em}">${em}${cnt ? ` <span>${cnt}</span>` : ''}</button>`;
+          })
+          .join('');
+
+        card.innerHTML = `
+          ${mediaHtml}
+          ${p.content ? `<div style="margin-top:6px;white-space:pre-wrap;">${escapeHtml(p.content)}</div>` : ''}
+          <div class="msg-time" style="margin-top:6px;">${formatDateTime(p.created_at)}</div>
+          <div class="channel-quick-reacts">${reactsHtml}</div>
+        `;
+
+        card.querySelectorAll('[data-ch-rx]').forEach((btn) => {
+          btn.onclick = async () => {
+            try {
+              await api(`/api/channels/${channelId}/posts/${btn.dataset.chRx}/react`, {
+                method: 'POST',
+                body: JSON.stringify({ emoji: btn.dataset.chEm }),
+              });
+              await loadChannelPosts(channelId);
+            } catch (err) { showToast(err.message); }
+          };
+        });
+        box.appendChild(card);
+      });
+      box.scrollTop = box.scrollHeight;
+    } catch (err) { showToast(err.message); }
+  }
+
+  function openCreateChannelModal() {
+    openModal(
+      'إنشاء قناة جديدة',
+      `
+      <form id="createChannelForm">
+        <div class="form-group">
+          <label>اسم القناة</label>
+          <input id="chTitleInput" type="text" placeholder="مثال: زوامل عيسى الليث" required minlength="2" maxlength="80" />
+        </div>
+        <div class="form-group">
+          <label>وصف القناة</label>
+          <input id="chDescInput" type="text" placeholder="نبذة قصيرة عن محتوى القناة" maxlength="200" />
+        </div>
+        <div class="form-group">
+          <label>صورة (لوغو) القناة من المعرض</label>
+          <input id="chAvatarInput" type="file" accept="image/*" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">إنشاء القناة 📢</button>
+      </form>
+      `
+    );
+    $('createChannelForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData();
+      fd.append('title', $('chTitleInput').value.trim());
+      fd.append('description', $('chDescInput').value.trim());
+      if ($('chAvatarInput').files[0]) fd.append('avatar', $('chAvatarInput').files[0]);
+      try {
+        const res = await api('/api/channels', { method: 'POST', body: fd });
+        closeModal();
+        showToast(res.message);
+        await loadChannels();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  function setupChannelsTab() {
+    if ($('channelsSearchInput')) $('channelsSearchInput').oninput = renderChannels;
+    if ($('createChannelBtn')) $('createChannelBtn').onclick = openCreateChannelModal;
+    if ($('channelBackBtn')) {
+      $('channelBackBtn').onclick = () => {
+        $('channelRoomView').classList.add('hidden');
+        state.activeChannel = null;
+        loadChannels();
+      };
+    }
+    if ($('channelAttachBtn')) $('channelAttachBtn').onclick = () => $('channelMediaInput').click();
+    if ($('channelMediaInput')) {
+      $('channelMediaInput').onchange = async () => {
+        const f = $('channelMediaInput').files[0];
+        $('channelMediaInput').value = '';
+        if (!f || !state.activeChannel) return;
+        const pType = f.type.startsWith('video/') ? 'video' : f.type.startsWith('image/') ? 'image' : 'audio';
+        const fd = new FormData();
+        fd.append('post_type', pType);
+        fd.append('file', f);
+        showToast('جاري رفع الملف إلى القناة...');
+        try {
+          await api(`/api/channels/${state.activeChannel.id}/media`, { method: 'POST', body: fd });
+          await loadChannelPosts(state.activeChannel.id);
+        } catch (err) { showToast(err.message); }
+      };
+    }
+    if ($('channelComposer')) {
+      $('channelComposer').onsubmit = async (e) => {
+        e.preventDefault();
+        if (!state.activeChannel) return;
+        const content = $('channelPostInput').value.trim();
+        if (!content) return;
+        $('channelPostInput').value = '';
+        try {
+          await api(`/api/channels/${state.activeChannel.id}/posts`, {
+            method: 'POST',
+            body: JSON.stringify({ content }),
+          });
+          await loadChannelPosts(state.activeChannel.id);
+        } catch (err) { showToast(err.message); }
+      };
+    }
   }
 
   function setupContactsTab() {
@@ -2477,7 +2939,12 @@
         pushBackState('guard');
         return;
       }
-      // 5. Close Chat Room
+      // 5. Close Chat Room or Channel Room
+      if (!$('channelRoomView').classList.contains('hidden')) {
+        $('channelBackBtn').click();
+        pushBackState('guard');
+        return;
+      }
       if (!$('chatRoomView').classList.contains('hidden')) {
         $('chatBackBtn').click();
         pushBackState('guard');
@@ -2544,6 +3011,7 @@
     setupAuthUI();
     setupTabs();
     setupChatsActions();
+    setupChannelsTab();
     setupChatRoom();
     setupDialer();
     setupContactsTab();

@@ -114,9 +114,11 @@
         <span id="connectionDot" class="conn-dot online" title="متصل بالإنترنت"></span>
       </div>
 
-      <!-- Multi-select toolbar (shown during Select All mode) -->
+      <!-- Multi-select toolbar (works on Chats & Contacts!) -->
       <div id="selectToolbar" class="select-toolbar hidden">
         <span id="selectedCountLabel">0 محدد</span>
+        <button id="pinSelectedBtn" class="icon-btn" title="تثبيت / إلغاء التثبيت">📌</button>
+        <button id="blockSelectedBtn" class="icon-btn" title="حظر / إلغاء الحظر">🚫</button>
         <button id="deleteSelectedBtn" class="icon-btn danger" title="حذف المحدد">🗑️</button>
         <button id="cancelSelectBtn" class="icon-btn" title="إلغاء التحديد">✕</button>
       </div>
@@ -184,6 +186,22 @@
           <div class="empty-icon">👤</div>
           <h3>لا توجد جهات اتصال محفوظة</h3>
           <p>أضف أصدقاءك باستخدام رقمهم المكون من 9 أرقام المسجل في بيجر.</p>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3.5: CHANNELS (قنوات) ==================== -->
+      <section id="tabChannels" class="tab-panel">
+        <div class="contacts-top-actions" style="grid-template-columns:1fr;">
+          <button id="createChannelBtn" class="btn btn-primary btn-sm">➕ إنشاء قناة جديدة</button>
+        </div>
+        <div class="search-bar-wrap">
+          <input id="channelsSearchInput" type="search" class="search-input" placeholder="ابحث في القنوات..." />
+        </div>
+        <div id="channelsList" class="item-list"></div>
+        <div id="channelsEmpty" class="empty-state hidden">
+          <div class="empty-icon">📢</div>
+          <h3>لا توجد قنوات بعد</h3>
+          <p>أنشئ قناتك الخاصة أو اشترك في القنوات المتاحة.</p>
         </div>
       </section>
 
@@ -319,11 +337,15 @@
       </section>
     </div>
 
-    <!-- BOTTOM 4-TAB NAVIGATION -->
+    <!-- BOTTOM 5-TAB NAVIGATION -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-tab="chats">
         <span class="nav-icon">💬</span>
         <span class="nav-label" data-i18n="navChats">الرسائل</span>
+      </button>
+      <button class="nav-btn" data-tab="channels">
+        <span class="nav-icon">📢</span>
+        <span class="nav-label" data-i18n="navChannels">قنوات</span>
       </button>
       <button class="nav-btn" data-tab="calls">
         <span class="nav-icon">📞</span>
@@ -347,9 +369,12 @@
     <header class="chat-room-header">
       <div id="msgSelectBar" class="msg-select-bar hidden">
         <button id="cancelMsgSelectBtn" class="icon-btn" title="إلغاء">✕</button>
-        <span id="msgSelectedCount" style="flex:1;font-weight:700;">0 محدد</span>
+        <span id="msgSelectedCount" style="flex:1;font-weight:700;font-size:13.5px;">0 محدد</span>
+        <button id="reactSelectedMsgBtn" class="icon-btn" title="تفاعل بإيموجي">😀</button>
+        <button id="starSelectedMsgBtn" class="icon-btn" title="تمييز بنجمة">⭐</button>
+        <button id="pinSelectedMsgBtn" class="icon-btn" title="تثبيت الرسالة">📌</button>
         <button id="copySelectedMsgsBtn" class="icon-btn" title="نسخ">📋</button>
-        <button id="deleteSelectedMsgsBtn" class="icon-btn danger" title="حذف المحدد">🗑️</button>
+        <button id="deleteSelectedMsgsBtn" class="icon-btn danger" title="حذف">🗑️</button>
       </div>
       <button id="chatBackBtn" class="icon-btn" title="رجوع">➜</button>
       <div id="chatPeerAvatar" class="avatar"></div>
@@ -370,6 +395,22 @@
       </div>
     </header>
 
+    <div id="pinnedMsgBar" class="pinned-msg-bar hidden">
+      <span>📌</span>
+      <span id="pinnedMsgText" class="pinned-msg-text">...</span>
+    </div>
+
+    <!-- Quick Emoji Reaction Picker Bar -->
+    <div id="emojiReactBar" class="emoji-picker-bar hidden">
+      <button class="emoji-opt" data-emoji="❤️">❤️</button>
+      <button class="emoji-opt" data-emoji="👍">👍</button>
+      <button class="emoji-opt" data-emoji="🔥">🔥</button>
+      <button class="emoji-opt" data-emoji="😂">😂</button>
+      <button class="emoji-opt" data-emoji="😮">😮</button>
+      <button class="emoji-opt" data-emoji="😢">😢</button>
+      <button class="emoji-opt" data-emoji="🙏">🙏</button>
+    </div>
+
     <div id="chatMessagesContainer" class="chat-messages wallpaper-byjr"></div>
 
     <!-- Recording Bar (shown while recording voice note) -->
@@ -389,6 +430,31 @@
       <input id="messageInput" type="text" placeholder="اكتب رسالة..." autocomplete="off" />
       <button id="recordVoiceBtn" type="button" class="icon-btn" title="تسجيل رسالة صوتية">🎤</button>
       <button id="sendTextBtn" type="submit" class="send-btn" title="إرسال">➤</button>
+    </form>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- FULLSCREEN CHANNEL ROOM VIEW (القناة ومنشوراتها الصوتية) -->
+  <!-- ========================================================= -->
+  <section id="channelRoomView" class="fullscreen-view hidden">
+    <header class="chat-room-header">
+      <button id="channelBackBtn" class="icon-btn" title="رجوع">➜</button>
+      <div id="channelRoomAvatar" class="avatar"></div>
+      <div class="chat-peer-meta">
+        <h3 id="channelRoomTitle">...</h3>
+        <span id="channelRoomSub" class="peer-status">...</span>
+      </div>
+      <button id="channelSubscribeBtn" class="btn btn-primary btn-sm" type="button">اشتراك</button>
+    </header>
+
+    <div id="channelPostsContainer" class="chat-messages wallpaper-byjr"></div>
+
+    <!-- Owner-Only Channel Composer (Text + Audio/Music/Media) -->
+    <form id="channelComposer" class="chat-composer hidden">
+      <input id="channelMediaInput" type="file" accept="audio/*,image/*,video/*" class="hidden" />
+      <button id="channelAttachBtn" type="button" class="icon-btn" title="رفع ملف صوتي / صورة / فيديو">🎵</button>
+      <input id="channelPostInput" type="text" placeholder="اكتب منشوراً للقناة..." autocomplete="off" />
+      <button type="submit" class="send-btn" title="نشر">➤</button>
     </form>
   </section>
 

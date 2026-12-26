@@ -148,6 +148,7 @@ def init_db() -> None:
                 role TEXT DEFAULT 'member',
                 joined_at TEXT NOT NULL,
                 deleted_at TEXT DEFAULT NULL,
+                is_pinned INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (conversation_id, user_id),
                 FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -157,14 +158,80 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 conversation_id INTEGER NOT NULL,
                 sender_id INTEGER NOT NULL,
-                msg_type TEXT NOT NULL CHECK(msg_type IN ('text', 'voice', 'image', 'video', 'system')),
+                msg_type TEXT NOT NULL CHECK(msg_type IN ('text', 'voice', 'audio', 'image', 'video', 'system')),
                 content TEXT DEFAULT '',
                 media_url TEXT DEFAULT '',
                 media_size INTEGER DEFAULT 0,
                 media_duration REAL DEFAULT 0,
+                is_pinned INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
                 FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS message_user_state (
+                message_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                is_starred INTEGER NOT NULL DEFAULT 0,
+                is_deleted_for_me INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (message_id, user_id),
+                FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS message_reactions (
+                message_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                emoji TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (message_id, user_id, emoji),
+                FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS channels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                avatar_url TEXT DEFAULT '',
+                avatar_color TEXT DEFAULT '#0ea5ff',
+                owner_id INTEGER NOT NULL,
+                is_verified INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS channel_subscribers (
+                channel_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                joined_at TEXT NOT NULL,
+                PRIMARY KEY (channel_id, user_id),
+                FOREIGN KEY (channel_id) REFERENCES channels(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS channel_posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel_id INTEGER NOT NULL,
+                author_id INTEGER NOT NULL,
+                post_type TEXT NOT NULL DEFAULT 'text',
+                title TEXT DEFAULT '',
+                content TEXT DEFAULT '',
+                media_url TEXT DEFAULT '',
+                media_size INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (channel_id) REFERENCES channels(id) ON DELETE CASCADE,
+                FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS channel_post_reactions (
+                post_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                emoji TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (post_id, user_id, emoji),
+                FOREIGN KEY (post_id) REFERENCES channel_posts(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS call_logs (
@@ -196,6 +263,16 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
         if "is_bot" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0")
+
+        cm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversation_members)").fetchall()}
+        if "is_pinned" not in cm_cols:
+            conn.execute("ALTER TABLE conversation_members ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+        m_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
+        if "is_pinned" not in m_cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+        c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contacts)").fetchall()}
+        if "is_pinned" not in c_cols:
+            conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
 
         # Seed Official Verified Owner Account ("Byjr • بيجر الرسمي")
         owner = conn.execute(
@@ -266,6 +343,32 @@ def init_db() -> None:
                 "UPDATE users SET display_name = ?, avatar_url = '/assets/logo.jpg', is_verified = 1, is_bot = 1 WHERE id = ?",
                 (BOT_DEFAULT_NAME, bot["id"]),
             )
+
+        # Seed Official Channel: "زوامل عيسى الليث" owned by the app owner
+        owner_row = conn.execute("SELECT id FROM users WHERE is_owner = 1 LIMIT 1").fetchone()
+        if owner_row:
+            ch = conn.execute("SELECT id FROM channels WHERE title = 'زوامل عيسى الليث' LIMIT 1").fetchone()
+            if not ch:
+                now = utc_now()
+                cur_ch = conn.execute(
+                    """
+                    INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        "زوامل عيسى الليث",
+                        "القناة الرسمية لزوامل المنشد عيسى الليث على تطبيق بيجر",
+                        "/assets/channel-issa.jpg",
+                        "#0ea5ff",
+                        owner_row["id"],
+                        now,
+                    ),
+                )
+                ch_id = cur_ch.lastrowid
+                conn.execute(
+                    "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+                    (ch_id, owner_row["id"], now),
+                )
 
         conn.commit()
     finally:

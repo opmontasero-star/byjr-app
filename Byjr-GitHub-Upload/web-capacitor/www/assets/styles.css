@@ -469,6 +469,9 @@ html[data-theme="light"] .tab-container {
   border-bottom: 1px solid var(--border);
   cursor: pointer;
   transition: background 0.12s;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .list-row:hover { background: var(--surface-hover); }
 .list-row.selected { background: rgba(0, 200, 150, 0.14); }
@@ -645,7 +648,7 @@ html[data-theme="light"] .tab-container {
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   flex-shrink: 0;
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
@@ -1182,10 +1185,119 @@ html[data-theme="light"] .tab-container {
 .msg-wrap {
   transition: transform 0.12s, background 0.12s;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .msg-wrap.msg-selected .msg-bubble {
   outline: 2px solid #38bdf8;
   box-shadow: 0 0 16px rgba(14, 165, 255, 0.55);
   filter: brightness(1.12);
+}
+
+/* Pinned Message Bar & Emoji Reactions */
+.pinned-msg-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(14, 165, 255, 0.14);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+  font-size: 13px;
+  cursor: pointer;
+}
+.pinned-msg-text {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.emoji-picker-bar {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.emoji-opt {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.emoji-opt:active { transform: scale(1.2); }
+
+.reactions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(7, 18, 48, 0.72);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.reaction-pill.mine {
+  background: rgba(14, 165, 255, 0.32);
+  border-color: #38bdf8;
+}
+
+/* Channel Audio Track Card */
+.channel-post-card {
+  width: 100%;
+  max-width: 100%;
+  background: rgba(13, 29, 71, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 16px;
+  padding: 12px 14px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.audio-track-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.audio-track-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0ea5ff, #2563eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.audio-track-title {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #fff;
+}
+.channel-post-card audio {
+  width: 100%;
+  height: 40px;
+  margin-top: 4px;
+}
+.channel-quick-reacts {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
 }
