@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0ea5ff" />
+  <title>بيجر | Byjr</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/assets/logo.jpg" type="image/jpeg" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <!-- Offline / Reconnecting Banner -->
+  <div id="offlineBanner" class="offline-banner hidden">
+    <span>⚠️ لا يوجد اتصال بالإنترنت — يتطلب تطبيق بيجر اتصالاً بالإنترنت للمراسلة والاتصال</span>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- ========================================================= -->
+  <!-- AUTHENTICATION SCREEN -->
+  <!-- ========================================================= -->
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-header">
+        <img src="/assets/logo.jpg" alt="بيجر Byjr" class="brand-logo" />
+        <h1>بيجر • Byjr</h1>
+        <p class="brand-subtitle">تواصل فوري ومكالمات صوت وفيديو برقمك الخاص المكون من 9 أرقام</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button id="tabRegisterBtn" class="auth-tab active" type="button">إنشاء حساب جديد</button>
+        <button id="tabLoginBtn" class="auth-tab" type="button">تسجيل الدخول</button>
+      </div>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="auth-form">
+        <div class="form-group">
+          <label for="regName">اسم الملف الشخصي</label>
+          <input id="regName" type="text" placeholder="مثال: أحمد محمد" required minlength="2" maxlength="60" />
+        </div>
+        <div class="form-group">
+          <label for="regPassword">كلمة السر</label>
+          <input id="regPassword" type="password" placeholder="أدخل كلمة سر قوية (4 أحرف على الأقل)" required minlength="4" />
+        </div>
+        <p class="form-hint">✨ عند التسجيل ستحصل تلقائياً على رقم بيجر عشوائي فريد مكون من 9 أرقام.</p>
+        <button type="submit" class="btn btn-primary btn-block">إنشاء الحساب والحصول على رقمي</button>
+      </form>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="auth-form hidden">
+        <div class="form-group">
+          <label for="loginNumber">رقم بيجر (9 أرقام)</label>
+          <input id="loginNumber" type="tel" inputmode="numeric" placeholder="مثال: 482910537" required maxlength="12" />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">كلمة السر</label>
+          <input id="loginPassword" type="password" placeholder="أدخل كلمة السر" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">تسجيل الدخول</button>
+      </form>
+
+      <!-- Server URL (Optional for multi-device / APK) -->
+      <details class="server-config">
+        <summary>إعدادات الخادم (للربط بين عدة أجهزة)</summary>
+        <div class="form-group" style="margin-top:8px;">
+          <label for="serverUrlInput">رابط الخادم (اتركه فارغاً للاستخدام الحالي)</label>
+          <input id="serverUrlInput" type="url" placeholder="https://your-pager-server.onrender.com" dir="ltr" />
+          <button id="saveServerUrlBtn" type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;">حفظ رابط الخادم</button>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- WELCOME 9-DIGIT NUMBER MODAL (Shown after Registration) -->
+  <!-- ========================================================= -->
+  <div id="welcomeNumberModal" class="modal-overlay hidden">
+    <div class="modal-card center-text">
+      <div class="welcome-badge">🎉</div>
+      <h2>مرحباً بك في بيجر!</h2>
+      <p class="muted">تم إنشاء حسابك بنجاح. هذا هو رقمك الخاص المكون من 9 أرقام — احتفظ به لتسجيل الدخول ومشاركته مع أصدقائك:</p>
+      <div id="welcomePagerNumber" class="big-number-box" dir="ltr">000 000 000</div>
+      <div class="btn-row">
+        <button id="welcomeCopyBtn" class="btn btn-secondary" type="button">📋 نسخ الرقم</button>
+        <button id="welcomeShareBtn" class="btn btn-secondary" type="button">📤 مشاركة الرقم</button>
+      </div>
+      <button id="welcomeContinueBtn" class="btn btn-primary btn-block" type="button" style="margin-top:12px;">ابدأ استخدام بيجر</button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MAIN APP SHELL (4 TABS) -->
+  <!-- ========================================================= -->
+  <main id="appShell" class="app-shell hidden">
+    <!-- TOP BAR -->
+    <header class="app-header">
+      <div class="header-right">
+        <img src="/assets/logo.jpg" alt="بيجر" class="header-logo" />
+        <h2 id="headerTitle">بيجر</h2>
+        <span id="connectionDot" class="conn-dot online" title="متصل بالإنترنت"></span>
+      </div>
+
+      <!-- Multi-select toolbar (shown during Select All mode) -->
+      <div id="selectToolbar" class="select-toolbar hidden">
+        <span id="selectedCountLabel">0 محدد</span>
+        <button id="deleteSelectedBtn" class="icon-btn danger" title="حذف المحدد">🗑️</button>
+        <button id="cancelSelectBtn" class="icon-btn" title="إلغاء التحديد">✕</button>
+      </div>
+
+      <!-- Normal Header Actions -->
+      <div id="normalHeaderActions" class="header-actions">
+        <button id="chatsMenuBtn" class="icon-btn" title="خيارات المحادثات">⋮</button>
+      </div>
+
+      <!-- Three-dot dropdown menu for Chats tab -->
+      <div id="chatsDropdown" class="dropdown-menu hidden">
+        <button class="dropdown-item" data-action="new-chat">💬 إنشاء محادثة جديدة</button>
+        <button class="dropdown-item" data-action="new-group">👥 إنشاء مجموعة</button>
+        <button class="dropdown-item" data-action="chat-settings">🎨 إعدادات المحادثة والمظهر</button>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item" data-action="select-all">☑️ تحديد الكل</button>
+        <button class="dropdown-item danger" data-action="delete-all">🗑️ حذف الكل</button>
+      </div>
+    </header>
+
+    <!-- TAB CONTENT AREA -->
+    <div class="tab-container">
+      <!-- ==================== TAB 1: CHATS ==================== -->
+      <section id="tabChats" class="tab-panel active">
+        <div class="search-bar-wrap">
+          <input id="chatsSearchInput" type="search" class="search-input" placeholder="ابحث في المحادثات أو الأرقام..." />
+        </div>
+        <div id="chatsList" class="item-list"></div>
+        <div id="chatsEmpty" class="empty-state hidden">
+          <div class="empty-icon">💬</div>
+          <h3>لا توجد محادثات بعد</h3>
+          <p>اضغط على زر (+) بالأسفل لإضافة جهة اتصال أو إنشاء مجموعة أو بدء محادثة جديدة.</p>
+        </div>
+
+        <!-- Circular + FAB -->
+        <button id="chatsFab" class="fab" title="إضافة جهة اتصال / مجموعة / مكالمة جماعية">+</button>
+      </section>
+
+      <!-- ==================== TAB 2: CALLS ==================== -->
+      <section id="tabCalls" class="tab-panel">
+        <div id="callsList" class="item-list"></div>
+        <div id="callsEmpty" class="empty-state hidden">
+          <div class="empty-icon">📞</div>
+          <h3>سجل الاتصالات فارغ</h3>
+          <p>اضغط على زر لوحة الأرقام بالأسفل للاتصال بأي رقم مسجل في بيجر.</p>
+        </div>
+
+        <!-- Circular FAB with Square / Dialpad Icon -->
+        <button id="callsDialerFab" class="fab fab-square-icon" title="الاتصال برقم جديد">
+          <span class="square-glyph">⊞</span>
+        </button>
+      </section>
+
+      <!-- ==================== TAB 3: CONTACTS ==================== -->
+      <section id="tabContacts" class="tab-panel">
+        <div class="contacts-top-actions">
+          <button id="contactsAddBtn" class="btn btn-primary btn-sm">➕ إضافة جهة اتصال</button>
+          <button id="contactsInviteBtn" class="btn btn-secondary btn-sm">📨 دعوة مستخدمين</button>
+        </div>
+        <div class="search-bar-wrap">
+          <input id="contactsSearchInput" type="search" class="search-input" placeholder="ابحث في جهات الاتصال..." />
+        </div>
+        <div id="contactsList" class="item-list"></div>
+        <div id="contactsEmpty" class="empty-state hidden">
+          <div class="empty-icon">👤</div>
+          <h3>لا توجد جهات اتصال محفوظة</h3>
+          <p>أضف أصدقاءك باستخدام رقمهم المكون من 9 أرقام المسجل في بيجر.</p>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: SETTINGS ==================== -->
+      <section id="tabSettings" class="tab-panel">
+        <!-- Profile Summary Banner -->
+        <div class="settings-profile-card">
+          <div id="settingsAvatar" class="avatar avatar-lg"></div>
+          <div class="settings-profile-info">
+            <h3 id="settingsDisplayName">...</h3>
+            <p id="settingsBio" class="muted">...</p>
+            <div class="number-pill-row">
+              <span id="settingsPagerNumber" class="number-pill" dir="ltr">000000000</span>
+              <button id="copyMyNumberBtn" class="chip-btn" title="نسخ الرقم">📋 نسخ</button>
+              <button id="shareMyNumberBtn" class="chip-btn" title="مشاركة الرقم">📤 مشاركة</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Options List -->
+        <div class="settings-list">
+          <button class="settings-item" data-setting="profile">
+            <span class="settings-icon" style="background:#00c89622;color:#00c896;">👤</span>
+            <div class="settings-text">
+              <strong>الملف الشخصي</strong>
+              <span>تعديل الاسم، النبذة، والصورة الشخصية</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="saved-messages">
+            <span class="settings-icon" style="background:#3b82f622;color:#3b82f6;">🔖</span>
+            <div class="settings-text">
+              <strong>رسائل شخصية</strong>
+              <span>راسل نفسك واحفظ ملاحظاتك وملفاتك الخاصة</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="invite">
+            <span class="settings-icon" style="background:#10b98122;color:#10b981;">📨</span>
+            <div class="settings-text">
+              <strong>دعوة الأصدقاء</strong>
+              <span>شارك رقمك ورابط تطبيق بيجر مع أصدقائك</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="privacy">
+            <span class="settings-icon" style="background:#ef444422;color:#ef4444;">🔒</span>
+            <div class="settings-text">
+              <strong>الخصوصية والحظر</strong>
+              <span>آخر ظهور، قائمة المحظورين، وتغيير كلمة السر</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="notifications">
+            <span class="settings-icon" style="background:#f59e0b22;color:#f59e0b;">🔔</span>
+            <div class="settings-text">
+              <strong>الإشعارات</strong>
+              <span>تنبيهات الرسائل، المكالمات، والأصوات</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="chat-settings">
+            <span class="settings-icon" style="background:#8b5cf622;color:#8b5cf6;">💬</span>
+            <div class="settings-text">
+              <strong>إعدادات المحادثة</strong>
+              <span>خلفية الشاشة والمحادثة، حجم الخط</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="storage">
+            <span class="settings-icon" style="background:#06b6d422;color:#06b6d4;">💾</span>
+            <div class="settings-text">
+              <strong>البيانات والتخزين</strong>
+              <span>إحصائيات الوسائط والتنزيل التلقائي</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="appearance">
+            <span class="settings-icon" style="background:#0ea5ff22;color:#0ea5ff;">🎨</span>
+            <div class="settings-text">
+              <strong>المظهر وخلفية المحادثة</strong>
+              <span>تغيير خلفية المحادثة، الوضع الفاتح/الداكن، ولون التطبيق</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button id="ownerApkSettingBtn" class="settings-item hidden" data-setting="owner-apk">
+            <span class="settings-icon" style="background:#0ea5ff22;color:#0ea5ff;">📦</span>
+            <div class="settings-text">
+              <strong>إدارة ملف تحميل التطبيق (APK) — مالك التطبيق</strong>
+              <span>ارفع ملف Byjr-Pager.apk ليظهر فوراً في رابط التحميل</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item danger" data-setting="logout">
+            <span class="settings-icon" style="background:#ef444422;color:#ef4444;">🚪</span>
+            <div class="settings-text">
+              <strong>تسجيل الخروج</strong>
+              <span>الخروج من الحساب على هذا الجهاز</span>
+            </div>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- BOTTOM 4-TAB NAVIGATION -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="chats">
+        <span class="nav-icon">💬</span>
+        <span class="nav-label">الرسائل</span>
+      </button>
+      <button class="nav-btn" data-tab="calls">
+        <span class="nav-icon">📞</span>
+        <span class="nav-label">الاتصالات</span>
+      </button>
+      <button class="nav-btn" data-tab="contacts">
+        <span class="nav-icon">👥</span>
+        <span class="nav-label">جهات الاتصال</span>
+      </button>
+      <button class="nav-btn" data-tab="settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">الإعدادات</span>
+      </button>
+    </nav>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- FULLSCREEN CHAT ROOM VIEW -->
+  <!-- ========================================================= -->
+  <section id="chatRoomView" class="fullscreen-view hidden">
+    <header class="chat-room-header">
+      <button id="chatBackBtn" class="icon-btn" title="رجوع">➜</button>
+      <div id="chatPeerAvatar" class="avatar"></div>
+      <div class="chat-peer-meta">
+        <h3 id="chatPeerName">...</h3>
+        <span id="chatPeerStatus" class="peer-status">...</span>
+      </div>
+      <div class="chat-room-actions">
+        <button id="chatAudioCallBtn" class="icon-btn" title="اتصال صوتي">📞</button>
+        <button id="chatVideoCallBtn" class="icon-btn" title="اتصال فيديو">📹</button>
+        <button id="chatRoomMenuBtn" class="icon-btn" title="خيارات المحادثة">⋮</button>
+      </div>
+      <div id="chatRoomDropdown" class="dropdown-menu hidden">
+        <button class="dropdown-item" data-chat-action="wallpaper">🖼️ تغيير خلفية المحادثة</button>
+        <button id="chatBlockToggleBtn" class="dropdown-item danger" data-chat-action="toggle-block">🚫 حظر المستخدم</button>
+        <button class="dropdown-item danger" data-chat-action="delete-chat">🗑️ حذف المحادثة</button>
+      </div>
+    </header>
+
+    <div id="chatMessagesContainer" class="chat-messages wallpaper-byjr"></div>
+
+    <!-- Recording Bar (shown while recording voice note) -->
+    <div id="voiceRecordingBar" class="voice-recording-bar hidden">
+      <button id="cancelVoiceBtn" class="btn btn-danger btn-sm" type="button">إلغاء</button>
+      <div class="rec-indicator">
+        <span class="rec-dot"></span>
+        <span>جاري التسجيل... <strong id="recTimer">00:00</strong></span>
+      </div>
+      <button id="sendVoiceBtn" class="btn btn-primary btn-sm" type="button">إرسال 🎤</button>
+    </div>
+
+    <!-- Message Composer -->
+    <form id="messageComposer" class="chat-composer">
+      <input id="mediaFileInput" type="file" accept="image/*,video/*" class="hidden" />
+      <button id="attachMediaBtn" type="button" class="icon-btn" title="إرسال صورة أو فيديو">📎</button>
+      <input id="messageInput" type="text" placeholder="اكتب رسالة..." autocomplete="off" />
+      <button id="recordVoiceBtn" type="button" class="icon-btn" title="تسجيل رسالة صوتية">🎤</button>
+      <button id="sendTextBtn" type="submit" class="send-btn" title="إرسال">➤</button>
+    </form>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- FULLSCREEN DIALER PAGE (From Calls Tab Square FAB) -->
+  <!-- ========================================================= -->
+  <section id="dialerView" class="fullscreen-view hidden">
+    <header class="subpage-header">
+      <button id="dialerBackBtn" class="icon-btn">➜</button>
+      <h3>الاتصال برقم بيجر</h3>
+    </header>
+    <div class="dialer-body">
+      <div class="dialer-display-wrap">
+        <input id="dialerInput" type="tel" inputmode="numeric" maxlength="9" placeholder="أدخل رقم مكون من 9 أرقام" dir="ltr" />
+        <button id="dialerBackspaceBtn" class="icon-btn" title="مسح">⌫</button>
+      </div>
+      <div id="dialerLookupResult" class="dialer-lookup hidden"></div>
+
+      <div class="dialpad-grid">
+        <button class="dial-key" data-digit="1">1</button>
+        <button class="dial-key" data-digit="2">2</button>
+        <button class="dial-key" data-digit="3">3</button>
+        <button class="dial-key" data-digit="4">4</button>
+        <button class="dial-key" data-digit="5">5</button>
+        <button class="dial-key" data-digit="6">6</button>
+        <button class="dial-key" data-digit="7">7</button>
+        <button class="dial-key" data-digit="8">8</button>
+        <button class="dial-key" data-digit="9">9</button>
+        <button class="dial-key" data-digit="*">*</button>
+        <button class="dial-key" data-digit="0">0</button>
+        <button class="dial-key" data-digit="#">#</button>
+      </div>
+
+      <div class="dialer-actions">
+        <button id="dialerAudioCallBtn" class="btn btn-primary">📞 اتصال صوتي</button>
+        <button id="dialerVideoCallBtn" class="btn btn-accent">📹 اتصال فيديو</button>
+      </div>
+      <button id="dialerAddContactBtn" class="btn btn-secondary btn-block" style="margin-top:12px;">
+        ➕ إضافة هذا الرقم إلى جهات الاتصال
+      </button>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- FULLSCREEN FAB ACTION PAGE (From Chats + Button) -->
+  <!-- ========================================================= -->
+  <section id="newActionView" class="fullscreen-view hidden">
+    <header class="subpage-header">
+      <button id="newActionBackBtn" class="icon-btn">➜</button>
+      <h3>إجراء جديد</h3>
+    </header>
+    <div class="action-cards-body">
+      <button id="actionAddContactCard" class="action-big-card">
+        <span class="action-big-icon">👤➕</span>
+        <div>
+          <h4>إضافة جهة اتصال</h4>
+          <p>أضف شخصاً باستخدام اسمه ورقمه المكون من 9 أرقام المسجل في بيجر</p>
+        </div>
+      </button>
+
+      <button id="actionCreateGroupCard" class="action-big-card">
+        <span class="action-big-icon">👥</span>
+        <div>
+          <h4>إنشاء مجموعة</h4>
+          <p>أنشئ محادثة جماعية مع عدة مستخدمين في بيجر</p>
+        </div>
+      </button>
+
+      <button id="actionGroupCallCard" class="action-big-card">
+        <span class="action-big-icon">📹👥</span>
+        <div>
+          <h4>مكالمة جماعية</h4>
+          <p>ابدأ مكالمة صوتية أو فيديو جماعية مع إحدى مجموعاتك</p>
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- DYNAMIC MODAL CONTAINER (Add Contact, Group, Settings Subpages) -->
+  <!-- ========================================================= -->
+  <div id="dynamicModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">...</h3>
+        <button id="modalCloseBtn" class="icon-btn">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- REAL-TIME CALL OVERLAY (Incoming & Active Audio/Video Call) -->
+  <!-- ========================================================= -->
+  <div id="callOverlay" class="call-overlay hidden">
+    <div class="call-video-stage">
+      <video id="remoteVideo" autoplay playsinline class="remote-video hidden"></video>
+      <video id="localVideo" autoplay playsinline muted class="local-video hidden"></video>
+    </div>
+
+    <div class="call-info-layer">
+      <div id="callAvatar" class="avatar avatar-xl"></div>
+      <h2 id="callPeerTitle">...</h2>
+      <p id="callPeerSub" dir="ltr">...</p>
+      <div id="callStatusText" class="call-status-pill">جاري الاتصال...</div>
+    </div>
+
+    <!-- Incoming Call Controls -->
+    <div id="incomingCallControls" class="call-controls hidden">
+      <button id="rejectCallBtn" class="call-btn danger" title="رفض">📵</button>
+      <button id="acceptCallBtn" class="call-btn accept" title="رد">📞</button>
+    </div>
+
+    <!-- Active Call Controls -->
+    <div id="activeCallControls" class="call-controls hidden">
+      <button id="toggleMuteBtn" class="call-btn" title="كتم الصوت">🎤</button>
+      <button id="toggleCamBtn" class="call-btn" title="الكاميرا">📹</button>
+      <button id="endCallBtn" class="call-btn danger" title="إنهاء المكالمة">📵</button>
+    </div>
+  </div>
+
+  <!-- Image Lightbox -->
+  <div id="lightbox" class="modal-overlay hidden">
+    <img id="lightboxImg" class="lightbox-img" alt="صورة" />
+  </div>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,2104 @@
+/* ==========================================================================
+   بيجر (Pager) - Full Real-Time Messaging & WebRTC Calling Client
+   ========================================================================== */
+
+(() => {
+  'use strict';
+
+  // -------------------------------------------------------------------------
+  // State & Config
+  // -------------------------------------------------------------------------
+  const state = {
+    serverUrl: (localStorage.getItem('pager_server_url') || '').replace(/\/+$/, ''),
+    token: localStorage.getItem('pager_token') || '',
+    user: null,
+    activeTab: 'chats',
+    conversations: [],
+    contacts: [],
+    calls: [],
+    blocks: [],
+    activeConv: null,
+    messages: [],
+    selectMode: false,
+    selectedConvIds: new Set(),
+    ws: null,
+    wsReconnectTimer: null,
+    // Voice recording
+    mediaRecorder: null,
+    audioChunks: [],
+    recInterval: null,
+    recSeconds: 0,
+    // WebRTC Call state
+    call: {
+      active: false,
+      callId: null,
+      callType: 'audio', // audio | video | group_audio | group_video
+      peerId: null,
+      peerName: '',
+      peerNumber: '',
+      peerColor: '#00c896',
+      conversationId: null,
+      isCaller: false,
+      pc: null,
+      localStream: null,
+      remoteStream: null,
+      muted: false,
+      camOff: false,
+      startedAtMs: 0,
+      timerInterval: null,
+      pendingOffer: null,
+    },
+  };
+
+  const ICE_SERVERS = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ],
+  };
+
+  const WALLPAPERS = [
+    { id: 'byjr', label: 'بيجر الرئيسية', cls: 'wallpaper-byjr' },
+    { id: 'ocean', label: 'محيطي', cls: 'wallpaper-ocean' },
+    { id: 'midnight', label: 'ليلي', cls: 'wallpaper-midnight' },
+    { id: 'emerald', label: 'زمردي', cls: 'wallpaper-emerald' },
+    { id: 'sunset', label: 'غروب', cls: 'wallpaper-sunset' },
+    { id: 'sand', label: 'رملي', cls: 'wallpaper-sand' },
+  ];
+
+  // -------------------------------------------------------------------------
+  // DOM Helpers
+  // -------------------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+  const apiBase = () => state.serverUrl || window.location.origin;
+  const wsBase = () => {
+    const base = apiBase();
+    return base.replace(/^http/i, 'ws');
+  };
+  const mediaFullUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return apiBase() + url;
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatNumberDisplay(num) {
+    const clean = String(num || '').replace(/\D/g, '');
+    if (clean.length === 9) return `${clean.slice(0, 3)} ${clean.slice(3, 6)} ${clean.slice(6)}`;
+    return clean;
+  }
+
+  function formatTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('ar-EG', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return '0 KB';
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function renderAvatar(el, { name, color, url }) {
+    el.style.backgroundColor = color || '#00c896';
+    if (url) {
+      el.style.backgroundImage = `url('${mediaFullUrl(url)}')`;
+      el.textContent = '';
+    } else {
+      el.style.backgroundImage = '';
+      el.textContent = (name || 'ب').trim().charAt(0).toUpperCase();
+    }
+  }
+
+  function applyUserSettings(settings) {
+    const s = settings || {};
+    document.documentElement.setAttribute('data-theme', s.theme === 'light' ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-font', s.font_size || 'medium');
+    if (s.accent) {
+      document.documentElement.style.setProperty('--accent', s.accent);
+    }
+    const wp = s.wallpaper || 'byjr';
+    const msgContainer = $('chatMessagesContainer');
+    if (msgContainer) {
+      WALLPAPERS.forEach((w) => msgContainer.classList.remove(w.cls));
+      msgContainer.classList.remove('wallpaper-default');
+      const customWp = localStorage.getItem('pager_custom_wallpaper');
+      if (wp === 'custom' && customWp) {
+        msgContainer.style.backgroundImage = `url('${customWp}')`;
+        msgContainer.style.backgroundSize = 'cover';
+        msgContainer.style.backgroundPosition = 'center';
+      } else {
+        msgContainer.style.backgroundImage = '';
+        msgContainer.style.backgroundSize = '';
+        msgContainer.style.backgroundPosition = '';
+        msgContainer.classList.add(`wallpaper-${wp}`);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // API Helper
+  // -------------------------------------------------------------------------
+  async function api(path, options = {}) {
+    if (!navigator.onLine) {
+      $('offlineBanner').classList.remove('hidden');
+      throw new Error('لا يوجد اتصال بالإنترنت — يتطلب التطبيق اتصالاً بالإنترنت');
+    }
+    const headers = Object.assign({}, options.headers || {});
+    if (state.token) {
+      headers['Authorization'] = `Bearer ${state.token}`;
+    }
+    if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(apiBase() + path, {
+      ...options,
+      headers,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401 && state.token && !path.startsWith('/api/auth/')) {
+        handleLogout(false);
+      }
+      throw new Error(data.detail || 'حدث خطأ في الاتصال بالخادم');
+    }
+    return data;
+  }
+
+  // -------------------------------------------------------------------------
+  // Copy & Share Helpers
+  // -------------------------------------------------------------------------
+  async function copyText(text, successMsg = 'تم النسخ إلى الحافظة') {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(successMsg);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(successMsg);
+    }
+  }
+
+  function verifiedBadgeHtml(isVerified) {
+    return isVerified ? '<span class="verified-badge" title="حساب رسمي موثق">✓</span>' : '';
+  }
+
+  async function shareMyNumber() {
+    if (!state.user) return;
+    const downloadLink = `${apiBase()}/download`;
+    const text = `حمّل تطبيق بيجر (Byjr) للأندرويد وتواصل معي!\nرقمي في بيجر: ${state.user.pager_number}\nرابط تحميل التطبيق (APK):\n${downloadLink}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'تحميل تطبيق بيجر • Byjr', text, url: downloadLink });
+        return;
+      } catch {
+        // fallback to copy
+      }
+    }
+    await copyText(text, 'تم نسخ رابط تحميل التطبيق ورقمك');
+  }
+
+  // -------------------------------------------------------------------------
+  // Auth Flow
+  // -------------------------------------------------------------------------
+  function setupAuthUI() {
+    $('serverUrlInput').value = state.serverUrl;
+    $('saveServerUrlBtn').onclick = () => {
+      state.serverUrl = $('serverUrlInput').value.trim().replace(/\/+$/, '');
+      localStorage.setItem('pager_server_url', state.serverUrl);
+      showToast('تم حفظ رابط الخادم');
+    };
+
+    $('tabRegisterBtn').onclick = () => {
+      $('tabRegisterBtn').classList.add('active');
+      $('tabLoginBtn').classList.remove('active');
+      $('registerForm').classList.remove('hidden');
+      $('loginForm').classList.add('hidden');
+    };
+    $('tabLoginBtn').onclick = () => {
+      $('tabLoginBtn').classList.add('active');
+      $('tabRegisterBtn').classList.remove('active');
+      $('loginForm').classList.remove('hidden');
+      $('registerForm').classList.add('hidden');
+    };
+
+    $('registerForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const display_name = $('regName').value.trim();
+      const password = $('regPassword').value;
+      try {
+        const res = await api('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ display_name, password, device_name: navigator.userAgent.slice(0, 60) }),
+        });
+        state.token = res.token;
+        state.user = res.user;
+        localStorage.setItem('pager_token', res.token);
+        applyUserSettings(res.user.settings);
+
+        // Show celebratory 9-digit number modal
+        $('welcomePagerNumber').textContent = formatNumberDisplay(res.user.pager_number);
+        $('welcomeNumberModal').classList.remove('hidden');
+        $('welcomeCopyBtn').onclick = () => copyText(res.user.pager_number, 'تم نسخ رقمك المكون من 9 أرقام');
+        $('welcomeShareBtn').onclick = shareMyNumber;
+        $('welcomeContinueBtn').onclick = () => {
+          $('welcomeNumberModal').classList.add('hidden');
+          enterApp();
+        };
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    $('loginForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const pager_number = $('loginNumber').value.trim();
+      const password = $('loginPassword').value;
+      try {
+        const res = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ pager_number, password, device_name: navigator.userAgent.slice(0, 60) }),
+        });
+        state.token = res.token;
+        state.user = res.user;
+        localStorage.setItem('pager_token', res.token);
+        applyUserSettings(res.user.settings);
+        showToast(`مرحباً بعودتك يا ${res.user.display_name}`);
+        enterApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  async function enterApp() {
+    $('authScreen').classList.add('hidden');
+    $('appShell').classList.remove('hidden');
+    renderSettingsProfileHeader();
+    connectWebSocket();
+    await Promise.all([loadConversations(), loadContacts(), loadCalls(), loadBlocks()]);
+  }
+
+  async function handleLogout(callApi = true) {
+    if (callApi && state.token) {
+      try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+    }
+    state.token = '';
+    state.user = null;
+    localStorage.removeItem('pager_token');
+    if (state.ws) {
+      try { state.ws.close(); } catch {}
+      state.ws = null;
+    }
+    $('chatRoomView').classList.add('hidden');
+    $('dialerView').classList.add('hidden');
+    $('newActionView').classList.add('hidden');
+    $('appShell').classList.add('hidden');
+    $('authScreen').classList.remove('hidden');
+  }
+
+  // -------------------------------------------------------------------------
+  // Real-Time WebSocket
+  // -------------------------------------------------------------------------
+  function connectWebSocket() {
+    if (!state.token) return;
+    clearTimeout(state.wsReconnectTimer);
+    if (state.ws) {
+      try { state.ws.close(); } catch {}
+    }
+
+    const ws = new WebSocket(`${wsBase()}/ws?token=${encodeURIComponent(state.token)}`);
+    state.ws = ws;
+
+    ws.onopen = () => {
+      $('connectionDot').classList.remove('offline');
+      $('connectionDot').classList.add('online');
+      $('offlineBanner').classList.add('hidden');
+    };
+
+    ws.onclose = () => {
+      $('connectionDot').classList.remove('online');
+      $('connectionDot').classList.add('offline');
+      if (state.token) {
+        state.wsReconnectTimer = setTimeout(connectWebSocket, 2500);
+      }
+    };
+
+    ws.onmessage = async (ev) => {
+      let data;
+      try { data = JSON.parse(ev.data); } catch { return; }
+
+      switch (data.event) {
+        case 'new_message':
+          await loadConversations();
+          if (state.activeConv && state.activeConv.id === data.conversation_id) {
+            appendMessageToUI(data.message);
+          } else if (data.message && !data.message.is_mine) {
+            if (state.user?.settings?.notifications_messages !== false) {
+              showToast(`💬 ${data.message.sender_name}: ${data.message.content || 'ملف وسائط'}`);
+            }
+          }
+          break;
+
+        case 'conversation_updated':
+          await loadConversations();
+          break;
+
+        case 'presence':
+          loadConversations();
+          loadContacts();
+          if (state.activeConv && state.activeConv.peer && state.activeConv.peer.id === data.user_id) {
+            $('chatPeerStatus').textContent = data.is_online ? 'متصل الآن' : 'غير متصل';
+          }
+          break;
+
+        case 'typing':
+          if (state.activeConv && state.activeConv.id === data.conversation_id) {
+            $('chatPeerStatus').textContent = data.is_typing
+              ? `${data.display_name} يكتب الآن...`
+              : (state.activeConv.is_online ? 'متصل الآن' : state.activeConv.subtitle);
+          }
+          break;
+
+        case 'incoming_call':
+          handleIncomingCallEvent(data);
+          break;
+
+        case 'call_accept':
+          await handleCallAcceptedByRemote(data);
+          break;
+
+        case 'call_reject':
+          showToast('تم رفض المكالمة');
+          cleanupCall('rejected');
+          break;
+
+        case 'call_end':
+          showToast('انتهت المكالمة');
+          cleanupCall('ended');
+          break;
+
+        case 'webrtc_offer':
+          await handleWebRTCOffer(data);
+          break;
+
+        case 'webrtc_answer':
+          await handleWebRTCAnswer(data);
+          break;
+
+        case 'webrtc_ice':
+          await handleWebRTCIce(data);
+          break;
+      }
+    };
+  }
+
+  function wsSend(payload) {
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(JSON.stringify(payload));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Tabs Navigation
+  // -------------------------------------------------------------------------
+  function setupTabs() {
+    const titles = {
+      chats: 'بيجر - الرسائل',
+      calls: 'سجل الاتصالات',
+      contacts: 'جهات الاتصال',
+      settings: 'الإعدادات',
+    };
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const tab = btn.dataset.tab;
+        state.activeTab = tab;
+        exitSelectMode();
+        closeAllDropdowns();
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        const panelMap = {
+          chats: 'tabChats',
+          calls: 'tabCalls',
+          contacts: 'tabContacts',
+          settings: 'tabSettings',
+        };
+        $(panelMap[tab]).classList.add('active');
+        $('headerTitle').textContent = titles[tab];
+        $('chatsMenuBtn').classList.toggle('hidden', tab !== 'chats');
+
+        if (tab === 'chats') loadConversations();
+        if (tab === 'calls') loadCalls();
+        if (tab === 'contacts') loadContacts();
+        if (tab === 'settings') renderSettingsProfileHeader();
+      };
+    });
+  }
+
+  function closeAllDropdowns() {
+    $('chatsDropdown').classList.add('hidden');
+    $('chatRoomDropdown').classList.add('hidden');
+  }
+
+  // -------------------------------------------------------------------------
+  // TAB 1: CHATS (Three-Dot Menu, Select All, Delete All, + FAB)
+  // -------------------------------------------------------------------------
+  async function loadConversations() {
+    try {
+      const res = await api('/api/conversations');
+      state.conversations = res.conversations || [];
+      renderConversations();
+    } catch {}
+  }
+
+  function renderConversations() {
+    const q = ($('chatsSearchInput').value || '').trim().toLowerCase();
+    const list = $('chatsList');
+    const filtered = state.conversations.filter(
+      (c) =>
+        (c.title || '').toLowerCase().includes(q) ||
+        (c.subtitle || '').toLowerCase().includes(q)
+    );
+
+    $('chatsEmpty').classList.toggle('hidden', filtered.length > 0);
+    list.innerHTML = '';
+
+    filtered.forEach((conv) => {
+      const row = document.createElement('div');
+      row.className = 'list-row' + (state.selectedConvIds.has(conv.id) ? ' selected' : '');
+
+      const checkHtml = state.selectMode
+        ? `<input type="checkbox" class="row-checkbox" ${state.selectedConvIds.has(conv.id) ? 'checked' : ''} />`
+        : '';
+
+      const lastPreview = conv.last_message ? conv.last_message.preview : conv.subtitle;
+      const lastTime = conv.last_message ? formatTime(conv.last_message.created_at) : '';
+      const initial = conv.type === 'self' ? '🔖' : conv.type === 'group' ? '👥' : (conv.title || 'ب').charAt(0);
+      const avatarStyle = conv.avatar_url
+        ? `background-image:url('${mediaFullUrl(conv.avatar_url)}');background-color:${conv.avatar_color}`
+        : `background-color:${conv.avatar_color}`;
+
+      row.innerHTML = `
+        ${checkHtml}
+        <div class="avatar" style="${avatarStyle}">
+          ${conv.avatar_url ? '' : escapeHtml(initial)}
+          ${conv.is_online && conv.type === 'direct' ? '<span class="online-badge"></span>' : ''}
+        </div>
+        <div class="row-content">
+          <div class="row-top">
+            <span class="row-title">${escapeHtml(conv.title)}${verifiedBadgeHtml(conv.is_verified)}</span>
+            <span class="row-time">${escapeHtml(lastTime)}</span>
+          </div>
+          <div class="row-sub">${escapeHtml(lastPreview)}</div>
+        </div>
+      `;
+
+      row.onclick = () => {
+        if (state.selectMode) {
+          if (state.selectedConvIds.has(conv.id)) state.selectedConvIds.delete(conv.id);
+          else state.selectedConvIds.add(conv.id);
+          updateSelectToolbar();
+          renderConversations();
+        } else {
+          openChatRoom(conv);
+        }
+      };
+
+      list.appendChild(row);
+    });
+  }
+
+  function enterSelectMode(selectAll = false) {
+    state.selectMode = true;
+    state.selectedConvIds.clear();
+    if (selectAll) {
+      state.conversations.forEach((c) => state.selectedConvIds.add(c.id));
+    }
+    $('selectToolbar').classList.remove('hidden');
+    $('normalHeaderActions').classList.add('hidden');
+    updateSelectToolbar();
+    renderConversations();
+  }
+
+  function exitSelectMode() {
+    state.selectMode = false;
+    state.selectedConvIds.clear();
+    $('selectToolbar').classList.add('hidden');
+    $('normalHeaderActions').classList.remove('hidden');
+    renderConversations();
+  }
+
+  function updateSelectToolbar() {
+    $('selectedCountLabel').textContent = `${state.selectedConvIds.size} محدد`;
+  }
+
+  function setupChatsActions() {
+    $('chatsSearchInput').oninput = renderConversations;
+
+    // Three-dot menu
+    $('chatsMenuBtn').onclick = (e) => {
+      e.stopPropagation();
+      $('chatsDropdown').classList.toggle('hidden');
+    };
+
+    document.querySelectorAll('#chatsDropdown .dropdown-item').forEach((item) => {
+      item.onclick = async () => {
+        closeAllDropdowns();
+        const act = item.dataset.action;
+        if (act === 'new-chat') openNewDirectChatModal();
+        if (act === 'new-group') openCreateGroupModal();
+        if (act === 'chat-settings') openChatSettingsModal();
+        if (act === 'select-all') enterSelectMode(true);
+        if (act === 'delete-all') {
+          if (!state.conversations.length) return showToast('لا توجد محادثات لحذفها');
+          if (!confirm('هل أنت متأكد من حذف جميع المحادثات؟')) return;
+          try {
+            await api('/api/conversations/delete-bulk', {
+              method: 'POST',
+              body: JSON.stringify({ delete_all: true }),
+            });
+            showToast('تم حذف جميع المحادثات');
+            exitSelectMode();
+            loadConversations();
+          } catch (err) { showToast(err.message); }
+        }
+      };
+    });
+
+    $('cancelSelectBtn').onclick = exitSelectMode;
+    $('deleteSelectedBtn').onclick = async () => {
+      const ids = Array.from(state.selectedConvIds);
+      if (!ids.length) return showToast('لم يتم تحديد أي محادثة');
+      if (!confirm(`حذف ${ids.length} محادثة محددة؟`)) return;
+      try {
+        await api('/api/conversations/delete-bulk', {
+          method: 'POST',
+          body: JSON.stringify({ conversation_ids: ids }),
+        });
+        showToast('تم حذف المحادثات المحددة');
+        exitSelectMode();
+        loadConversations();
+      } catch (err) { showToast(err.message); }
+    };
+
+    // Circular + FAB -> Dedicated New Action Page
+    $('chatsFab').onclick = () => $('newActionView').classList.remove('hidden');
+    $('newActionBackBtn').onclick = () => $('newActionView').classList.add('hidden');
+    $('actionAddContactCard').onclick = () => {
+      $('newActionView').classList.add('hidden');
+      openAddContactModal();
+    };
+    $('actionCreateGroupCard').onclick = () => {
+      $('newActionView').classList.add('hidden');
+      openCreateGroupModal();
+    };
+    $('actionGroupCallCard').onclick = () => {
+      $('newActionView').classList.add('hidden');
+      openGroupCallModal();
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // CHAT ROOM (Text, Voice Notes, Images, Videos, Calls, Block, Wallpaper)
+  // -------------------------------------------------------------------------
+  async function openChatRoom(conv) {
+    state.activeConv = conv;
+    $('chatRoomView').classList.remove('hidden');
+    renderAvatar($('chatPeerAvatar'), {
+      name: conv.type === 'self' ? '🔖' : conv.type === 'group' ? '👥' : conv.title,
+      color: conv.avatar_color,
+      url: conv.avatar_url,
+    });
+    $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified);
+    $('chatPeerStatus').textContent =
+      conv.type === 'self'
+        ? 'رسائلك الشخصية'
+        : conv.type === 'group'
+        ? conv.subtitle
+        : conv.is_online
+        ? 'متصل الآن'
+        : conv.subtitle;
+
+    // Hide call/block buttons for self chat
+    const isSelf = conv.type === 'self';
+    $('chatAudioCallBtn').classList.toggle('hidden', isSelf);
+    $('chatVideoCallBtn').classList.toggle('hidden', isSelf);
+    $('chatBlockToggleBtn').classList.toggle('hidden', conv.type !== 'direct');
+    if (conv.type === 'direct') {
+      $('chatBlockToggleBtn').textContent = conv.is_blocked ? '✅ إلغاء حظر المستخدم' : '🚫 حظر المستخدم';
+    }
+
+    applyUserSettings(state.user?.settings);
+    await loadMessages(conv.id);
+  }
+
+  async function loadMessages(convId) {
+    const container = $('chatMessagesContainer');
+    container.innerHTML = '<div class="empty-state"><p>جاري تحميل الرسائل...</p></div>';
+    try {
+      const res = await api(`/api/conversations/${convId}/messages`);
+      state.messages = res.messages || [];
+      container.innerHTML = '';
+      state.messages.forEach((m) => appendMessageToUI(m, false));
+      container.scrollTop = container.scrollHeight;
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  function appendMessageToUI(msg, scroll = true) {
+    const container = $('chatMessagesContainer');
+    const wrap = document.createElement('div');
+    if (msg.msg_type === 'system') {
+      wrap.className = 'msg-wrap system';
+      wrap.textContent = msg.content;
+      container.appendChild(wrap);
+      if (scroll) container.scrollTop = container.scrollHeight;
+      return;
+    }
+
+    wrap.className = 'msg-wrap ' + (msg.is_mine ? 'mine' : 'theirs');
+    const showSender = state.activeConv?.type === 'group' && !msg.is_mine;
+
+    let bodyHtml = '';
+    if (msg.msg_type === 'image' && msg.media_url) {
+      const full = mediaFullUrl(msg.media_url);
+      bodyHtml += `<img src="${full}" class="msg-media-img" alt="صورة" onclick="window.__openLightbox('${full}')" />`;
+    } else if (msg.msg_type === 'video' && msg.media_url) {
+      bodyHtml += `<video src="${mediaFullUrl(msg.media_url)}" class="msg-media-video" controls playsinline></video>`;
+    } else if (msg.msg_type === 'voice' && msg.media_url) {
+      bodyHtml += `<audio src="${mediaFullUrl(msg.media_url)}" class="msg-audio" controls></audio>`;
+    }
+    if (msg.content) {
+      bodyHtml += `<div>${escapeHtml(msg.content)}</div>`;
+    }
+
+    wrap.innerHTML = `
+      <div class="msg-bubble">
+        ${showSender ? `<div class="msg-sender">${escapeHtml(msg.sender_name)} (${escapeHtml(msg.sender_number)})</div>` : ''}
+        ${bodyHtml}
+        <div class="msg-time">${formatTime(msg.created_at)} ${msg.is_mine ? '✓✓' : ''}</div>
+      </div>
+    `;
+    container.appendChild(wrap);
+    if (scroll) container.scrollTop = container.scrollHeight;
+  }
+
+  window.__openLightbox = (src) => {
+    $('lightboxImg').src = src;
+    $('lightbox').classList.remove('hidden');
+  };
+
+  function setupChatRoom() {
+    $('lightbox').onclick = () => $('lightbox').classList.add('hidden');
+
+    $('chatBackBtn').onclick = () => {
+      stopVoiceRecording(true);
+      $('chatRoomView').classList.add('hidden');
+      state.activeConv = null;
+      loadConversations();
+    };
+
+    $('chatRoomMenuBtn').onclick = (e) => {
+      e.stopPropagation();
+      $('chatRoomDropdown').classList.toggle('hidden');
+    };
+
+    document.querySelectorAll('#chatRoomDropdown .dropdown-item').forEach((item) => {
+      item.onclick = async () => {
+        closeAllDropdowns();
+        const act = item.dataset.chatAction;
+        if (act === 'wallpaper') openChatSettingsModal();
+        if (act === 'toggle-block' && state.activeConv?.peer) {
+          const peerId = state.activeConv.peer.id;
+          try {
+            if (state.activeConv.is_blocked) {
+              await api(`/api/blocks/${peerId}`, { method: 'DELETE' });
+              state.activeConv.is_blocked = false;
+              showToast('تم إلغاء الحظر');
+            } else {
+              await api(`/api/blocks/${peerId}`, { method: 'POST' });
+              state.activeConv.is_blocked = true;
+              showToast('تم حظر المستخدم');
+            }
+            $('chatBlockToggleBtn').textContent = state.activeConv.is_blocked ? '✅ إلغاء حظر المستخدم' : '🚫 حظر المستخدم';
+            loadBlocks();
+          } catch (err) { showToast(err.message); }
+        }
+        if (act === 'delete-chat' && state.activeConv) {
+          if (!confirm('هل تريد حذف هذه المحادثة؟')) return;
+          try {
+            await api(`/api/conversations/${state.activeConv.id}`, { method: 'DELETE' });
+            $('chatRoomView').classList.add('hidden');
+            state.activeConv = null;
+            showToast('تم حذف المحادثة');
+            loadConversations();
+          } catch (err) { showToast(err.message); }
+        }
+      };
+    });
+
+    // Audio / Video calls from Chat Room
+    $('chatAudioCallBtn').onclick = () => {
+      if (!state.activeConv) return;
+      if (state.activeConv.type === 'group') {
+        initiateGroupCall(state.activeConv.id, state.activeConv.title, 'group_audio');
+      } else if (state.activeConv.peer) {
+        initiateDirectCall({ target_user_id: state.activeConv.peer.id }, 'audio');
+      }
+    };
+    $('chatVideoCallBtn').onclick = () => {
+      if (!state.activeConv) return;
+      if (state.activeConv.type === 'group') {
+        initiateGroupCall(state.activeConv.id, state.activeConv.title, 'group_video');
+      } else if (state.activeConv.peer) {
+        initiateDirectCall({ target_user_id: state.activeConv.peer.id }, 'video');
+      }
+    };
+
+    // Typing indicator
+    let typingTimeout = null;
+    $('messageInput').oninput = () => {
+      if (!state.activeConv) return;
+      wsSend({ event: 'typing', conversation_id: state.activeConv.id, is_typing: true });
+      clearTimeout(typingTimeout);
+      typingTimeout = setTimeout(() => {
+        if (state.activeConv) wsSend({ event: 'typing', conversation_id: state.activeConv.id, is_typing: false });
+      }, 1500);
+    };
+
+    // Send Text
+    $('messageComposer').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!state.activeConv) return;
+      const content = $('messageInput').value.trim();
+      if (!content) return;
+      $('messageInput').value = '';
+      try {
+        await api(`/api/conversations/${state.activeConv.id}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ content }),
+        });
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    // Attach Image or Video
+    $('attachMediaBtn').onclick = () => $('mediaFileInput').click();
+    $('mediaFileInput').onchange = async () => {
+      const file = $('mediaFileInput').files[0];
+      $('mediaFileInput').value = '';
+      if (!file || !state.activeConv) return;
+      const msgType = file.type.startsWith('video/') ? 'video' : 'image';
+      const fd = new FormData();
+      fd.append('msg_type', msgType);
+      fd.append('file', file);
+      showToast(msgType === 'video' ? 'جاري رفع الفيديو...' : 'جاري رفع الصورة...');
+      try {
+        await api(`/api/conversations/${state.activeConv.id}/media`, { method: 'POST', body: fd });
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    // Voice Recording
+    $('recordVoiceBtn').onclick = startVoiceRecording;
+    $('cancelVoiceBtn').onclick = () => stopVoiceRecording(true);
+    $('sendVoiceBtn').onclick = () => stopVoiceRecording(false);
+  }
+
+  async function startVoiceRecording() {
+    if (!state.activeConv) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return showToast('الميكروفون غير مدعوم في هذا المتصفح أو يتطلب اتصال HTTPS');
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      state.audioChunks = [];
+      state.recSeconds = 0;
+      const recorder = new MediaRecorder(stream);
+      state.mediaRecorder = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) state.audioChunks.push(e.data);
+      };
+
+      recorder.start();
+      $('voiceRecordingBar').classList.remove('hidden');
+      $('messageComposer').classList.add('hidden');
+      $('recTimer').textContent = '00:00';
+      state.recInterval = setInterval(() => {
+        state.recSeconds += 1;
+        $('recTimer').textContent = formatDuration(state.recSeconds);
+      }, 1000);
+    } catch {
+      showToast('تعذر الوصول إلى الميكروفون، يرجى السماح بالصلاحية');
+    }
+  }
+
+  function stopVoiceRecording(cancel) {
+    clearInterval(state.recInterval);
+    $('voiceRecordingBar').classList.add('hidden');
+    $('messageComposer').classList.remove('hidden');
+
+    const recorder = state.mediaRecorder;
+    state.mediaRecorder = null;
+    if (!recorder) return;
+
+    const convId = state.activeConv?.id;
+    const dur = state.recSeconds;
+
+    recorder.onstop = async () => {
+      recorder.stream.getTracks().forEach((t) => t.stop());
+      if (cancel || !convId || !state.audioChunks.length) return;
+      const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
+      const fd = new FormData();
+      fd.append('msg_type', 'voice');
+      fd.append('duration', String(dur));
+      fd.append('file', blob, `voice_${Date.now()}.webm`);
+      showToast('جاري إرسال الرسالة الصوتية...');
+      try {
+        await api(`/api/conversations/${convId}/media`, { method: 'POST', body: fd });
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // TAB 2: CALLS & DIALER PAGE
+  // -------------------------------------------------------------------------
+  async function loadCalls() {
+    try {
+      const res = await api('/api/calls');
+      state.calls = res.calls || [];
+      renderCalls();
+    } catch {}
+  }
+
+  function renderCalls() {
+    const list = $('callsList');
+    $('callsEmpty').classList.toggle('hidden', state.calls.length > 0);
+    list.innerHTML = '';
+
+    state.calls.forEach((c) => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      const dirIcon = c.direction === 'outgoing' ? '↗️' : c.status === 'missed' ? '↙️❌' : '↙️';
+      const typeLabel =
+        c.call_type === 'video'
+          ? 'مكالمة فيديو'
+          : c.call_type === 'group_video'
+          ? 'فيديو جماعي'
+          : c.call_type === 'group_audio'
+          ? 'صوتي جماعي'
+          : 'مكالمة صوتية';
+      const durText = c.duration_seconds > 0 ? ` • ${formatDuration(c.duration_seconds)}` : '';
+
+      row.innerHTML = `
+        <div class="avatar" style="background-color:${c.peer_color}">${escapeHtml((c.peer_name || 'م').charAt(0))}</div>
+        <div class="row-content">
+          <div class="row-top">
+            <span class="row-title">${escapeHtml(c.peer_name)}</span>
+            <span class="row-time">${escapeHtml(formatDateTime(c.started_at))}</span>
+          </div>
+          <div class="row-sub">${dirIcon} ${typeLabel}${durText} ${c.peer_number ? `• ${escapeHtml(c.peer_number)}` : ''}</div>
+        </div>
+        <div class="row-actions">
+          ${c.peer_id ? `<button class="icon-btn" data-redial="audio" title="اتصال صوتي">📞</button><button class="icon-btn" data-redial="video" title="اتصال فيديو">📹</button>` : ''}
+        </div>
+      `;
+
+      const audioBtn = row.querySelector('[data-redial="audio"]');
+      const videoBtn = row.querySelector('[data-redial="video"]');
+      if (audioBtn) audioBtn.onclick = (e) => { e.stopPropagation(); initiateDirectCall({ target_user_id: c.peer_id }, 'audio'); };
+      if (videoBtn) videoBtn.onclick = (e) => { e.stopPropagation(); initiateDirectCall({ target_user_id: c.peer_id }, 'video'); };
+
+      list.appendChild(row);
+    });
+  }
+
+  function setupDialer() {
+    $('callsDialerFab').onclick = () => {
+      $('dialerInput').value = '';
+      $('dialerLookupResult').classList.add('hidden');
+      $('dialerView').classList.remove('hidden');
+    };
+    $('dialerBackBtn').onclick = () => $('dialerView').classList.add('hidden');
+
+    document.querySelectorAll('.dial-key').forEach((key) => {
+      key.onclick = () => {
+        const d = key.dataset.digit;
+        if (!/^\d$/.test(d)) return;
+        const inp = $('dialerInput');
+        if (inp.value.length < 9) {
+          inp.value += d;
+          checkDialerNumber(inp.value);
+        }
+      };
+    });
+
+    $('dialerBackspaceBtn').onclick = () => {
+      const inp = $('dialerInput');
+      inp.value = inp.value.slice(0, -1);
+      checkDialerNumber(inp.value);
+    };
+
+    $('dialerInput').oninput = () => {
+      $('dialerInput').value = $('dialerInput').value.replace(/\D/g, '').slice(0, 9);
+      checkDialerNumber($('dialerInput').value);
+    };
+
+    $('dialerAudioCallBtn').onclick = () => {
+      const num = $('dialerInput').value.trim();
+      if (num.length !== 9) return showToast('يرجى إدخال رقم مكون من 9 أرقام');
+      initiateDirectCall({ target_pager_number: num }, 'audio');
+    };
+
+    $('dialerVideoCallBtn').onclick = () => {
+      const num = $('dialerInput').value.trim();
+      if (num.length !== 9) return showToast('يرجى إدخال رقم مكون من 9 أرقام');
+      initiateDirectCall({ target_pager_number: num }, 'video');
+    };
+
+    // Add number to contacts directly from the Dialer page!
+    $('dialerAddContactBtn').onclick = () => {
+      const num = $('dialerInput').value.trim();
+      openAddContactModal(num);
+    };
+  }
+
+  async function checkDialerNumber(num) {
+    const box = $('dialerLookupResult');
+    if (num.length !== 9) {
+      box.classList.add('hidden');
+      return;
+    }
+    try {
+      const res = await api(`/api/users/lookup/${num}`);
+      box.classList.remove('hidden', 'error');
+      box.textContent = `✅ مستخدم مسجل في بيجر: ${res.user.display_name}`;
+    } catch {
+      box.classList.remove('hidden');
+      box.classList.add('error');
+      box.textContent = '❌ هذا الرقم غير مسجل في تطبيق بيجر';
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // TAB 3: CONTACTS & BLOCKING
+  // -------------------------------------------------------------------------
+  async function loadContacts() {
+    try {
+      const res = await api('/api/contacts');
+      state.contacts = res.contacts || [];
+      renderContacts();
+    } catch {}
+  }
+
+  async function loadBlocks() {
+    try {
+      const res = await api('/api/blocks');
+      state.blocks = res.blocked || [];
+    } catch {}
+  }
+
+  function renderContacts() {
+    const q = ($('contactsSearchInput').value || '').trim().toLowerCase();
+    const list = $('contactsList');
+    const filtered = state.contacts.filter(
+      (c) =>
+        (c.saved_name || '').toLowerCase().includes(q) ||
+        (c.pager_number || '').includes(q)
+    );
+
+    $('contactsEmpty').classList.toggle('hidden', filtered.length > 0);
+    list.innerHTML = '';
+
+    filtered.forEach((c) => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      row.innerHTML = `
+        <div class="avatar" style="background-color:${c.avatar_color}">
+          ${escapeHtml((c.saved_name || 'م').charAt(0))}
+          ${c.is_online ? '<span class="online-badge"></span>' : ''}
+        </div>
+        <div class="row-content">
+          <div class="row-top">
+            <span class="row-title">${escapeHtml(c.saved_name)}${verifiedBadgeHtml(c.is_verified)} ${c.is_blocked ? '🚫' : ''}</span>
+          </div>
+          <div class="row-sub" dir="ltr" style="text-align:right">${escapeHtml(formatNumberDisplay(c.pager_number))}</div>
+        </div>
+        <div class="row-actions">
+          <button class="icon-btn" data-act="chat" title="مراسلة">💬</button>
+          <button class="icon-btn" data-act="audio" title="اتصال صوتي">📞</button>
+          <button class="icon-btn" data-act="video" title="اتصال فيديو">📹</button>
+          <button class="icon-btn" data-act="block" title="${c.is_blocked ? 'إلغاء الحظر' : 'حظر'}">${c.is_blocked ? '✅' : '🚫'}</button>
+        </div>
+      `;
+
+      row.querySelector('[data-act="chat"]').onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          const res = await api('/api/conversations/direct', {
+            method: 'POST',
+            body: JSON.stringify({ target_user_id: c.user_id }),
+          });
+          openChatRoom(res.conversation);
+        } catch (err) { showToast(err.message); }
+      };
+      row.querySelector('[data-act="audio"]').onclick = (e) => {
+        e.stopPropagation();
+        initiateDirectCall({ target_user_id: c.user_id }, 'audio');
+      };
+      row.querySelector('[data-act="video"]').onclick = (e) => {
+        e.stopPropagation();
+        initiateDirectCall({ target_user_id: c.user_id }, 'video');
+      };
+      row.querySelector('[data-act="block"]').onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          if (c.is_blocked) {
+            await api(`/api/blocks/${c.user_id}`, { method: 'DELETE' });
+            showToast(`تم إلغاء حظر ${c.saved_name}`);
+          } else {
+            await api(`/api/blocks/${c.user_id}`, { method: 'POST' });
+            showToast(`تم حظر ${c.saved_name}`);
+          }
+          await Promise.all([loadContacts(), loadBlocks()]);
+        } catch (err) { showToast(err.message); }
+      };
+
+      list.appendChild(row);
+    });
+  }
+
+  function setupContactsTab() {
+    $('contactsSearchInput').oninput = renderContacts;
+    $('contactsAddBtn').onclick = () => openAddContactModal();
+    $('contactsInviteBtn').onclick = shareMyNumber;
+  }
+
+  // -------------------------------------------------------------------------
+  // TAB 4: SETTINGS
+  // -------------------------------------------------------------------------
+  function renderSettingsProfileHeader() {
+    if (!state.user) return;
+    renderAvatar($('settingsAvatar'), {
+      name: state.user.display_name,
+      color: state.user.avatar_color,
+      url: state.user.avatar_url,
+    });
+    $('settingsDisplayName').innerHTML = escapeHtml(state.user.display_name) + verifiedBadgeHtml(state.user.is_verified);
+    $('settingsBio').textContent = state.user.bio || 'متاح على تطبيق بيجر';
+    $('settingsPagerNumber').textContent = formatNumberDisplay(state.user.pager_number);
+    const ownerBtn = $('ownerApkSettingBtn');
+    if (ownerBtn) ownerBtn.classList.toggle('hidden', !state.user.is_owner);
+  }
+
+  function setupSettingsTab() {
+    $('copyMyNumberBtn').onclick = () => {
+      if (state.user) copyText(state.user.pager_number, 'تم نسخ رقمك المكون من 9 أرقام');
+    };
+    $('shareMyNumberBtn').onclick = shareMyNumber;
+
+    document.querySelectorAll('.settings-item').forEach((btn) => {
+      btn.onclick = async () => {
+        const s = btn.dataset.setting;
+        if (s === 'profile') openProfileModal();
+        if (s === 'saved-messages') {
+          try {
+            const res = await api('/api/conversations/self', { method: 'POST' });
+            openChatRoom(res.conversation);
+          } catch (err) { showToast(err.message); }
+        }
+        if (s === 'invite') shareMyNumber();
+        if (s === 'privacy') openPrivacyModal();
+        if (s === 'notifications') openNotificationsModal();
+        if (s === 'chat-settings') openChatSettingsModal();
+        if (s === 'storage') openStorageModal();
+        if (s === 'appearance') openAppearanceModal();
+        if (s === 'owner-apk') openOwnerApkModal();
+        if (s === 'logout') {
+          if (confirm('هل تريد تسجيل الخروج من حسابك في بيجر؟')) handleLogout(true);
+        }
+      };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // MODALS (Add Contact, New Chat, Create Group, Group Call, Settings)
+  // -------------------------------------------------------------------------
+  function openModal(title, htmlContent) {
+    $('modalTitle').textContent = title;
+    $('modalBody').innerHTML = htmlContent;
+    $('dynamicModal').classList.remove('hidden');
+  }
+  function closeModal() {
+    $('dynamicModal').classList.add('hidden');
+  }
+
+  function openAddContactModal(prefillNumber = '') {
+    openModal(
+      'إضافة جهة اتصال جديدة',
+      `
+      <form id="addContactForm">
+        <div class="form-group">
+          <label>اسم جهة الاتصال</label>
+          <input id="acName" type="text" placeholder="اكتب الاسم الذي تريده" required maxlength="60" />
+        </div>
+        <div class="form-group">
+          <label>رقم المستخدم في بيجر (9 أرقام)</label>
+          <input id="acNumber" type="tel" inputmode="numeric" maxlength="9" dir="ltr" value="${escapeHtml(prefillNumber)}" placeholder="مثال: 482910537" required />
+        </div>
+        <p class="form-hint">⚠️ لن تنجح الإضافة إلا إذا كان هذا الرقم مسجلاً لمستخدم حقيقي في تطبيق بيجر.</p>
+        <button type="submit" class="btn btn-primary btn-block">حفظ جهة الاتصال</button>
+      </form>
+      `
+    );
+    $('addContactForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/contacts', {
+          method: 'POST',
+          body: JSON.stringify({
+            saved_name: $('acName').value.trim(),
+            pager_number: $('acNumber').value.trim(),
+          }),
+        });
+        showToast(res.message);
+        closeModal();
+        await loadContacts();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  function openNewDirectChatModal() {
+    openModal(
+      'إنشاء محادثة جديدة',
+      `
+      <form id="newChatForm">
+        <div class="form-group">
+          <label>أدخل رقم بيجر (9 أرقام)</label>
+          <input id="ncNumber" type="tel" inputmode="numeric" maxlength="9" dir="ltr" placeholder="مثال: 482910537" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">بدء المحادثة</button>
+      </form>
+      `
+    );
+    $('newChatForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/conversations/direct', {
+          method: 'POST',
+          body: JSON.stringify({ pager_number: $('ncNumber').value.trim() }),
+        });
+        closeModal();
+        openChatRoom(res.conversation);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  function openCreateGroupModal() {
+    const contactChecks = state.contacts.length
+      ? state.contacts
+          .map(
+            (c) => `
+          <label class="toggle-row">
+            <span>${escapeHtml(c.saved_name)} <small class="muted">(${escapeHtml(c.pager_number)})</small></span>
+            <input type="checkbox" class="grp-member-chk" value="${c.user_id}" />
+          </label>
+        `
+          )
+          .join('')
+      : '<p class="muted" style="margin-bottom:10px;">لا توجد جهات اتصال محفوظة بعد — يمكنك إدخال أرقام الأعضاء أدناه.</p>';
+
+    openModal(
+      'إنشاء مجموعة جديدة',
+      `
+      <form id="createGroupForm">
+        <div class="form-group">
+          <label>اسم المجموعة</label>
+          <input id="grpTitle" type="text" placeholder="مثال: أصدقاء العمل" required minlength="2" maxlength="80" />
+        </div>
+        <div class="form-group">
+          <label>اختر أعضاء من جهات الاتصال</label>
+          <div>${contactChecks}</div>
+        </div>
+        <div class="form-group">
+          <label>أو أضف أرقام بيجر إضافية (مفصولة بفاصلة)</label>
+          <input id="grpExtraNums" type="text" dir="ltr" placeholder="482910537, 918273645" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">إنشاء المجموعة</button>
+      </form>
+      `
+    );
+
+    $('createGroupForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const member_ids = Array.from(document.querySelectorAll('.grp-member-chk:checked')).map((el) => Number(el.value));
+      const member_numbers = ($('grpExtraNums').value || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      try {
+        const res = await api('/api/conversations/group', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: $('grpTitle').value.trim(),
+            member_ids,
+            member_numbers,
+          }),
+        });
+        closeModal();
+        showToast('تم إنشاء المجموعة بنجاح');
+        await loadConversations();
+        openChatRoom(res.conversation);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  function openGroupCallModal() {
+    const groups = state.conversations.filter((c) => c.type === 'group');
+    if (!groups.length) {
+      openModal(
+        'مكالمة جماعية',
+        `
+        <p class="muted" style="margin-bottom:14px;">ليس لديك مجموعات بعد. أنشئ مجموعة أولاً ثم ابدأ مكالمة جماعية صوتية أو فيديو مع أعضائها.</p>
+        <button id="goCreateGroupBtn" class="btn btn-primary btn-block">إنشاء مجموعة الآن</button>
+        `
+      );
+      $('goCreateGroupBtn').onclick = () => {
+        closeModal();
+        openCreateGroupModal();
+      };
+      return;
+    }
+
+    const items = groups
+      .map(
+        (g) => `
+      <div class="list-row" style="border-radius:12px;border:1px solid var(--border);margin-bottom:8px;">
+        <div class="avatar" style="background-color:${g.avatar_color}">👥</div>
+        <div class="row-content">
+          <div class="row-title">${escapeHtml(g.title)}</div>
+          <div class="row-sub">${escapeHtml(g.subtitle)}</div>
+        </div>
+        <div class="row-actions">
+          <button class="icon-btn" data-gc-audio="${g.id}" data-gc-title="${escapeHtml(g.title)}">📞</button>
+          <button class="icon-btn" data-gc-video="${g.id}" data-gc-title="${escapeHtml(g.title)}">📹</button>
+        </div>
+      </div>
+    `
+      )
+      .join('');
+
+    openModal('اختر مجموعة لبدء مكالمة جماعية', items);
+    document.querySelectorAll('[data-gc-audio]').forEach((b) => {
+      b.onclick = () => {
+        closeModal();
+        initiateGroupCall(Number(b.dataset.gcAudio), b.dataset.gcTitle, 'group_audio');
+      };
+    });
+    document.querySelectorAll('[data-gc-video]').forEach((b) => {
+      b.onclick = () => {
+        closeModal();
+        initiateGroupCall(Number(b.dataset.gcVideo), b.dataset.gcTitle, 'group_video');
+      };
+    });
+  }
+
+  function openProfileModal() {
+    openModal(
+      'الملف الشخصي',
+      `
+      <div class="center-text" style="margin-bottom:14px;">
+        <div class="big-number-box" style="font-size:20px;margin:8px 0;" dir="ltr">${formatNumberDisplay(state.user.pager_number)}</div>
+        <div class="btn-row">
+          <button id="profCopyBtn" class="btn btn-secondary btn-sm" type="button">📋 نسخ الرقم</button>
+          <button id="profShareBtn" class="btn btn-secondary btn-sm" type="button">📤 مشاركة الرقم</button>
+        </div>
+      </div>
+      <form id="profileForm">
+        <div class="form-group">
+          <label>اسم الملف الشخصي</label>
+          <input id="profName" type="text" value="${escapeHtml(state.user.display_name)}" required />
+        </div>
+        <div class="form-group">
+          <label>النبذة (الحالة)</label>
+          <input id="profBio" type="text" value="${escapeHtml(state.user.bio)}" />
+        </div>
+        <div class="form-group">
+          <label>تغيير الصورة الشخصية</label>
+          <input id="profAvatarFile" type="file" accept="image/*" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">حفظ التعديلات</button>
+      </form>
+      `
+    );
+    $('profCopyBtn').onclick = () => copyText(state.user.pager_number, 'تم نسخ الرقم');
+    $('profShareBtn').onclick = shareMyNumber;
+    $('profAvatarFile').onchange = async () => {
+      const f = $('profAvatarFile').files[0];
+      if (!f) return;
+      const fd = new FormData();
+      fd.append('file', f);
+      try {
+        const res = await api('/api/profile/avatar', { method: 'POST', body: fd });
+        state.user = res.user;
+        renderSettingsProfileHeader();
+        showToast('تم تحديث الصورة الشخصية');
+      } catch (err) { showToast(err.message); }
+    };
+    $('profileForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/profile', {
+          method: 'PUT',
+          body: JSON.stringify({
+            display_name: $('profName').value.trim(),
+            bio: $('profBio').value.trim(),
+          }),
+        });
+        state.user = res.user;
+        renderSettingsProfileHeader();
+        showToast('تم حفظ الملف الشخصي');
+        closeModal();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  async function openPrivacyModal() {
+    await loadBlocks();
+    const s = state.user.settings || {};
+    const blocksHtml = state.blocks.length
+      ? state.blocks
+          .map(
+            (b) => `
+          <div class="toggle-row">
+            <span>${escapeHtml(b.display_name)} <small class="muted">(${escapeHtml(b.pager_number)})</small></span>
+            <button class="btn btn-secondary btn-sm" data-unblock="${b.user_id}">إلغاء الحظر</button>
+          </div>
+        `
+          )
+          .join('')
+      : '<p class="muted" style="padding:8px 0;">لا يوجد مستخدمون محظورون حالياً.</p>';
+
+    openModal(
+      'الخصوصية والحظر',
+      `
+      <div class="form-group">
+        <label>من يمكنه رؤية آخر ظهور</label>
+        <select id="privLastSeen">
+          <option value="everyone" ${s.privacy_last_seen === 'everyone' ? 'selected' : ''}>الجميع</option>
+          <option value="contacts" ${s.privacy_last_seen === 'contacts' ? 'selected' : ''}>جهات الاتصال فقط</option>
+          <option value="nobody" ${s.privacy_last_seen === 'nobody' ? 'selected' : ''}>لا أحد</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>من يمكنه رؤية الصورة الشخصية</label>
+        <select id="privPhoto">
+          <option value="everyone" ${s.privacy_profile_photo === 'everyone' ? 'selected' : ''}>الجميع</option>
+          <option value="contacts" ${s.privacy_profile_photo === 'contacts' ? 'selected' : ''}>جهات الاتصال فقط</option>
+          <option value="nobody" ${s.privacy_profile_photo === 'nobody' ? 'selected' : ''}>لا أحد</option>
+        </select>
+      </div>
+      <button id="savePrivacyBtn" class="btn btn-primary btn-block" style="margin-bottom:16px;">حفظ إعدادات الخصوصية</button>
+
+      <h4 style="margin-bottom:8px;">قائمة المحظورين (${state.blocks.length})</h4>
+      <div style="margin-bottom:16px;">${blocksHtml}</div>
+
+      <h4 style="margin-bottom:8px;">تغيير كلمة السر</h4>
+      <form id="changePwForm">
+        <div class="form-group"><input id="curPw" type="password" placeholder="كلمة السر الحالية" required /></div>
+        <div class="form-group"><input id="newPw" type="password" placeholder="كلمة السر الجديدة (4 أحرف+)" required minlength="4" /></div>
+        <button type="submit" class="btn btn-secondary btn-block">تحديث كلمة السر</button>
+      </form>
+      `
+    );
+
+    $('savePrivacyBtn').onclick = async () => {
+      await updateUserSettings({
+        privacy_last_seen: $('privLastSeen').value,
+        privacy_profile_photo: $('privPhoto').value,
+      });
+      showToast('تم حفظ إعدادات الخصوصية');
+    };
+    document.querySelectorAll('[data-unblock]').forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/blocks/${btn.dataset.unblock}`, { method: 'DELETE' });
+        showToast('تم إلغاء الحظر');
+        openPrivacyModal();
+      };
+    });
+    $('changePwForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/profile', {
+          method: 'PUT',
+          body: JSON.stringify({
+            current_password: $('curPw').value,
+            new_password: $('newPw').value,
+          }),
+        });
+        showToast('تم تغيير كلمة السر بنجاح');
+        closeModal();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  function openNotificationsModal() {
+    const s = state.user.settings || {};
+    openModal(
+      'الإشعارات',
+      `
+      <label class="toggle-row">
+        <span>إشعارات الرسائل الجديدة</span>
+        <input id="notifMsg" type="checkbox" ${s.notifications_messages !== false ? 'checked' : ''} />
+      </label>
+      <label class="toggle-row">
+        <span>تنبيهات المكالمات الواردة</span>
+        <input id="notifCalls" type="checkbox" ${s.notifications_calls !== false ? 'checked' : ''} />
+      </label>
+      <label class="toggle-row">
+        <span>الأصوات والاهتزاز</span>
+        <input id="notifSound" type="checkbox" ${s.notifications_sound !== false ? 'checked' : ''} />
+      </label>
+      <button id="saveNotifBtn" class="btn btn-primary btn-block" style="margin-top:14px;">حفظ الإعدادات</button>
+      `
+    );
+    $('saveNotifBtn').onclick = async () => {
+      await updateUserSettings({
+        notifications_messages: $('notifMsg').checked,
+        notifications_calls: $('notifCalls').checked,
+        notifications_sound: $('notifSound').checked,
+      });
+      showToast('تم حفظ إعدادات الإشعارات');
+      closeModal();
+    };
+  }
+
+  function openChatSettingsModal() {
+    const s = state.user.settings || {};
+    const curWp = s.wallpaper || 'default';
+    const swatches = WALLPAPERS.map(
+      (w) => `<div class="wp-swatch ${w.cls} ${curWp === w.id ? 'active' : ''}" data-wp="${w.id}">${w.label}</div>`
+    ).join('');
+
+    openModal(
+      'إعدادات المحادثة والخلفية',
+      `
+      <div class="form-group">
+        <label>خلفية الشاشة والمحادثة</label>
+        <div class="wallpaper-grid">${swatches}</div>
+      </div>
+      <div class="form-group">
+        <label>المظهر (السمة)</label>
+        <select id="csTheme">
+          <option value="dark" ${s.theme !== 'light' ? 'selected' : ''}>داكن (Dark)</option>
+          <option value="light" ${s.theme === 'light' ? 'selected' : ''}>فاتح (Light)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>حجم الخط</label>
+        <select id="csFont">
+          <option value="small" ${s.font_size === 'small' ? 'selected' : ''}>صغير</option>
+          <option value="medium" ${s.font_size !== 'small' && s.font_size !== 'large' ? 'selected' : ''}>متوسط</option>
+          <option value="large" ${s.font_size === 'large' ? 'selected' : ''}>كبير</option>
+        </select>
+      </div>
+      <button id="saveChatSettingsBtn" class="btn btn-primary btn-block">تطبيق وحفظ</button>
+      `
+    );
+
+    let chosenWp = curWp;
+    document.querySelectorAll('.wp-swatch').forEach((el) => {
+      el.onclick = () => {
+        chosenWp = el.dataset.wp;
+        document.querySelectorAll('.wp-swatch').forEach((x) => x.classList.remove('active'));
+        el.classList.add('active');
+      };
+    });
+
+    $('saveChatSettingsBtn').onclick = async () => {
+      await updateUserSettings({
+        wallpaper: chosenWp,
+        theme: $('csTheme').value,
+        font_size: $('csFont').value,
+      });
+      showToast('تم تحديث إعدادات المحادثة والمظهر');
+      closeModal();
+    };
+  }
+
+  async function openStorageModal() {
+    let stats = { total_messages: 0, images_count: 0, videos_count: 0, voice_count: 0, total_bytes: 0 };
+    try { stats = await api('/api/storage'); } catch {}
+    const s = state.user.settings || {};
+
+    openModal(
+      'البيانات والتخزين',
+      `
+      <div class="stat-grid">
+        <div class="stat-box"><strong>${stats.total_messages}</strong><span>إجمالي الرسائل</span></div>
+        <div class="stat-box"><strong>${formatBytes(stats.total_bytes)}</strong><span>مساحة الوسائط</span></div>
+        <div class="stat-box"><strong>${stats.images_count}</strong><span>الصور</span></div>
+        <div class="stat-box"><strong>${stats.videos_count + stats.voice_count}</strong><span>الفيديو والصوت</span></div>
+      </div>
+      <label class="toggle-row">
+        <span>التنزيل التلقائي للصور</span>
+        <input id="autoImg" type="checkbox" ${s.auto_download_images !== false ? 'checked' : ''} />
+      </label>
+      <label class="toggle-row">
+        <span>التنزيل التلقائي للفيديو</span>
+        <input id="autoVid" type="checkbox" ${s.auto_download_videos ? 'checked' : ''} />
+      </label>
+      <label class="toggle-row">
+        <span>التنزيل التلقائي للرسائل الصوتية</span>
+        <input id="autoVoice" type="checkbox" ${s.auto_download_voice !== false ? 'checked' : ''} />
+      </label>
+      <button id="saveStorageBtn" class="btn btn-primary btn-block" style="margin-top:14px;">حفظ إعدادات البيانات</button>
+      `
+    );
+
+    $('saveStorageBtn').onclick = async () => {
+      await updateUserSettings({
+        auto_download_images: $('autoImg').checked,
+        auto_download_videos: $('autoVid').checked,
+        auto_download_voice: $('autoVoice').checked,
+      });
+      showToast('تم حفظ إعدادات البيانات والتخزين');
+      closeModal();
+    };
+  }
+
+  function openAppearanceModal() {
+    const s = state.user.settings || {};
+    const curWp = s.wallpaper || 'byjr';
+    const swatches = WALLPAPERS.map(
+      (w) => `<div class="wp-swatch ${w.cls} ${curWp === w.id ? 'active' : ''}" data-app-wp="${w.id}">${w.label}</div>`
+    ).join('');
+
+    openModal(
+      'المظهر وخلفية المحادثة',
+      `
+      <div class="form-group">
+        <label>خلفية المحادثة (اضغط للاختيار)</label>
+        <div class="wallpaper-grid">${swatches}</div>
+      </div>
+      <div class="form-group">
+        <label>أو اختر صورة مخصصة من جهازك كخلفية للمحادثة</label>
+        <input id="customWpFile" type="file" accept="image/*" />
+      </div>
+      <div class="form-group">
+        <label>وضع الشاشة</label>
+        <select id="appThemeSelect">
+          <option value="dark" ${s.theme !== 'light' ? 'selected' : ''}>🌙 مظهر داكن (بيجر الأزرق)</option>
+          <option value="light" ${s.theme === 'light' ? 'selected' : ''}>☀️ مظهر فاتح</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>اللون الأساسي للتطبيق</label>
+        <select id="appAccentSelect">
+          <option value="#0ea5ff" ${!s.accent || s.accent === '#0ea5ff' ? 'selected' : ''}>أزرق بيجر (افتراضي)</option>
+          <option value="#00c896" ${s.accent === '#00c896' ? 'selected' : ''}>أخضر زمردي</option>
+          <option value="#8b5cf6" ${s.accent === '#8b5cf6' ? 'selected' : ''}>بنفسجي أنيق</option>
+          <option value="#f59e0b" ${s.accent === '#f59e0b' ? 'selected' : ''}>ذهبي دافئ</option>
+          <option value="#ec4899" ${s.accent === '#ec4899' ? 'selected' : ''}>وردي عصري</option>
+        </select>
+      </div>
+      <button id="saveAppearanceBtn" class="btn btn-primary btn-block">حفظ وتطبيق المظهر</button>
+      `
+    );
+
+    let chosenWp = curWp;
+    document.querySelectorAll('[data-app-wp]').forEach((el) => {
+      el.onclick = () => {
+        chosenWp = el.dataset.appWp;
+        document.querySelectorAll('[data-app-wp]').forEach((x) => x.classList.remove('active'));
+        el.classList.add('active');
+      };
+    });
+
+    $('customWpFile').onchange = () => {
+      const f = $('customWpFile').files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          localStorage.setItem('pager_custom_wallpaper', reader.result);
+          chosenWp = 'custom';
+          document.querySelectorAll('[data-app-wp]').forEach((x) => x.classList.remove('active'));
+          showToast('تم اختيار الصورة — اضغط «حفظ وتطبيق المظهر»');
+        } catch {
+          showToast('حجم الصورة كبير جداً، اختر صورة أصغر');
+        }
+      };
+      reader.readAsDataURL(f);
+    };
+
+    $('saveAppearanceBtn').onclick = async () => {
+      await updateUserSettings({
+        wallpaper: chosenWp,
+        theme: $('appThemeSelect').value,
+        accent: $('appAccentSelect').value,
+      });
+      showToast('تم تغيير المظهر وخلفية المحادثة بنجاح');
+      closeModal();
+    };
+  }
+
+  function openOwnerApkModal() {
+    const link = `${apiBase()}/download`;
+    openModal(
+      'إدارة ملف تحميل بيجر (APK)',
+      `
+      <p class="muted" style="margin-bottom:12px;">
+        رابط صفحة التحميل الذي تشاركه مع الناس:<br/>
+        <strong dir="ltr" style="color:var(--accent);">${escapeHtml(link)}</strong>
+      </p>
+      <div class="form-group">
+        <label>رفع ملف Byjr-Pager.apk الجديد إلى الخادم</label>
+        <input id="ownerApkFile" type="file" accept=".apk,application/vnd.android.package-archive" />
+      </div>
+      <button id="uploadApkBtn" class="btn btn-primary btn-block" type="button">⬆️ رفع وتفعيل ملف الـ APK</button>
+      <button id="copyDownloadLinkBtn" class="btn btn-secondary btn-block" type="button" style="margin-top:8px;">📋 نسخ رابط صفحة التحميل</button>
+      `
+    );
+    $('copyDownloadLinkBtn').onclick = () => copyText(link, 'تم نسخ رابط صفحة التحميل');
+    $('uploadApkBtn').onclick = async () => {
+      const f = $('ownerApkFile').files[0];
+      if (!f) return showToast('اختر ملف .apk أولاً');
+      const fd = new FormData();
+      fd.append('file', f);
+      showToast('جاري رفع ملف الـ APK...');
+      try {
+        const res = await api('/api/owner/upload-apk', { method: 'POST', body: fd });
+        showToast(res.message);
+        closeModal();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  async function updateUserSettings(patch) {
+    try {
+      const res = await api('/api/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ settings: patch }),
+      });
+      state.user = res.user;
+      applyUserSettings(res.user.settings);
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // REAL-TIME WEBRTC CALLING ENGINE (Audio, Video & Group Calls)
+  // -------------------------------------------------------------------------
+  function showCallOverlay({ name, sub, color, status, incoming, isVideo }) {
+    $('callOverlay').classList.remove('hidden');
+    renderAvatar($('callAvatar'), { name, color });
+    $('callPeerTitle').textContent = name;
+    $('callPeerSub').textContent = sub || '';
+    $('callStatusText').textContent = status;
+    $('incomingCallControls').classList.toggle('hidden', !incoming);
+    $('activeCallControls').classList.toggle('hidden', incoming);
+    $('toggleCamBtn').classList.toggle('hidden', !isVideo);
+  }
+
+  async function startLocalMedia(isVideo) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('المكالمات تتطلب صلاحية الميكروفون/الكاميرا عبر HTTPS أو localhost');
+      return null;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: isVideo ? { facingMode: 'user' } : false,
+      });
+      state.call.localStream = stream;
+      if (isVideo) {
+        $('localVideo').srcObject = stream;
+        $('localVideo').classList.remove('hidden');
+      }
+      return stream;
+    } catch {
+      showToast('تعذر الوصول إلى الميكروفون أو الكاميرا');
+      return null;
+    }
+  }
+
+  function createPeerConnection(targetUserId) {
+    const pc = new RTCPeerConnection(ICE_SERVERS);
+    state.call.pc = pc;
+
+    if (state.call.localStream) {
+      state.call.localStream.getTracks().forEach((track) => pc.addTrack(track, state.call.localStream));
+    }
+
+    pc.onicecandidate = (e) => {
+      if (e.candidate) {
+        wsSend({
+          event: 'webrtc_ice',
+          target_user_id: targetUserId,
+          candidate: e.candidate,
+          call_id: state.call.callId,
+        });
+      }
+    };
+
+    pc.ontrack = (e) => {
+      const [stream] = e.streams;
+      if (stream) {
+        state.call.remoteStream = stream;
+        $('remoteVideo').srcObject = stream;
+        $('remoteVideo').classList.remove('hidden');
+      }
+    };
+
+    return pc;
+  }
+
+  function startCallTimer() {
+    clearInterval(state.call.timerInterval);
+    state.call.startedAtMs = Date.now();
+    state.call.timerInterval = setInterval(() => {
+      const sec = Math.floor((Date.now() - state.call.startedAtMs) / 1000);
+      $('callStatusText').textContent = formatDuration(sec);
+    }, 1000);
+  }
+
+  async function initiateDirectCall(targetPayload, callType) {
+    try {
+      const res = await api('/api/calls/start', {
+        method: 'POST',
+        body: JSON.stringify({ ...targetPayload, call_type: callType }),
+      });
+      const isVideo = callType === 'video';
+      state.call.active = true;
+      state.call.callId = res.call_id;
+      state.call.callType = callType;
+      state.call.peerId = res.callee.id;
+      state.call.peerName = res.callee.display_name;
+      state.call.peerNumber = res.callee.pager_number;
+      state.call.peerColor = res.callee.avatar_color;
+      state.call.isCaller = true;
+
+      showCallOverlay({
+        name: res.callee.display_name,
+        sub: formatNumberDisplay(res.callee.pager_number),
+        color: res.callee.avatar_color,
+        status: res.is_target_online ? 'جاري الرنين...' : 'المستخدم غير متصل حالياً (تم تسجيل المكالمة)',
+        incoming: false,
+        isVideo,
+      });
+
+      await startLocalMedia(isVideo);
+      loadCalls();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  async function initiateGroupCall(conversationId, groupTitle, callType) {
+    try {
+      const res = await api('/api/calls/start', {
+        method: 'POST',
+        body: JSON.stringify({ conversation_id: conversationId, call_type: callType }),
+      });
+      const isVideo = callType === 'group_video';
+      state.call.active = true;
+      state.call.callId = res.call_id;
+      state.call.callType = callType;
+      state.call.conversationId = conversationId;
+      state.call.peerId = res.target_user_ids[0] || null;
+      state.call.isCaller = true;
+
+      showCallOverlay({
+        name: groupTitle,
+        sub: isVideo ? 'مكالمة فيديو جماعية' : 'مكالمة صوتية جماعية',
+        color: '#8b5cf6',
+        status: 'تم إرسال دعوة المكالمة لأعضاء المجموعة...',
+        incoming: false,
+        isVideo,
+      });
+
+      await startLocalMedia(isVideo);
+      loadCalls();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  function handleIncomingCallEvent(data) {
+    if (state.call.active) {
+      wsSend({ event: 'call_reject', target_user_id: data.caller.id, call_id: data.call_id });
+      return;
+    }
+    const isVideo = data.call_type === 'video' || data.call_type === 'group_video';
+    state.call.active = true;
+    state.call.callId = data.call_id;
+    state.call.callType = data.call_type;
+    state.call.peerId = data.caller.id;
+    state.call.peerName = data.group_title || data.caller.display_name;
+    state.call.peerNumber = data.caller.pager_number;
+    state.call.peerColor = data.caller.avatar_color;
+    state.call.isCaller = false;
+
+    showCallOverlay({
+      name: state.call.peerName,
+      sub: formatNumberDisplay(data.caller.pager_number),
+      color: data.caller.avatar_color,
+      status: isVideo ? '📹 مكالمة فيديو واردة...' : '📞 مكالمة صوتية واردة...',
+      incoming: true,
+      isVideo,
+    });
+    loadCalls();
+  }
+
+  async function handleCallAcceptedByRemote(data) {
+    if (!state.call.active) return;
+    const targetId = data.from_user_id || state.call.peerId;
+    state.call.peerId = targetId;
+    const pc = createPeerConnection(targetId);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    wsSend({
+      event: 'webrtc_offer',
+      target_user_id: targetId,
+      sdp: offer,
+      call_id: state.call.callId,
+    });
+    startCallTimer();
+    if (state.call.callId) {
+      api(`/api/calls/${state.call.callId}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status: 'answered', duration_seconds: 0 }),
+      }).catch(() => {});
+    }
+  }
+
+  async function handleWebRTCOffer(data) {
+    if (!state.call.active) return;
+    const pc = createPeerConnection(data.from_user_id);
+    await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    wsSend({
+      event: 'webrtc_answer',
+      target_user_id: data.from_user_id,
+      sdp: answer,
+      call_id: state.call.callId,
+    });
+    startCallTimer();
+  }
+
+  async function handleWebRTCAnswer(data) {
+    if (state.call.pc && data.sdp) {
+      await state.call.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+    }
+  }
+
+  async function handleWebRTCIce(data) {
+    if (state.call.pc && data.candidate) {
+      try { await state.call.pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch {}
+    }
+  }
+
+  function cleanupCall(finalStatus = 'ended') {
+    clearInterval(state.call.timerInterval);
+    const durationSec = state.call.startedAtMs ? Math.floor((Date.now() - state.call.startedAtMs) / 1000) : 0;
+
+    if (state.call.callId) {
+      api(`/api/calls/${state.call.callId}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status: finalStatus, duration_seconds: durationSec }),
+      }).catch(() => {});
+    }
+
+    if (state.call.pc) {
+      try { state.call.pc.close(); } catch {}
+    }
+    if (state.call.localStream) {
+      state.call.localStream.getTracks().forEach((t) => t.stop());
+    }
+
+    $('remoteVideo').srcObject = null;
+    $('remoteVideo').classList.add('hidden');
+    $('localVideo').srcObject = null;
+    $('localVideo').classList.add('hidden');
+    $('callOverlay').classList.add('hidden');
+
+    state.call = {
+      active: false,
+      callId: null,
+      callType: 'audio',
+      peerId: null,
+      peerName: '',
+      peerNumber: '',
+      peerColor: '#00c896',
+      conversationId: null,
+      isCaller: false,
+      pc: null,
+      localStream: null,
+      remoteStream: null,
+      muted: false,
+      camOff: false,
+      startedAtMs: 0,
+      timerInterval: null,
+      pendingOffer: null,
+    };
+    loadCalls();
+  }
+
+  function setupCallControls() {
+    $('acceptCallBtn').onclick = async () => {
+      const isVideo = state.call.callType === 'video' || state.call.callType === 'group_video';
+      await startLocalMedia(isVideo);
+      $('incomingCallControls').classList.add('hidden');
+      $('activeCallControls').classList.remove('hidden');
+      $('callStatusText').textContent = 'جاري توصيل المكالمة...';
+      wsSend({
+        event: 'call_accept',
+        target_user_id: state.call.peerId,
+        call_id: state.call.callId,
+      });
+    };
+
+    $('rejectCallBtn').onclick = () => {
+      wsSend({
+        event: 'call_reject',
+        target_user_id: state.call.peerId,
+        call_id: state.call.callId,
+      });
+      cleanupCall('rejected');
+    };
+
+    $('endCallBtn').onclick = () => {
+      if (state.call.peerId) {
+        wsSend({
+          event: 'call_end',
+          target_user_id: state.call.peerId,
+          call_id: state.call.callId,
+        });
+      }
+      cleanupCall('ended');
+    };
+
+    $('toggleMuteBtn').onclick = () => {
+      if (!state.call.localStream) return;
+      state.call.muted = !state.call.muted;
+      state.call.localStream.getAudioTracks().forEach((t) => (t.enabled = !state.call.muted));
+      $('toggleMuteBtn').classList.toggle('muted-active', state.call.muted);
+    };
+
+    $('toggleCamBtn').onclick = () => {
+      if (!state.call.localStream) return;
+      state.call.camOff = !state.call.camOff;
+      state.call.localStream.getVideoTracks().forEach((t) => (t.enabled = !state.call.camOff));
+      $('toggleCamBtn').classList.toggle('muted-active', state.call.camOff);
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Bootstrap
+  // -------------------------------------------------------------------------
+  async function init() {
+    // Register PWA Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    window.addEventListener('online', () => {
+      $('offlineBanner').classList.add('hidden');
+      if (state.token) connectWebSocket();
+    });
+    window.addEventListener('offline', () => {
+      $('offlineBanner').classList.remove('hidden');
+    });
+    document.addEventListener('click', closeAllDropdowns);
+    $('modalCloseBtn').onclick = closeModal;
+    $('dynamicModal').onclick = (e) => {
+      if (e.target === $('dynamicModal')) closeModal();
+    };
+
+    setupAuthUI();
+    setupTabs();
+    setupChatsActions();
+    setupChatRoom();
+    setupDialer();
+    setupContactsTab();
+    setupSettingsTab();
+    setupCallControls();
+
+    if (state.token) {
+      try {
+        const res = await api('/api/auth/me');
+        state.user = res.user;
+        applyUserSettings(res.user.settings);
+        await enterApp();
+      } catch {
+        handleLogout(false);
+      }
+    }
+  }
+
+  init();
+})();

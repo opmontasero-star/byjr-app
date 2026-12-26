@@ -1,0 +1,20 @@
+{
+  "name": "بيجر - Byjr",
+  "short_name": "بيجر",
+  "description": "تطبيق بيجر (Byjr) للمحادثات الفورية ومكالمات الصوت والفيديو عبر رقمك الخاص المكون من 9 أرقام",
+  "start_url": "/app",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#040b24",
+  "theme_color": "#0ea5ff",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "/assets/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

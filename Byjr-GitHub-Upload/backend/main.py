@@ -1,0 +1,1481 @@
+import json
+import mimetypes
+import os
+import re
+import secrets
+import sqlite3
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Query,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .database import (
+    AVATAR_COLORS,
+    DEFAULT_SETTINGS,
+    RELEASES_DIR,
+    UPLOAD_DIR,
+    generate_unique_9_digit_number,
+    get_conn,
+    hash_password,
+    init_db,
+    parse_settings,
+    user_to_public,
+    utc_now,
+    verify_password,
+)
+
+init_db()
+
+app = FastAPI(title="بيجر (Pager) Real-Time Messaging & Calling API", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Mount uploads directory
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web-capacitor" / "www"
+
+
+# ---------------------------------------------------------------------------
+# WebSocket Connection Manager (supports multiple devices per user!)
+# ---------------------------------------------------------------------------
+class ConnectionManager:
+    def __init__(self) -> None:
+        self.user_sockets: dict[int, set[WebSocket]] = {}
+
+    async def connect(self, user_id: int, ws: WebSocket) -> None:
+        await ws.accept()
+        self.user_sockets.setdefault(user_id, set()).add(ws)
+        await self.broadcast_presence(user_id, True)
+
+    async def disconnect(self, user_id: int, ws: WebSocket) -> None:
+        sockets = self.user_sockets.get(user_id)
+        if sockets and ws in sockets:
+            sockets.remove(ws)
+            if not sockets:
+                self.user_sockets.pop(user_id, None)
+                conn = get_conn()
+                try:
+                    conn.execute("UPDATE users SET last_seen = ? WHERE id = ?", (utc_now(), user_id))
+                    conn.commit()
+                finally:
+                    conn.close()
+                await self.broadcast_presence(user_id, False)
+
+    def online_user_ids(self) -> set[int]:
+        return set(self.user_sockets.keys())
+
+    async def send_to_user(self, user_id: int, payload: dict[str, Any]) -> None:
+        sockets = list(self.user_sockets.get(user_id, []))
+        dead: list[WebSocket] = []
+        for ws in sockets:
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            await self.disconnect(user_id, ws)
+
+    async def send_to_users(self, user_ids: list[int], payload: dict[str, Any]) -> None:
+        for uid in set(user_ids):
+            await self.send_to_user(uid, payload)
+
+    async def broadcast_presence(self, user_id: int, is_online: bool) -> None:
+        payload = {
+            "event": "presence",
+            "user_id": user_id,
+            "is_online": is_online,
+            "last_seen": utc_now(),
+        }
+        for uid in list(self.user_sockets.keys()):
+            if uid != user_id:
+                await self.send_to_user(uid, payload)
+
+
+manager = ConnectionManager()
+
+
+# ---------------------------------------------------------------------------
+# Pydantic Models
+# ---------------------------------------------------------------------------
+class RegisterReq(BaseModel):
+    display_name: str = Field(..., min_length=2, max_length=60)
+    password: str = Field(..., min_length=4, max_length=128)
+    device_name: str = "Web / Mobile"
+
+
+class LoginReq(BaseModel):
+    pager_number: str = Field(..., min_length=9, max_length=15)
+    password: str = Field(..., min_length=1, max_length=128)
+    device_name: str = "Web / Mobile"
+
+
+class ProfileUpdateReq(BaseModel):
+    display_name: Optional[str] = None
+    bio: Optional[str] = None
+    avatar_color: Optional[str] = None
+    settings: Optional[dict[str, Any]] = None
+    current_password: Optional[str] = None
+    new_password: Optional[str] = None
+
+
+class ContactCreateReq(BaseModel):
+    saved_name: str = Field(..., min_length=1, max_length=60)
+    pager_number: str = Field(..., min_length=9, max_length=15)
+
+
+class DirectChatReq(BaseModel):
+    pager_number: Optional[str] = None
+    target_user_id: Optional[int] = None
+
+
+class GroupChatReq(BaseModel):
+    title: str = Field(..., min_length=2, max_length=80)
+    member_numbers: list[str] = Field(default_factory=list)
+    member_ids: list[int] = Field(default_factory=list)
+
+
+class BulkDeleteChatsReq(BaseModel):
+    conversation_ids: list[int] = Field(default_factory=list)
+    delete_all: bool = False
+
+
+class TextMessageReq(BaseModel):
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class CallStartReq(BaseModel):
+    target_pager_number: Optional[str] = None
+    target_user_id: Optional[int] = None
+    conversation_id: Optional[int] = None
+    call_type: str = Field(default="audio")
+
+
+class CallStatusReq(BaseModel):
+    status: str
+    duration_seconds: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Helpers & Auth Dependency
+# ---------------------------------------------------------------------------
+def clean_number(raw: str) -> str:
+    return re.sub(r"\D+", "", raw or "")
+
+
+def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
+    if not token:
+        return None
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            """
+            SELECT u.* FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token = ?
+            """,
+            (token,),
+        ).fetchone()
+        return row
+    finally:
+        conn.close()
+
+
+def current_user(authorization: Optional[str] = Header(default=None)) -> sqlite3.Row:
+    if not authorization:
+        raise HTTPException(status_code=401, detail="يرجى تسجيل الدخول أولاً")
+    token = authorization.replace("Bearer ", "").strip()
+    user = get_user_by_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً")
+    return user
+
+
+def is_blocked_between(conn: sqlite3.Connection, uid1: int, uid2: int) -> tuple[bool, bool]:
+    """Returns (uid1_blocked_uid2, uid2_blocked_uid1)."""
+    r1 = conn.execute(
+        "SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?", (uid1, uid2)
+    ).fetchone()
+    r2 = conn.execute(
+        "SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?", (uid2, uid1)
+    ).fetchone()
+    return bool(r1), bool(r2)
+
+
+def get_or_create_self_chat(conn: sqlite3.Connection, user_id: int) -> int:
+    row = conn.execute(
+        "SELECT id FROM conversations WHERE type = 'self' AND created_by = ?", (user_id,)
+    ).fetchone()
+    now = utc_now()
+    if row:
+        conv_id = row["id"]
+        conn.execute(
+            "UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ? AND user_id = ?",
+            (conv_id, user_id),
+        )
+        conn.commit()
+        return conv_id
+    cur = conn.execute(
+        """
+        INSERT INTO conversations (type, title, avatar_color, created_by, created_at, updated_at)
+        VALUES ('self', 'رسائل شخصية', '#3b82f6', ?, ?, ?)
+        """,
+        (user_id, now, now),
+    )
+    conv_id = cur.lastrowid
+    conn.execute(
+        """
+        INSERT INTO conversation_members (conversation_id, user_id, role, joined_at)
+        VALUES (?, ?, 'owner', ?)
+        """,
+        (conv_id, user_id, now),
+    )
+    conn.commit()
+    return conv_id
+
+
+def get_contact_name_map(conn: sqlite3.Connection, owner_id: int) -> dict[int, str]:
+    rows = conn.execute(
+        "SELECT contact_user_id, saved_name FROM contacts WHERE owner_id = ?", (owner_id,)
+    ).fetchall()
+    return {r["contact_user_id"]: r["saved_name"] for r in rows}
+
+
+def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id: int) -> dict[str, Any]:
+    sender = conn.execute(
+        "SELECT id, pager_number, display_name, avatar_color, avatar_url FROM users WHERE id = ?",
+        (msg_row["sender_id"],),
+    ).fetchone()
+    return {
+        "id": msg_row["id"],
+        "conversation_id": msg_row["conversation_id"],
+        "sender_id": msg_row["sender_id"],
+        "sender_name": sender["display_name"] if sender else "مستخدم",
+        "sender_number": sender["pager_number"] if sender else "",
+        "sender_avatar_color": sender["avatar_color"] if sender else "#00c896",
+        "msg_type": msg_row["msg_type"],
+        "content": msg_row["content"],
+        "media_url": msg_row["media_url"],
+        "media_size": msg_row["media_size"],
+        "media_duration": msg_row["media_duration"],
+        "created_at": msg_row["created_at"],
+        "is_mine": msg_row["sender_id"] == viewer_id,
+    }
+
+
+def serialize_conversation(
+    conn: sqlite3.Connection, conv_row: sqlite3.Row, viewer_id: int, contact_map: dict[int, str]
+) -> dict[str, Any]:
+    conv_id = conv_row["id"]
+    ctype = conv_row["type"]
+    online_ids = manager.online_user_ids()
+
+    members_rows = conn.execute(
+        """
+        SELECT u.id, u.pager_number, u.display_name, u.avatar_color, u.avatar_url, u.last_seen, u.is_verified, cm.role
+        FROM conversation_members cm
+        JOIN users u ON u.id = cm.user_id
+        WHERE cm.conversation_id = ?
+        """,
+        (conv_id,),
+    ).fetchall()
+
+    members = [
+        {
+            "id": m["id"],
+            "pager_number": m["pager_number"],
+            "display_name": contact_map.get(m["id"], m["display_name"]),
+            "original_name": m["display_name"],
+            "avatar_color": m["avatar_color"],
+            "avatar_url": m["avatar_url"],
+            "is_verified": bool(m["is_verified"]),
+            "is_online": m["id"] in online_ids,
+            "last_seen": m["last_seen"],
+            "role": m["role"],
+        }
+        for m in members_rows
+    ]
+
+    last_msg_row = conn.execute(
+        "SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1", (conv_id,)
+    ).fetchone()
+
+    last_msg = None
+    if last_msg_row:
+        preview = last_msg_row["content"]
+        if last_msg_row["msg_type"] == "voice":
+            preview = "🎤 رسالة صوتية"
+        elif last_msg_row["msg_type"] == "image":
+            preview = "📷 صورة"
+        elif last_msg_row["msg_type"] == "video":
+            preview = "🎬 فيديو"
+        last_msg = {
+            "id": last_msg_row["id"],
+            "msg_type": last_msg_row["msg_type"],
+            "preview": preview,
+            "created_at": last_msg_row["created_at"],
+            "sender_id": last_msg_row["sender_id"],
+        }
+
+    title = conv_row["title"]
+    subtitle = ""
+    avatar_color = conv_row["avatar_color"]
+    avatar_url = ""
+    peer = None
+    is_online = False
+    is_blocked = False
+
+    if ctype == "self":
+        title = "رسائل شخصية"
+        subtitle = "مساحتك الخاصة للملاحظات والملفات"
+        avatar_color = "#3b82f6"
+        is_online = True
+    elif ctype == "direct":
+        other = next((m for m in members if m["id"] != viewer_id), None)
+        if other:
+            peer = other
+            title = other["display_name"]
+            subtitle = other["pager_number"]
+            avatar_color = other["avatar_color"]
+            avatar_url = other["avatar_url"]
+            is_online = other["is_online"]
+            b1, _ = is_blocked_between(conn, viewer_id, other["id"])
+            is_blocked = b1
+    elif ctype == "group":
+        subtitle = f"{len(members)} أعضاء"
+
+    return {
+        "id": conv_id,
+        "type": ctype,
+        "title": title,
+        "subtitle": subtitle,
+        "avatar_color": avatar_color,
+        "avatar_url": avatar_url,
+        "is_verified": bool(peer and peer.get("is_verified")),
+        "is_online": is_online,
+        "is_blocked": is_blocked,
+        "peer": peer,
+        "members": members,
+        "last_message": last_msg,
+        "updated_at": conv_row["updated_at"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Health & Config
+# ---------------------------------------------------------------------------
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "app": "بيجر (Pager)", "time": utc_now()}
+
+
+# ---------------------------------------------------------------------------
+# Authentication Endpoints
+# ---------------------------------------------------------------------------
+@app.post("/api/auth/register")
+def register(req: RegisterReq):
+    display_name = req.display_name.strip()
+    if len(display_name) < 2:
+        raise HTTPException(status_code=400, detail="يجب أن يكون اسم الملف الشخصي حرفين على الأقل")
+    if len(req.password) < 4:
+        raise HTTPException(status_code=400, detail="يجب أن تكون كلمة السر 4 أحرف على الأقل")
+
+    conn = get_conn()
+    try:
+        pager_number = generate_unique_9_digit_number(conn)
+        pw_hash, salt = hash_password(req.password)
+        now = utc_now()
+        avatar_color = secrets.choice(AVATAR_COLORS)
+        cur = conn.execute(
+            """
+            INSERT INTO users (pager_number, display_name, password_hash, salt, avatar_color, settings_json, last_seen, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                pager_number,
+                display_name,
+                pw_hash,
+                salt,
+                avatar_color,
+                json.dumps(DEFAULT_SETTINGS),
+                now,
+                now,
+            ),
+        )
+        user_id = cur.lastrowid
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, ?, ?)",
+            (token, user_id, req.device_name, now),
+        )
+        conn.commit()
+
+        # Create personal saved-messages chat automatically
+        get_or_create_self_chat(conn, user_id)
+
+        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return {
+            "token": token,
+            "user": user_to_public(user_row, include_settings=True, online_ids=manager.online_user_ids()),
+            "message": f"تم إنشاء حسابك بنجاح! رقمك في بيجر هو: {pager_number}",
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/login")
+def login(req: LoginReq):
+    num = clean_number(req.pager_number)
+    if len(num) != 9:
+        raise HTTPException(status_code=400, detail="يرجى إدخال رقم بيجر صحيح مكون من 9 أرقام")
+
+    conn = get_conn()
+    try:
+        user_row = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
+        if not user_row or not verify_password(req.password, user_row["password_hash"], user_row["salt"]):
+            raise HTTPException(status_code=401, detail="رقم بيجر أو كلمة السر غير صحيحة")
+
+        now = utc_now()
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, ?, ?)",
+            (token, user_row["id"], req.device_name, now),
+        )
+        conn.execute("UPDATE users SET last_seen = ? WHERE id = ?", (now, user_row["id"]))
+        conn.commit()
+        return {
+            "token": token,
+            "user": user_to_public(user_row, include_settings=True, online_ids=manager.online_user_ids()),
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/logout")
+def logout(authorization: Optional[str] = Header(default=None)):
+    if authorization:
+        token = authorization.replace("Bearer ", "").strip()
+        conn = get_conn()
+        try:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+        finally:
+            conn.close()
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def get_me(user: sqlite3.Row = Depends(current_user)):
+    return {"user": user_to_public(user, include_settings=True, online_ids=manager.online_user_ids())}
+
+
+@app.put("/api/profile")
+def update_profile(req: ProfileUpdateReq, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        display_name = req.display_name.strip() if req.display_name is not None else user["display_name"]
+        bio = req.bio.strip() if req.bio is not None else user["bio"]
+        avatar_color = req.avatar_color if req.avatar_color is not None else user["avatar_color"]
+
+        settings = parse_settings(user["settings_json"])
+        if req.settings:
+            settings.update(req.settings)
+
+        pw_hash = user["password_hash"]
+        salt = user["salt"]
+        if req.new_password:
+            if not req.current_password or not verify_password(req.current_password, pw_hash, salt):
+                raise HTTPException(status_code=400, detail="كلمة السر الحالية غير صحيحة")
+            if len(req.new_password) < 4:
+                raise HTTPException(status_code=400, detail="كلمة السر الجديدة يجب أن تكون 4 أحرف على الأقل")
+            pw_hash, salt = hash_password(req.new_password)
+
+        conn.execute(
+            """
+            UPDATE users
+            SET display_name = ?, bio = ?, avatar_color = ?, settings_json = ?, password_hash = ?, salt = ?
+            WHERE id = ?
+            """,
+            (display_name, bio, avatar_color, json.dumps(settings), pw_hash, salt, user["id"]),
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        return {"user": user_to_public(updated, include_settings=True, online_ids=manager.online_user_ids())}
+    finally:
+        conn.close()
+
+
+@app.post("/api/profile/avatar")
+async def upload_avatar(file: UploadFile = File(...), user: sqlite3.Row = Depends(current_user)):
+    ext = Path(file.filename or "avatar.png").suffix.lower()
+    if ext not in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
+        raise HTTPException(status_code=400, detail="يرجى اختيار صورة بصيغة PNG أو JPG أو WEBP")
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="حجم الصورة يجب ألا يتجاوز 5 ميجابايت")
+    filename = f"avatar_{user['id']}_{secrets.token_hex(6)}{ext}"
+    (UPLOAD_DIR / filename).write_bytes(data)
+    url = f"/uploads/{filename}"
+    conn = get_conn()
+    try:
+        conn.execute("UPDATE users SET avatar_url = ? WHERE id = ?", (url, user["id"]))
+        conn.commit()
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        return {"user": user_to_public(updated, include_settings=True, online_ids=manager.online_user_ids())}
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Contacts & Users Lookup & Blocking
+# ---------------------------------------------------------------------------
+@app.get("/api/users/lookup/{pager_number}")
+def lookup_user(pager_number: str, user: sqlite3.Row = Depends(current_user)):
+    num = clean_number(pager_number)
+    if len(num) != 9:
+        raise HTTPException(status_code=400, detail="الرقم يجب أن يتكون من 9 أرقام")
+    conn = get_conn()
+    try:
+        target = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
+        if not target:
+            raise HTTPException(
+                status_code=404,
+                detail="لا يوجد مستخدم مسجل بهذا الرقم في تطبيق بيجر",
+            )
+        return {"user": user_to_public(target, online_ids=manager.online_user_ids())}
+    finally:
+        conn.close()
+
+
+@app.get("/api/contacts")
+def list_contacts(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT c.id AS contact_id, c.saved_name, c.created_at AS saved_at,
+                   u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.last_seen
+            FROM contacts c
+            JOIN users u ON u.id = c.contact_user_id
+            WHERE c.owner_id = ?
+            ORDER BY c.saved_name COLLATE NOCASE ASC
+            """,
+            (user["id"],),
+        ).fetchall()
+        blocked_ids = {
+            r["blocked_id"]
+            for r in conn.execute("SELECT blocked_id FROM blocks WHERE blocker_id = ?", (user["id"],)).fetchall()
+        }
+        online_ids = manager.online_user_ids()
+        result = []
+        for r in rows:
+            result.append(
+                {
+                    "contact_id": r["contact_id"],
+                    "user_id": r["id"],
+                    "saved_name": r["saved_name"],
+                    "display_name": r["display_name"],
+                    "pager_number": r["pager_number"],
+                    "bio": r["bio"] or "",
+                    "avatar_color": r["avatar_color"],
+                    "avatar_url": r["avatar_url"] or "",
+                    "is_verified": bool(r["is_verified"]),
+                    "is_online": r["id"] in online_ids,
+                    "last_seen": r["last_seen"],
+                    "is_blocked": r["id"] in blocked_ids,
+                }
+            )
+        return {"contacts": result}
+    finally:
+        conn.close()
+
+
+@app.post("/api/contacts")
+def add_contact(req: ContactCreateReq, user: sqlite3.Row = Depends(current_user)):
+    num = clean_number(req.pager_number)
+    saved_name = req.saved_name.strip()
+    if not saved_name:
+        raise HTTPException(status_code=400, detail="يرجى كتابة اسم لجهة الاتصال")
+    if len(num) != 9:
+        raise HTTPException(status_code=400, detail="يجب أن يتكون رقم المستخدم من 9 أرقام")
+
+    conn = get_conn()
+    try:
+        target = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
+        if not target:
+            raise HTTPException(
+                status_code=404,
+                detail="فشلت الإضافة: لا يوجد مستخدم مسجل بهذا الرقم في تطبيق بيجر",
+            )
+        if target["id"] == user["id"]:
+            raise HTTPException(
+                status_code=400,
+                detail="لا يمكنك إضافة رقمك الشخصي كجهة اتصال — استخدم خيار «رسائل شخصية» في الإعدادات لمراسلة نفسك",
+            )
+
+        now = utc_now()
+        conn.execute(
+            """
+            INSERT INTO contacts (owner_id, contact_user_id, saved_name, created_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(owner_id, contact_user_id) DO UPDATE SET saved_name = excluded.saved_name
+            """,
+            (user["id"], target["id"], saved_name, now),
+        )
+        conn.commit()
+        return {
+            "ok": True,
+            "message": f"تمت إضافة {saved_name} ({num}) إلى جهات الاتصال بنجاح",
+            "contact": {
+                "user_id": target["id"],
+                "saved_name": saved_name,
+                "pager_number": target["pager_number"],
+                "avatar_color": target["avatar_color"],
+                "is_online": target["id"] in manager.online_user_ids(),
+            },
+        }
+    finally:
+        conn.close()
+
+
+@app.delete("/api/contacts/{contact_user_id}")
+def delete_contact(contact_user_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute(
+            "DELETE FROM contacts WHERE owner_id = ? AND contact_user_id = ?",
+            (user["id"], contact_user_id),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.get("/api/blocks")
+def list_blocks(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.pager_number, u.display_name, u.avatar_color, b.created_at
+            FROM blocks b
+            JOIN users u ON u.id = b.blocked_id
+            WHERE b.blocker_id = ?
+            ORDER BY b.created_at DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+        return {
+            "blocked": [
+                {
+                    "user_id": r["id"],
+                    "pager_number": r["pager_number"],
+                    "display_name": r["display_name"],
+                    "avatar_color": r["avatar_color"],
+                    "blocked_at": r["created_at"],
+                }
+                for r in rows
+            ]
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/blocks/{target_user_id}")
+def block_user(target_user_id: int, user: sqlite3.Row = Depends(current_user)):
+    if target_user_id == user["id"]:
+        raise HTTPException(status_code=400, detail="لا يمكنك حظر نفسك")
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)",
+            (user["id"], target_user_id, utc_now()),
+        )
+        conn.commit()
+        return {"ok": True, "message": "تم حظر المستخدم بنجاح"}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/blocks/{target_user_id}")
+def unblock_user(target_user_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute(
+            "DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?",
+            (user["id"], target_user_id),
+        )
+        conn.commit()
+        return {"ok": True, "message": "تم إلغاء الحظر بنجاح"}
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Conversations & Messages
+# ---------------------------------------------------------------------------
+@app.get("/api/conversations")
+def list_conversations(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        contact_map = get_contact_name_map(conn, user["id"])
+        rows = conn.execute(
+            """
+            SELECT c.*
+            FROM conversations c
+            JOIN conversation_members cm ON cm.conversation_id = c.id
+            WHERE cm.user_id = ? AND cm.deleted_at IS NULL
+            ORDER BY c.updated_at DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+        return {
+            "conversations": [serialize_conversation(conn, r, user["id"], contact_map) for r in rows]
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/self")
+def open_self_chat(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conv_id = get_or_create_self_chat(conn, user["id"])
+        conv_row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+        contact_map = get_contact_name_map(conn, user["id"])
+        return {"conversation": serialize_conversation(conn, conv_row, user["id"], contact_map)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/direct")
+def create_or_get_direct_chat(req: DirectChatReq, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        target = None
+        if req.target_user_id:
+            target = conn.execute("SELECT * FROM users WHERE id = ?", (req.target_user_id,)).fetchone()
+        elif req.pager_number:
+            num = clean_number(req.pager_number)
+            if len(num) != 9:
+                raise HTTPException(status_code=400, detail="يجب إدخال رقم صحيح مكون من 9 أرقام")
+            target = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
+
+        if not target:
+            raise HTTPException(status_code=404, detail="لا يوجد مستخدم مسجل بهذا الرقم في تطبيق بيجر")
+
+        if target["id"] == user["id"]:
+            conv_id = get_or_create_self_chat(conn, user["id"])
+            conv_row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+            contact_map = get_contact_name_map(conn, user["id"])
+            return {"conversation": serialize_conversation(conn, conv_row, user["id"], contact_map)}
+
+        # Check if direct conversation already exists
+        existing = conn.execute(
+            """
+            SELECT c.*
+            FROM conversations c
+            JOIN conversation_members m1 ON m1.conversation_id = c.id AND m1.user_id = ?
+            JOIN conversation_members m2 ON m2.conversation_id = c.id AND m2.user_id = ?
+            WHERE c.type = 'direct'
+            LIMIT 1
+            """,
+            (user["id"], target["id"]),
+        ).fetchone()
+
+        now = utc_now()
+        if existing:
+            conv_id = existing["id"]
+            conn.execute(
+                "UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ? AND user_id = ?",
+                (conv_id, user["id"]),
+            )
+            conn.commit()
+            conv_row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO conversations (type, title, avatar_color, created_by, created_at, updated_at)
+                VALUES ('direct', '', ?, ?, ?, ?)
+                """,
+                (target["avatar_color"], user["id"], now, now),
+            )
+            conv_id = cur.lastrowid
+            conn.execute(
+                "INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)",
+                (conv_id, user["id"], now),
+            )
+            conn.execute(
+                "INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)",
+                (conv_id, target["id"], now),
+            )
+            conn.commit()
+            conv_row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+
+        contact_map = get_contact_name_map(conn, user["id"])
+        return {"conversation": serialize_conversation(conn, conv_row, user["id"], contact_map)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/group")
+async def create_group_chat(req: GroupChatReq, user: sqlite3.Row = Depends(current_user)):
+    title = req.title.strip()
+    if len(title) < 2:
+        raise HTTPException(status_code=400, detail="يرجى كتابة اسم للمجموعة")
+
+    conn = get_conn()
+    try:
+        member_ids: set[int] = {user["id"]}
+        for uid in req.member_ids:
+            row = conn.execute("SELECT id FROM users WHERE id = ?", (uid,)).fetchone()
+            if row:
+                member_ids.add(row["id"])
+        for raw_num in req.member_numbers:
+            num = clean_number(raw_num)
+            if len(num) == 9:
+                row = conn.execute("SELECT id FROM users WHERE pager_number = ?", (num,)).fetchone()
+                if row:
+                    member_ids.add(row["id"])
+
+        now = utc_now()
+        avatar_color = secrets.choice(AVATAR_COLORS)
+        cur = conn.execute(
+            """
+            INSERT INTO conversations (type, title, avatar_color, created_by, created_at, updated_at)
+            VALUES ('group', ?, ?, ?, ?, ?)
+            """,
+            (title, avatar_color, user["id"], now, now),
+        )
+        conv_id = cur.lastrowid
+        for uid in member_ids:
+            role = "owner" if uid == user["id"] else "member"
+            conn.execute(
+                "INSERT INTO conversation_members (conversation_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)",
+                (conv_id, uid, role, now),
+            )
+        # System welcome message
+        conn.execute(
+            """
+            INSERT INTO messages (conversation_id, sender_id, msg_type, content, created_at)
+            VALUES (?, ?, 'system', ?, ?)
+            """,
+            (conv_id, user["id"], f"تم إنشاء المجموعة «{title}» بواسطة {user['display_name']}", now),
+        )
+        conn.commit()
+        conv_row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+        contact_map = get_contact_name_map(conn, user["id"])
+        serialized = serialize_conversation(conn, conv_row, user["id"], contact_map)
+
+        # Notify members via WebSocket
+        await manager.send_to_users(
+            list(member_ids), {"event": "conversation_updated", "conversation_id": conv_id}
+        )
+        return {"conversation": serialized}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE conversation_members SET deleted_at = ? WHERE conversation_id = ? AND user_id = ?",
+            (utc_now(), conversation_id, user["id"]),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/delete-bulk")
+def bulk_delete_conversations(req: BulkDeleteChatsReq, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        now = utc_now()
+        if req.delete_all:
+            conn.execute(
+                "UPDATE conversation_members SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL",
+                (now, user["id"]),
+            )
+        elif req.conversation_ids:
+            placeholders = ",".join("?" for _ in req.conversation_ids)
+            conn.execute(
+                f"UPDATE conversation_members SET deleted_at = ? WHERE user_id = ? AND conversation_id IN ({placeholders})",
+                [now, user["id"], *req.conversation_ids],
+            )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.get("/api/conversations/{conversation_id}/messages")
+def get_messages(
+    conversation_id: int,
+    limit: int = Query(default=100, ge=1, le=500),
+    user: sqlite3.Row = Depends(current_user),
+):
+    conn = get_conn()
+    try:
+        member = conn.execute(
+            "SELECT * FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+            (conversation_id, user["id"]),
+        ).fetchone()
+        if not member:
+            raise HTTPException(status_code=403, detail="ليس لديك صلاحية الوصول لهذه المحادثة")
+
+        rows = conn.execute(
+            """
+            SELECT * FROM (
+                SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?
+            ) sub ORDER BY id ASC
+            """,
+            (conversation_id, limit),
+        ).fetchall()
+        return {"messages": [serialize_message(conn, r, user["id"]) for r in rows]}
+    finally:
+        conn.close()
+
+
+async def _validate_and_broadcast_message(
+    conn: sqlite3.Connection,
+    conversation_id: int,
+    sender: sqlite3.Row,
+    msg_type: str,
+    content: str = "",
+    media_url: str = "",
+    media_size: int = 0,
+    media_duration: float = 0.0,
+) -> dict[str, Any]:
+    conv = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+    if not conv:
+        raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
+
+    members = conn.execute(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = ?", (conversation_id,)
+    ).fetchall()
+    member_ids = [m["user_id"] for m in members]
+    if sender["id"] not in member_ids:
+        raise HTTPException(status_code=403, detail="لست عضواً في هذه المحادثة")
+
+    # Enforce blocks on direct chats
+    if conv["type"] == "direct":
+        other_id = next((uid for uid in member_ids if uid != sender["id"]), None)
+        if other_id:
+            i_blocked, they_blocked = is_blocked_between(conn, sender["id"], other_id)
+            if i_blocked:
+                raise HTTPException(status_code=403, detail="لقد قمت بحظر هذا المستخدم — قم بإلغاء الحظر للمراسلة")
+            if they_blocked:
+                raise HTTPException(status_code=403, detail="لا يمكن إرسال الرسالة لأن هذا المستخدم قام بحظرك")
+
+    now = utc_now()
+    cur = conn.execute(
+        """
+        INSERT INTO messages (conversation_id, sender_id, msg_type, content, media_url, media_size, media_duration, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (conversation_id, sender["id"], msg_type, content, media_url, media_size, media_duration, now),
+    )
+    msg_id = cur.lastrowid
+    conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conversation_id))
+    # Restore conversation visibility for members when a new message arrives
+    conn.execute(
+        "UPDATE conversation_members SET deleted_at = NULL WHERE conversation_id = ?",
+        (conversation_id,),
+    )
+    conn.commit()
+
+    msg_row = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
+    # Broadcast personalized payload to each member
+    for uid in member_ids:
+        payload_msg = serialize_message(conn, msg_row, uid)
+        await manager.send_to_user(
+            uid,
+            {
+                "event": "new_message",
+                "conversation_id": conversation_id,
+                "message": payload_msg,
+            },
+        )
+    return serialize_message(conn, msg_row, sender["id"])
+
+
+@app.post("/api/conversations/{conversation_id}/messages")
+async def send_text_message(
+    conversation_id: int, req: TextMessageReq, user: sqlite3.Row = Depends(current_user)
+):
+    content = req.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="الرسالة فارغة")
+    conn = get_conn()
+    try:
+        msg = await _validate_and_broadcast_message(
+            conn, conversation_id, user, msg_type="text", content=content
+        )
+        return {"message": msg}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/media")
+async def send_media_message(
+    conversation_id: int,
+    msg_type: str = Form(...),
+    caption: str = Form(default=""),
+    duration: float = Form(default=0.0),
+    file: UploadFile = File(...),
+    user: sqlite3.Row = Depends(current_user),
+):
+    if msg_type not in {"voice", "image", "video"}:
+        raise HTTPException(status_code=400, detail="نوع الملف غير مدعوم")
+
+    data = await file.read()
+    max_bytes = 50 * 1024 * 1024  # 50 MB
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=400, detail="حجم الملف يتجاوز الحد المسموح (50 ميجابايت)")
+
+    ext = Path(file.filename or "").suffix.lower()
+    if not ext:
+        guessed = mimetypes.guess_extension(file.content_type or "")
+        ext = guessed or (".webm" if msg_type == "voice" else ".bin")
+
+    safe_name = f"{msg_type}_{conversation_id}_{secrets.token_hex(8)}{ext}"
+    (UPLOAD_DIR / safe_name).write_bytes(data)
+    media_url = f"/uploads/{safe_name}"
+
+    conn = get_conn()
+    try:
+        msg = await _validate_and_broadcast_message(
+            conn,
+            conversation_id,
+            user,
+            msg_type=msg_type,
+            content=caption.strip(),
+            media_url=media_url,
+            media_size=len(data),
+            media_duration=duration,
+        )
+        return {"message": msg}
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Calls & Call History
+# ---------------------------------------------------------------------------
+@app.get("/api/calls")
+def list_calls(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        contact_map = get_contact_name_map(conn, user["id"])
+        rows = conn.execute(
+            """
+            SELECT cl.*,
+                   u_caller.display_name AS caller_name, u_caller.pager_number AS caller_number, u_caller.avatar_color AS caller_color,
+                   u_callee.display_name AS callee_name, u_callee.pager_number AS callee_number, u_callee.avatar_color AS callee_color,
+                   conv.title AS conv_title
+            FROM call_logs cl
+            JOIN users u_caller ON u_caller.id = cl.caller_id
+            LEFT JOIN users u_callee ON u_callee.id = cl.callee_id
+            LEFT JOIN conversations conv ON conv.id = cl.conversation_id
+            WHERE cl.caller_id = ?
+               OR cl.callee_id = ?
+               OR (cl.conversation_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM conversation_members cm
+                    WHERE cm.conversation_id = cl.conversation_id AND cm.user_id = ?
+               ))
+            ORDER BY cl.id DESC
+            LIMIT 100
+            """,
+            (user["id"], user["id"], user["id"]),
+        ).fetchall()
+
+        calls = []
+        for r in rows:
+            is_outgoing = r["caller_id"] == user["id"]
+            if r["call_type"].startswith("group"):
+                peer_name = r["conv_title"] or "مكالمة جماعية"
+                peer_number = ""
+                peer_id = None
+                peer_color = "#8b5cf6"
+            elif is_outgoing:
+                peer_id = r["callee_id"]
+                peer_name = contact_map.get(peer_id, r["callee_name"] or "مستخدم")
+                peer_number = r["callee_number"] or ""
+                peer_color = r["callee_color"] or "#00c896"
+            else:
+                peer_id = r["caller_id"]
+                peer_name = contact_map.get(peer_id, r["caller_name"] or "مستخدم")
+                peer_number = r["caller_number"] or ""
+                peer_color = r["caller_color"] or "#00c896"
+
+            calls.append(
+                {
+                    "id": r["id"],
+                    "call_type": r["call_type"],
+                    "status": r["status"],
+                    "direction": "outgoing" if is_outgoing else "incoming",
+                    "peer_id": peer_id,
+                    "peer_name": peer_name,
+                    "peer_number": peer_number,
+                    "peer_color": peer_color,
+                    "conversation_id": r["conversation_id"],
+                    "started_at": r["started_at"],
+                    "ended_at": r["ended_at"],
+                    "duration_seconds": r["duration_seconds"],
+                }
+            )
+        return {"calls": calls}
+    finally:
+        conn.close()
+
+
+@app.post("/api/calls/start")
+async def start_call(req: CallStartReq, user: sqlite3.Row = Depends(current_user)):
+    if req.call_type not in {"audio", "video", "group_audio", "group_video"}:
+        raise HTTPException(status_code=400, detail="نوع المكالمة غير صالح")
+
+    conn = get_conn()
+    try:
+        now = utc_now()
+        if req.call_type.startswith("group"):
+            if not req.conversation_id:
+                raise HTTPException(status_code=400, detail="يرجى اختيار مجموعة لإجراء مكالمة جماعية")
+            members = conn.execute(
+                "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+                (req.conversation_id,),
+            ).fetchall()
+            member_ids = [m["user_id"] for m in members]
+            if user["id"] not in member_ids:
+                raise HTTPException(status_code=403, detail="لست عضواً في هذه المجموعة")
+            conv = conn.execute("SELECT title FROM conversations WHERE id = ?", (req.conversation_id,)).fetchone()
+            cur = conn.execute(
+                """
+                INSERT INTO call_logs (caller_id, conversation_id, call_type, status, started_at)
+                VALUES (?, ?, ?, 'ringing', ?)
+                """,
+                (user["id"], req.conversation_id, req.call_type, now),
+            )
+            call_id = cur.lastrowid
+            conn.commit()
+            other_ids = [uid for uid in member_ids if uid != user["id"]]
+            await manager.send_to_users(
+                other_ids,
+                {
+                    "event": "incoming_call",
+                    "call_id": call_id,
+                    "call_type": req.call_type,
+                    "conversation_id": req.conversation_id,
+                    "group_title": conv["title"] if conv else "مكالمة جماعية",
+                    "caller": user_to_public(user, online_ids=manager.online_user_ids()),
+                },
+            )
+            return {
+                "call_id": call_id,
+                "call_type": req.call_type,
+                "conversation_id": req.conversation_id,
+                "target_user_ids": other_ids,
+            }
+
+        # Direct 1-on-1 call
+        target = None
+        if req.target_user_id:
+            target = conn.execute("SELECT * FROM users WHERE id = ?", (req.target_user_id,)).fetchone()
+        elif req.target_pager_number:
+            num = clean_number(req.target_pager_number)
+            if len(num) != 9:
+                raise HTTPException(status_code=400, detail="يجب إدخال رقم صحيح مكون من 9 أرقام")
+            target = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
+
+        if not target:
+            raise HTTPException(status_code=404, detail="لا يوجد مستخدم مسجل بهذا الرقم في تطبيق بيجر")
+        if target["id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="لا يمكنك الاتصال بنفسك")
+
+        i_blocked, they_blocked = is_blocked_between(conn, user["id"], target["id"])
+        if i_blocked or they_blocked:
+            raise HTTPException(status_code=403, detail="لا يمكن إجراء المكالمة بسبب وجود حظر بين الطرفين")
+
+        cur = conn.execute(
+            """
+            INSERT INTO call_logs (caller_id, callee_id, call_type, status, started_at)
+            VALUES (?, ?, ?, 'ringing', ?)
+            """,
+            (user["id"], target["id"], req.call_type, now),
+        )
+        call_id = cur.lastrowid
+        conn.commit()
+
+        await manager.send_to_user(
+            target["id"],
+            {
+                "event": "incoming_call",
+                "call_id": call_id,
+                "call_type": req.call_type,
+                "caller": user_to_public(user, online_ids=manager.online_user_ids()),
+            },
+        )
+        return {
+            "call_id": call_id,
+            "call_type": req.call_type,
+            "callee": user_to_public(target, online_ids=manager.online_user_ids()),
+            "is_target_online": target["id"] in manager.online_user_ids(),
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/calls/{call_id}/status")
+async def update_call_status(call_id: int, req: CallStatusReq, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        call = conn.execute("SELECT * FROM call_logs WHERE id = ?", (call_id,)).fetchone()
+        if not call:
+            raise HTTPException(status_code=404, detail="المكالمة غير موجودة")
+        ended_at = utc_now() if req.status in {"ended", "missed", "rejected"} else None
+        conn.execute(
+            """
+            UPDATE call_logs
+            SET status = ?, ended_at = COALESCE(?, ended_at), duration_seconds = MAX(duration_seconds, ?)
+            WHERE id = ?
+            """,
+            (req.status, ended_at, req.duration_seconds, call_id),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Data & Storage Stats
+# ---------------------------------------------------------------------------
+@app.get("/api/storage")
+def storage_stats(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            """
+            SELECT
+                COUNT(m.id) AS total_messages,
+                SUM(CASE WHEN m.msg_type = 'image' THEN 1 ELSE 0 END) AS images_count,
+                SUM(CASE WHEN m.msg_type = 'video' THEN 1 ELSE 0 END) AS videos_count,
+                SUM(CASE WHEN m.msg_type = 'voice' THEN 1 ELSE 0 END) AS voice_count,
+                COALESCE(SUM(m.media_size), 0) AS total_bytes
+            FROM messages m
+            JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
+            WHERE cm.user_id = ?
+            """,
+            (user["id"],),
+        ).fetchone()
+        return {
+            "total_messages": row["total_messages"] or 0,
+            "images_count": row["images_count"] or 0,
+            "videos_count": row["videos_count"] or 0,
+            "voice_count": row["voice_count"] or 0,
+            "total_bytes": row["total_bytes"] or 0,
+        }
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Real-Time WebSocket (Messaging, Presence, Typing & WebRTC Signaling)
+# ---------------------------------------------------------------------------
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
+    user = get_user_by_token(token)
+    if not user:
+        await ws.close(code=4001)
+        return
+
+    user_id = user["id"]
+    await manager.connect(user_id, ws)
+    try:
+        while True:
+            data = await ws.receive_json()
+            event = data.get("event")
+
+            if event == "ping":
+                await ws.send_json({"event": "pong"})
+                continue
+
+            if event == "typing":
+                conv_id = data.get("conversation_id")
+                is_typing = bool(data.get("is_typing"))
+                if conv_id:
+                    conn = get_conn()
+                    try:
+                        members = conn.execute(
+                            "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+                            (conv_id,),
+                        ).fetchall()
+                        other_ids = [m["user_id"] for m in members if m["user_id"] != user_id]
+                    finally:
+                        conn.close()
+                    await manager.send_to_users(
+                        other_ids,
+                        {
+                            "event": "typing",
+                            "conversation_id": conv_id,
+                            "user_id": user_id,
+                            "display_name": user["display_name"],
+                            "is_typing": is_typing,
+                        },
+                    )
+                continue
+
+            # WebRTC Signaling Relay (direct & group calls)
+            if event in {
+                "webrtc_offer",
+                "webrtc_answer",
+                "webrtc_ice",
+                "call_accept",
+                "call_reject",
+                "call_end",
+                "group_call_join",
+                "group_call_leave",
+            }:
+                target_user_id = data.get("target_user_id")
+                payload = dict(data)
+                payload["from_user_id"] = user_id
+                payload["from_user_name"] = user["display_name"]
+                payload["from_user_number"] = user["pager_number"]
+
+                if target_user_id:
+                    await manager.send_to_user(int(target_user_id), payload)
+                elif data.get("conversation_id"):
+                    conn = get_conn()
+                    try:
+                        members = conn.execute(
+                            "SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+                            (int(data["conversation_id"]),),
+                        ).fetchall()
+                        other_ids = [m["user_id"] for m in members if m["user_id"] != user_id]
+                    finally:
+                        conn.close()
+                    await manager.send_to_users(other_ids, payload)
+                continue
+
+    except WebSocketDisconnect:
+        await manager.disconnect(user_id, ws)
+    except Exception:
+        await manager.disconnect(user_id, ws)
+
+
+# ---------------------------------------------------------------------------
+# APK Release Download Landing Page & Owner APK Upload
+# ---------------------------------------------------------------------------
+APK_FILENAME = "Byjr-Pager.apk"
+DOWNLOAD_PAGE = Path(__file__).resolve().parent / "download.html"
+
+if WEB_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=str(WEB_DIR / "assets")), name="web_assets")
+
+
+@app.get("/api/release/info")
+def release_info():
+    apk_path = RELEASES_DIR / APK_FILENAME
+    external_url = os.environ.get("PAGER_APK_URL", "").strip()
+    available = apk_path.exists() or bool(external_url)
+    size_bytes = apk_path.stat().st_size if apk_path.exists() else 0
+    return {
+        "app_name": "بيجر • Byjr",
+        "version": "1.0.0",
+        "apk_available": available,
+        "apk_size_bytes": size_bytes,
+        "download_url": "/download/Byjr-Pager.apk",
+        "external_url": external_url,
+    }
+
+
+@app.post("/api/owner/upload-apk")
+async def owner_upload_apk(file: UploadFile = File(...), user: sqlite3.Row = Depends(current_user)):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="هذه الصلاحية مخصصة لمالك التطبيق الموثق فقط")
+    if not (file.filename or "").lower().endswith(".apk"):
+        raise HTTPException(status_code=400, detail="يرجى رفع ملف أندرويد بصيغة .apk فقط")
+    data = await file.read()
+    if len(data) < 1024:
+        raise HTTPException(status_code=400, detail="ملف الـ APK غير صالح")
+    (RELEASES_DIR / APK_FILENAME).write_bytes(data)
+    return {
+        "ok": True,
+        "message": "تم رفع ملف تطبيق بيجر (APK) بنجاح وأصبح متاحاً للتحميل الفوري عبر الرابط!",
+        "size_bytes": len(data),
+    }
+
+
+@app.get("/download/Byjr-Pager.apk")
+def download_apk():
+    apk_path = RELEASES_DIR / APK_FILENAME
+    if apk_path.exists():
+        return FileResponse(
+            str(apk_path),
+            media_type="application/vnd.android.package-archive",
+            filename=APK_FILENAME,
+        )
+    external_url = os.environ.get("PAGER_APK_URL", "").strip()
+    if external_url:
+        return RedirectResponse(url=external_url)
+    raise HTTPException(
+        status_code=404,
+        detail="ملف الـ APK قيد التجهيز — قم برفع ملف Byjr-Pager.apk من حساب المالك أو عبر GitHub Actions",
+    )
+
+
+@app.get("/")
+@app.get("/download")
+def serve_download_page():
+    if DOWNLOAD_PAGE.exists():
+        return FileResponse(str(DOWNLOAD_PAGE))
+    return JSONResponse({"app": "بيجر • Byjr", "download": "/download/Byjr-Pager.apk"})
+
+
+@app.get("/app")
+def serve_app_preview():
+    index_file = WEB_DIR / "index.html"
+    if index_file.exists():
+        return FileResponse(str(index_file))
+    return JSONResponse({"app": "بيجر (Pager)", "status": "API running"})
+
+
+@app.get("/manifest.json")
+def serve_manifest():
+    f = WEB_DIR / "manifest.json"
+    if f.exists():
+        return FileResponse(str(f), media_type="application/manifest+json")
+    raise HTTPException(status_code=404)
+
+
+@app.get("/sw.js")
+def serve_sw():
+    f = WEB_DIR / "sw.js"
+    if f.exists():
+        return FileResponse(str(f), media_type="application/javascript")
+    raise HTTPException(status_code=404)

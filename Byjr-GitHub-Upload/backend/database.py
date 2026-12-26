@@ -1,0 +1,261 @@
+import os
+import sqlite3
+import json
+import secrets
+import hashlib
+from datetime import datetime, timezone
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("PAGER_DATA_DIR", str(BASE_DIR / "data")))
+UPLOAD_DIR = Path(os.environ.get("PAGER_UPLOAD_DIR", str(BASE_DIR / "uploads")))
+RELEASES_DIR = Path(os.environ.get("PAGER_RELEASES_DIR", str(BASE_DIR / "releases")))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+RELEASES_DIR.mkdir(parents=True, exist_ok=True)
+
+OWNER_PAGER_NUMBER = os.environ.get("PAGER_OWNER_NUMBER", "100000001")
+OWNER_DEFAULT_PASSWORD = os.environ.get("PAGER_OWNER_PASSWORD", "ByjrAdmin2026")
+OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر الرسمي")
+
+DB_PATH = DATA_DIR / "pager.db"
+
+DEFAULT_SETTINGS = {
+    "theme": "dark",
+    "accent": "#0ea5ff",
+    "wallpaper": "byjr",
+    "font_size": "medium",
+    "enter_to_send": True,
+    "notifications_messages": True,
+    "notifications_calls": True,
+    "notifications_sound": True,
+    "privacy_last_seen": "everyone",
+    "privacy_profile_photo": "everyone",
+    "auto_download_images": True,
+    "auto_download_videos": False,
+    "auto_download_voice": True,
+}
+
+AVATAR_COLORS = [
+    "#00c896", "#3b82f6", "#8b5cf6", "#ec4899",
+    "#f59e0b", "#10b981", "#06b6d4", "#ef4444", "#6366f1"
+]
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def get_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
+    return conn
+
+
+def init_db() -> None:
+    conn = get_conn()
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pager_number TEXT NOT NULL UNIQUE,
+                display_name TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                bio TEXT DEFAULT 'متاح على تطبيق بيجر',
+                avatar_url TEXT DEFAULT '',
+                avatar_color TEXT DEFAULT '#0ea5ff',
+                is_verified INTEGER NOT NULL DEFAULT 0,
+                is_owner INTEGER NOT NULL DEFAULT 0,
+                settings_json TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                device_name TEXT DEFAULT 'Web Device',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS contacts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id INTEGER NOT NULL,
+                contact_user_id INTEGER NOT NULL,
+                saved_name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(owner_id, contact_user_id),
+                FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (contact_user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS blocks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                blocker_id INTEGER NOT NULL,
+                blocked_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(blocker_id, blocked_id),
+                FOREIGN KEY (blocker_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (blocked_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL CHECK(type IN ('direct', 'group', 'self')),
+                title TEXT DEFAULT '',
+                avatar_color TEXT DEFAULT '#00c896',
+                created_by INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS conversation_members (
+                conversation_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                role TEXT DEFAULT 'member',
+                joined_at TEXT NOT NULL,
+                deleted_at TEXT DEFAULT NULL,
+                PRIMARY KEY (conversation_id, user_id),
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER NOT NULL,
+                sender_id INTEGER NOT NULL,
+                msg_type TEXT NOT NULL CHECK(msg_type IN ('text', 'voice', 'image', 'video', 'system')),
+                content TEXT DEFAULT '',
+                media_url TEXT DEFAULT '',
+                media_size INTEGER DEFAULT 0,
+                media_duration REAL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+                FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS call_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                caller_id INTEGER NOT NULL,
+                callee_id INTEGER DEFAULT NULL,
+                conversation_id INTEGER DEFAULT NULL,
+                call_type TEXT NOT NULL CHECK(call_type IN ('audio', 'video', 'group_audio', 'group_video')),
+                status TEXT NOT NULL DEFAULT 'ringing',
+                started_at TEXT NOT NULL,
+                ended_at TEXT DEFAULT NULL,
+                duration_seconds INTEGER DEFAULT 0,
+                FOREIGN KEY (caller_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (callee_id) REFERENCES users(id) ON DELETE SET NULL,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE SET NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_users_pager_number ON users(pager_number);
+            CREATE INDEX IF NOT EXISTS idx_messages_conv_id ON messages(conversation_id, id);
+            CREATE INDEX IF NOT EXISTS idx_calls_caller ON call_logs(caller_id, started_at);
+            CREATE INDEX IF NOT EXISTS idx_calls_callee ON call_logs(callee_id, started_at);
+            """
+        )
+        # Safe migration for existing databases
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "is_verified" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0")
+        if "is_owner" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
+
+        # Seed Official Verified Owner Account ("Byjr • بيجر الرسمي")
+        owner = conn.execute(
+            "SELECT id FROM users WHERE is_owner = 1 OR pager_number = ?",
+            (OWNER_PAGER_NUMBER,),
+        ).fetchone()
+        if not owner:
+            pw_hash, salt = hash_password(OWNER_DEFAULT_PASSWORD)
+            now = utc_now()
+            conn.execute(
+                """
+                INSERT INTO users (
+                    pager_number, display_name, password_hash, salt, bio,
+                    avatar_url, avatar_color, is_verified, is_owner, settings_json, last_seen, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+                """,
+                (
+                    OWNER_PAGER_NUMBER,
+                    OWNER_DEFAULT_NAME,
+                    pw_hash,
+                    salt,
+                    "الحساب الرسمي الموثق لمالك تطبيق بيجر (Byjr)",
+                    "/assets/logo.jpg",
+                    "#0ea5ff",
+                    json.dumps(DEFAULT_SETTINGS),
+                    now,
+                    now,
+                ),
+            )
+        else:
+            conn.execute(
+                "UPDATE users SET is_verified = 1, is_owner = 1 WHERE id = ?",
+                (owner["id"],),
+            )
+
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
+    if salt is None:
+        salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
+    return dk.hex(), salt
+
+
+def verify_password(password: str, password_hash: str, salt: str) -> bool:
+    computed, _ = hash_password(password, salt)
+    return secrets.compare_digest(computed, password_hash)
+
+
+def generate_unique_9_digit_number(conn: sqlite3.Connection) -> str:
+    for _ in range(100):
+        # 9-digit number between 100000000 and 999999999
+        num = str(secrets.randbelow(900_000_000) + 100_000_000)
+        row = conn.execute("SELECT id FROM users WHERE pager_number = ?", (num,)).fetchone()
+        if row is None:
+            return num
+    raise RuntimeError("Could not generate unique 9-digit number")
+
+
+def parse_settings(settings_json: str) -> dict:
+    try:
+        data = json.loads(settings_json or "{}")
+    except Exception:
+        data = {}
+    merged = dict(DEFAULT_SETTINGS)
+    merged.update(data)
+    return merged
+
+
+def user_to_public(row: sqlite3.Row, include_settings: bool = False, online_ids: set[int] | None = None) -> dict:
+    uid = row["id"]
+    is_online = bool(online_ids and uid in online_ids)
+    out = {
+        "id": uid,
+        "pager_number": row["pager_number"],
+        "display_name": row["display_name"],
+        "bio": row["bio"] or "",
+        "avatar_url": row["avatar_url"] or "",
+        "avatar_color": row["avatar_color"] or "#0ea5ff",
+        "is_verified": bool(row["is_verified"]) if "is_verified" in row.keys() else False,
+        "is_owner": bool(row["is_owner"]) if "is_owner" in row.keys() else False,
+        "last_seen": row["last_seen"],
+        "is_online": is_online,
+        "created_at": row["created_at"],
+    }
+    if include_settings:
+        out["settings"] = parse_settings(row["settings_json"])
+    return out
