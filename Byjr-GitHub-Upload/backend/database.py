@@ -408,6 +408,10 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE messages ADD COLUMN is_forwarded INTEGER NOT NULL DEFAULT 0")
             if "expires_at" not in m_cols:
                 conn.execute("ALTER TABLE messages ADD COLUMN expires_at TEXT DEFAULT NULL")
+
+            c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contacts)").fetchall()}
+            if "is_pinned" not in c_cols:
+                conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
         else:
             for ddl in (
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT DEFAULT ''",
@@ -416,14 +420,12 @@ def init_db() -> None:
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TEXT DEFAULT NULL",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_forwarded INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS expires_at TEXT DEFAULT NULL",
+                "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_pinned INTEGER NOT NULL DEFAULT 0",
             ):
                 try:
                     conn.execute(ddl)
                 except Exception:
                     pass
-            c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contacts)").fetchall()}
-            if "is_pinned" not in c_cols:
-                conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
 
         # Seed Official Verified Owner Account ("Byjr • بيجر الرسمي")
         owner = conn.execute(
