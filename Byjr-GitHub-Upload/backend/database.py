@@ -451,8 +451,8 @@ def init_db() -> None:
                     tracks = json.loads(catalog_file.read_text(encoding="utf-8"))
                     # Upgrade any old direct github URLs to /api/audio/<asset> for proper audio/mpeg streaming
                     old_rows = conn.execute(
-                        "SELECT id, media_url FROM channel_posts WHERE channel_id = ? AND media_url LIKE 'https://github.com/%'",
-                        (ch_id,),
+                        "SELECT id, media_url FROM channel_posts WHERE channel_id = ? AND media_url LIKE ?",
+                        (ch_id, "https://github.com/%"),
                     ).fetchall()
                     for r in old_rows:
                         fname = r["media_url"].rsplit("/", 1)[-1]
