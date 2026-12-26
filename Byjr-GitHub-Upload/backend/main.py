@@ -1212,6 +1212,7 @@ def bulk_delete_conversations(req: BulkDeleteChatsReq, user: sqlite3.Row = Depen
 def get_messages(
     conversation_id: int,
     limit: int = Query(default=100, ge=1, le=500),
+    after_id: int = Query(default=0, ge=0),
     user: sqlite3.Row = Depends(current_user),
 ):
     conn = get_conn()
@@ -1223,19 +1224,33 @@ def get_messages(
         if not member:
             raise HTTPException(status_code=403, detail="ليس لديك صلاحية الوصول لهذه المحادثة")
 
-        rows = conn.execute(
-            """
-            SELECT * FROM (
+        if after_id > 0:
+            rows = conn.execute(
+                """
                 SELECT m.* FROM messages m
                 LEFT JOIN message_user_state mus
                   ON mus.message_id = m.id AND mus.user_id = ?
                 WHERE m.conversation_id = ?
+                  AND m.id > ?
                   AND COALESCE(mus.is_deleted_for_me, 0) = 0
-                ORDER BY m.id DESC LIMIT ?
-            ) sub ORDER BY id ASC
-            """,
-            (user["id"], conversation_id, limit),
-        ).fetchall()
+                ORDER BY m.id ASC LIMIT ?
+                """,
+                (user["id"], conversation_id, after_id, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT * FROM (
+                    SELECT m.* FROM messages m
+                    LEFT JOIN message_user_state mus
+                      ON mus.message_id = m.id AND mus.user_id = ?
+                    WHERE m.conversation_id = ?
+                      AND COALESCE(mus.is_deleted_for_me, 0) = 0
+                    ORDER BY m.id DESC LIMIT ?
+                ) sub ORDER BY id ASC
+                """,
+                (user["id"], conversation_id, limit),
+            ).fetchall()
         return {"messages": [serialize_message(conn, r, user["id"]) for r in rows]}
     finally:
         conn.close()

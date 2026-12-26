@@ -35,6 +35,8 @@
     unreadCount: 0,
     ws: null,
     wsReconnectTimer: null,
+    wsPingInterval: null,
+    chatSyncInterval: null,
     // Voice recording
     mediaRecorder: null,
     audioChunks: [],
@@ -813,13 +815,22 @@
       $('connectionDot').classList.remove('offline');
       $('connectionDot').classList.add('online');
       $('offlineBanner').classList.add('hidden');
+      // 20-second heartbeat keeps WebSocket alive through Render proxy & mobile 4G NAT!
+      clearInterval(state.wsPingInterval);
+      state.wsPingInterval = setInterval(() => {
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          wsSend({ event: 'ping' });
+        }
+      }, 20000);
+      if (state.activeConv) syncNewMessagesIncremental();
     };
 
     ws.onclose = () => {
+      clearInterval(state.wsPingInterval);
       $('connectionDot').classList.remove('online');
       $('connectionDot').classList.add('offline');
       if (state.token) {
-        state.wsReconnectTimer = setTimeout(connectWebSocket, 2500);
+        state.wsReconnectTimer = setTimeout(connectWebSocket, 1800);
       }
     };
 
@@ -1308,6 +1319,22 @@
 
     applyUserSettings(state.user?.settings);
     await loadMessages(conv.id);
+    // Lightweight incremental sync every 3s while chat is open (only appends new msgs, zero refresh!)
+    clearInterval(state.chatSyncInterval);
+    state.chatSyncInterval = setInterval(syncNewMessagesIncremental, 3000);
+  }
+
+  async function syncNewMessagesIncremental() {
+    if (!state.activeConv || !state.token) return;
+    const convId = state.activeConv.id;
+    const lastId = state.messages.length ? state.messages[state.messages.length - 1].id : 0;
+    try {
+      const res = await api(`/api/conversations/${convId}/messages?after_id=${lastId}`);
+      const incoming = res.messages || [];
+      if (incoming.length && state.activeConv && state.activeConv.id === convId) {
+        incoming.forEach((m) => appendMessageToUI(m, true));
+      }
+    } catch {}
   }
 
   async function loadMessages(convId) {
@@ -1342,10 +1369,17 @@
   }
 
   function appendMessageToUI(msg, scroll = true) {
+    if (!msg || !msg.id) return;
+    // Deduplicate: never append the same message ID twice (instant send + WebSocket echo + incremental sync)
+    if (document.querySelector(`.msg-wrap[data-msg-id="${msg.id}"]`)) return;
+    if (!state.messages.some((m) => m.id === msg.id)) {
+      state.messages.push(msg);
+    }
     const container = $('chatMessagesContainer');
     const wrap = document.createElement('div');
     if (msg.msg_type === 'system') {
       wrap.className = 'msg-wrap system';
+      wrap.dataset.msgId = String(msg.id);
       wrap.textContent = msg.content;
       container.appendChild(wrap);
       if (scroll) container.scrollTop = container.scrollHeight;
@@ -1512,6 +1546,7 @@
     $('lightbox').onclick = () => $('lightbox').classList.add('hidden');
 
     $('chatBackBtn').onclick = () => {
+      clearInterval(state.chatSyncInterval);
       exitMsgSelectMode();
       stopVoiceRecording(true);
       $('chatRoomView').classList.add('hidden');
@@ -1697,7 +1732,7 @@
       }, 1500);
     };
 
-    // Send Text
+    // Send Text (renders immediately from API response — zero wait for WS echo!)
     $('messageComposer').onsubmit = async (e) => {
       e.preventDefault();
       if (!state.activeConv) return;
@@ -1705,10 +1740,13 @@
       if (!content) return;
       $('messageInput').value = '';
       try {
-        await api(`/api/conversations/${state.activeConv.id}/messages`, {
+        const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
           method: 'POST',
           body: JSON.stringify({ content }),
         });
+        if (res && res.message) {
+          appendMessageToUI(res.message, true);
+        }
       } catch (err) {
         showToast(err.message);
       }
@@ -1726,7 +1764,8 @@
       fd.append('file', file);
       showToast(msgType === 'video' ? 'جاري رفع الفيديو...' : 'جاري رفع الصورة...');
       try {
-        await api(`/api/conversations/${state.activeConv.id}/media`, { method: 'POST', body: fd });
+        const res = await api(`/api/conversations/${state.activeConv.id}/media`, { method: 'POST', body: fd });
+        if (res && res.message) appendMessageToUI(res.message, true);
       } catch (err) {
         showToast(err.message);
       }
@@ -3663,7 +3702,16 @@
 
     window.addEventListener('online', () => {
       $('offlineBanner').classList.add('hidden');
-      if (state.token) connectWebSocket();
+      if (state.token) {
+        connectWebSocket();
+        if (state.activeConv) syncNewMessagesIncremental();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.token) {
+        if (!state.ws || state.ws.readyState !== WebSocket.OPEN) connectWebSocket();
+        if (state.activeConv) syncNewMessagesIncremental();
+      }
     });
     window.addEventListener('offline', () => {
       $('offlineBanner').classList.remove('hidden');
