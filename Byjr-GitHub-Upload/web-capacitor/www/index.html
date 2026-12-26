@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="/assets/styles.css?v=1.2.0" />
+  <link rel="stylesheet" href="/assets/styles.css?v=1.3.0" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -636,11 +636,26 @@
     </div>
   </section>
 
+  <!-- Global Persistent Background Audio Player (Keeps playing across all tabs & background!) -->
+  <audio id="globalAudioEl" preload="auto"></audio>
+  <div id="miniAudioBar" class="mini-audio-bar hidden">
+    <button id="miniAudioToggleBtn" type="button" class="mini-audio-btn" title="تشغيل / إيقاف مؤقت">⏸</button>
+    <div class="mini-audio-info">
+      <div id="miniAudioTitle" class="mini-audio-title">...</div>
+      <div class="mini-audio-progress-row">
+        <span id="miniAudioCur" class="mini-audio-time">00:00</span>
+        <input id="miniAudioSeek" type="range" min="0" max="100" value="0" class="mini-audio-seek" />
+        <span id="miniAudioDur" class="mini-audio-time">00:00</span>
+      </div>
+    </div>
+    <button id="miniAudioCloseBtn" type="button" class="icon-btn" title="إيقاف وإغلاق المشغّل">✕</button>
+  </div>
+
   <!-- Image Lightbox -->
   <div id="lightbox" class="modal-overlay hidden">
     <img id="lightboxImg" class="lightbox-img" alt="صورة" />
   </div>
 
-  <script src="/assets/app.js?v=1.2.0"></script>
+  <script src="/assets/app.js?v=1.3.0"></script>
 </body>
 </html>

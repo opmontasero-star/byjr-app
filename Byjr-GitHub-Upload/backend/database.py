@@ -44,16 +44,13 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 APP_CHANGELOG = (
-    "🚀 تحديث جديد لتطبيق بيجر (الإصدار 1.2.0) وصل تلقائياً!\n\n"
-    "✨ ما الجديد في هذا التحديث:\n"
-    "• إصلاح تشغيل جميع الزوامل الصوتية الـ 165 في قناة «زوامل عيسى الليث» بجودة عالية وتقديم/تأخير فوري بدون تقطيع.\n"
-    "• إزالة التحديث المفاجئ (الريفريش) عند التفاعل بالإيموجي أو تشغيل الصوتيات.\n"
-    "• إضافة البحث السريع داخل القنوات والمحادثات للوصول لأي زامل أو ملف فوراً.\n"
-    "• إضافة صفحة «الملف الشخصي والوسائط المشتركة» عند الضغط على اسم أي شخص أو قناة (لعرض الصور والفيديوهات والصوتيات المشتركة).\n"
-    "• إصلاح زر الرجوع (المثلث) في هواتف الأندرويد ليرجع خطوة واحدة فقط دون إغلاق التطبيق.\n"
-    "• تحسين الإشعارات الفورية والتحديث التلقائي للجميع دون خروج من الحساب 💙"
+    "🚀 تحديث جديد لتطبيق بيجر (الإصدار 1.3.0)!\n\n"
+    "✨ أبرز الإضافات:\n"
+    "• مشغّل صوتيات عالمي مستمر في الخلفية: شغّل أي زامل في قناة «زوامل عيسى الليث» واستمر في الاستماع حتى لو خرجت من القناة أو من التطبيق — لا يتوقف إلا إذا أغلقته بنفسك من الشريط العائم!\n"
+    "• دعم قاعدة بيانات PostgreSQL السحابية الدائمة لحفظ جميع حسابات المستخدمين وجهات الاتصال والرسائل للأبد دون حذفها عند أي تحديث.\n"
+    "• بحث سريع داخل القنوات وعرض الملف الشخصي والوسائط المشتركة وتفاعل الإيموجي بأسلوب واتساب 💙"
 )
 
 DB_PATH = DATA_DIR / "pager.db"
@@ -84,7 +81,86 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_conn() -> sqlite3.Connection:
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+USE_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+
+if USE_POSTGRES:
+    import psycopg
+    from psycopg.rows import dict_row
+
+
+class _PgCursorWrapper:
+    def __init__(self, cur, lastrowid=None):
+        self._cur = cur
+        self.lastrowid = lastrowid
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+
+class _PgConnWrapper:
+    """Thin SQLite-compatible wrapper around psycopg3 so all existing queries work seamlessly on PostgreSQL."""
+
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    @staticmethod
+    def _translate_sql(sql: str) -> str:
+        s = sql.replace("?", "%s")
+        s = s.replace("INSERT OR IGNORE INTO", "INSERT INTO")
+        s = s.replace("COLLATE NOCASE", "")
+        if "INSERT OR REPLACE INTO sessions" in s:
+            s = s.replace("INSERT OR REPLACE INTO sessions", "INSERT INTO sessions")
+            if "ON CONFLICT" not in s:
+                s = s.rstrip().rstrip(";") + " ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, device_name = EXCLUDED.device_name, created_at = EXCLUDED.created_at"
+        return s
+
+    def execute(self, sql: str, params=()):
+        orig = sql
+        pg_sql = self._translate_sql(sql)
+        if "INSERT OR IGNORE INTO" in orig and "ON CONFLICT" not in pg_sql.upper():
+            pg_sql = pg_sql.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+
+        is_insert_returning = (
+            pg_sql.lstrip().upper().startswith("INSERT INTO")
+            and "RETURNING" not in pg_sql.upper()
+            and any(
+                f"INSERT INTO {tbl}" in pg_sql
+                for tbl in ("users", "contacts", "blocks", "conversations", "messages", "call_logs", "channels", "channel_posts")
+            )
+            and "ON CONFLICT DO NOTHING" not in pg_sql.upper()
+        )
+        cur = self._conn.cursor(row_factory=dict_row)
+        if is_insert_returning:
+            cur.execute(pg_sql.rstrip().rstrip(";") + " RETURNING id", tuple(params))
+            row = cur.fetchone()
+            return _PgCursorWrapper(cur, lastrowid=(row["id"] if row else None))
+        cur.execute(pg_sql, tuple(params))
+        return _PgCursorWrapper(cur)
+
+    def executescript(self, script: str):
+        cur = self._conn.cursor()
+        for stmt in script.split(";"):
+            stmt = stmt.strip()
+            if not stmt:
+                continue
+            cur.execute(stmt)
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
+def get_conn():
+    if USE_POSTGRES:
+        url = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+        raw = psycopg.connect(url)
+        return _PgConnWrapper(raw)
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
@@ -95,10 +171,11 @@ def get_conn() -> sqlite3.Connection:
 def init_db() -> None:
     conn = get_conn()
     try:
+        pk = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
         conn.executescript(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk},
                 pager_number TEXT NOT NULL UNIQUE,
                 display_name TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
@@ -116,124 +193,106 @@ def init_db() -> None:
 
             CREATE TABLE IF NOT EXISTS sessions (
                 token TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 device_name TEXT DEFAULT 'Web Device',
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS contacts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                owner_id INTEGER NOT NULL,
-                contact_user_id INTEGER NOT NULL,
+                id {pk},
+                owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                contact_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 saved_name TEXT NOT NULL,
+                is_pinned INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
-                UNIQUE(owner_id, contact_user_id),
-                FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (contact_user_id) REFERENCES users(id) ON DELETE CASCADE
+                UNIQUE(owner_id, contact_user_id)
             );
 
             CREATE TABLE IF NOT EXISTS blocks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                blocker_id INTEGER NOT NULL,
-                blocked_id INTEGER NOT NULL,
+                id {pk},
+                blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 created_at TEXT NOT NULL,
-                UNIQUE(blocker_id, blocked_id),
-                FOREIGN KEY (blocker_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (blocked_id) REFERENCES users(id) ON DELETE CASCADE
+                UNIQUE(blocker_id, blocked_id)
             );
 
             CREATE TABLE IF NOT EXISTS conversations (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk},
                 type TEXT NOT NULL CHECK(type IN ('direct', 'group', 'self')),
                 title TEXT DEFAULT '',
-                avatar_color TEXT DEFAULT '#00c896',
-                created_by INTEGER NOT NULL,
+                avatar_color TEXT DEFAULT '#0ea5ff',
+                created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+                updated_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS conversation_members (
-                conversation_id INTEGER NOT NULL,
-                user_id INTEGER NOT NULL,
+                conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 role TEXT DEFAULT 'member',
                 joined_at TEXT NOT NULL,
                 deleted_at TEXT DEFAULT NULL,
                 is_pinned INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (conversation_id, user_id),
-                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                PRIMARY KEY (conversation_id, user_id)
             );
 
             CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                conversation_id INTEGER NOT NULL,
-                sender_id INTEGER NOT NULL,
+                id {pk},
+                conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 msg_type TEXT NOT NULL CHECK(msg_type IN ('text', 'voice', 'audio', 'image', 'video', 'system')),
                 content TEXT DEFAULT '',
                 media_url TEXT DEFAULT '',
                 media_size INTEGER DEFAULT 0,
                 media_duration REAL DEFAULT 0,
                 is_pinned INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
-                FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS message_user_state (
-                message_id INTEGER NOT NULL,
-                user_id INTEGER NOT NULL,
+                message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 is_starred INTEGER NOT NULL DEFAULT 0,
                 is_deleted_for_me INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (message_id, user_id),
-                FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                PRIMARY KEY (message_id, user_id)
             );
 
             CREATE TABLE IF NOT EXISTS message_reactions (
-                message_id INTEGER NOT NULL,
-                user_id INTEGER NOT NULL,
+                message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 emoji TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                PRIMARY KEY (message_id, user_id, emoji),
-                FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                PRIMARY KEY (message_id, user_id, emoji)
             );
 
             CREATE TABLE IF NOT EXISTS channels (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk},
                 title TEXT NOT NULL,
                 description TEXT DEFAULT '',
                 avatar_url TEXT DEFAULT '',
                 avatar_color TEXT DEFAULT '#0ea5ff',
-                owner_id INTEGER NOT NULL,
+                owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 is_verified INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS channel_subscribers (
-                channel_id INTEGER NOT NULL,
-                user_id INTEGER NOT NULL,
+                channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 joined_at TEXT NOT NULL,
-                PRIMARY KEY (channel_id, user_id),
-                FOREIGN KEY (channel_id) REFERENCES channels(id) ON DELETE CASCADE,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                PRIMARY KEY (channel_id, user_id)
             );
 
             CREATE TABLE IF NOT EXISTS channel_posts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                channel_id INTEGER NOT NULL,
-                author_id INTEGER NOT NULL,
+                id {pk},
+                channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+                author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 post_type TEXT NOT NULL DEFAULT 'text',
                 title TEXT DEFAULT '',
                 content TEXT DEFAULT '',
                 media_url TEXT DEFAULT '',
                 media_size INTEGER DEFAULT 0,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (channel_id) REFERENCES channels(id) ON DELETE CASCADE,
-                FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS app_meta (
@@ -242,28 +301,23 @@ def init_db() -> None:
             );
 
             CREATE TABLE IF NOT EXISTS channel_post_reactions (
-                post_id INTEGER NOT NULL,
-                user_id INTEGER NOT NULL,
+                post_id INTEGER NOT NULL REFERENCES channel_posts(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 emoji TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                PRIMARY KEY (post_id, user_id, emoji),
-                FOREIGN KEY (post_id) REFERENCES channel_posts(id) ON DELETE CASCADE,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                PRIMARY KEY (post_id, user_id, emoji)
             );
 
             CREATE TABLE IF NOT EXISTS call_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                caller_id INTEGER NOT NULL,
-                callee_id INTEGER DEFAULT NULL,
-                conversation_id INTEGER DEFAULT NULL,
+                id {pk},
+                caller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                callee_id INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+                conversation_id INTEGER DEFAULT NULL REFERENCES conversations(id) ON DELETE SET NULL,
                 call_type TEXT NOT NULL CHECK(call_type IN ('audio', 'video', 'group_audio', 'group_video')),
                 status TEXT NOT NULL DEFAULT 'ringing',
                 started_at TEXT NOT NULL,
                 ended_at TEXT DEFAULT NULL,
-                duration_seconds INTEGER DEFAULT 0,
-                FOREIGN KEY (caller_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (callee_id) REFERENCES users(id) ON DELETE SET NULL,
-                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE SET NULL
+                duration_seconds INTEGER DEFAULT 0
             );
 
             CREATE INDEX IF NOT EXISTS idx_users_pager_number ON users(pager_number);
@@ -272,24 +326,25 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_calls_callee ON call_logs(callee_id, started_at);
             """
         )
-        # Safe migration for existing databases
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-        if "is_verified" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0")
-        if "is_owner" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
-        if "is_bot" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0")
+        # Safe migration for existing SQLite databases
+        if not USE_POSTGRES:
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "is_verified" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0")
+            if "is_owner" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
+            if "is_bot" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0")
 
-        cm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversation_members)").fetchall()}
-        if "is_pinned" not in cm_cols:
-            conn.execute("ALTER TABLE conversation_members ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
-        m_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
-        if "is_pinned" not in m_cols:
-            conn.execute("ALTER TABLE messages ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
-        c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contacts)").fetchall()}
-        if "is_pinned" not in c_cols:
-            conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+            cm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversation_members)").fetchall()}
+            if "is_pinned" not in cm_cols:
+                conn.execute("ALTER TABLE conversation_members ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+            m_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
+            if "is_pinned" not in m_cols:
+                conn.execute("ALTER TABLE messages ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+            c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contacts)").fetchall()}
+            if "is_pinned" not in c_cols:
+                conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
 
         # Seed Official Verified Owner Account ("Byjr • بيجر الرسمي")
         owner = conn.execute(

@@ -369,6 +369,104 @@
   }
 
   // -------------------------------------------------------------------------
+  // Global Persistent Background Audio Player (Never stops when leaving page!)
+  // -------------------------------------------------------------------------
+  const globalAudio = {
+    currentUrl: '',
+    currentTitle: '',
+  };
+
+  function setupGlobalAudioPlayer() {
+    const audioEl = $('globalAudioEl');
+    const bar = $('miniAudioBar');
+    const toggleBtn = $('miniAudioToggleBtn');
+    const closeBtn = $('miniAudioCloseBtn');
+    const seekEl = $('miniAudioSeek');
+    if (!audioEl || !bar) return;
+
+    const syncButtons = () => {
+      const paused = audioEl.paused;
+      toggleBtn.textContent = paused ? '▶' : '⏸';
+      document.querySelectorAll('.track-play-btn').forEach((btn) => {
+        const isThis = btn.dataset.trackUrl === globalAudio.currentUrl;
+        btn.classList.toggle('playing', isThis && !paused);
+        btn.textContent = isThis && !paused ? '⏸ إيقاف مؤقت' : '▶ تشغيل الزامل';
+      });
+    };
+
+    audioEl.addEventListener('play', syncButtons);
+    audioEl.addEventListener('pause', syncButtons);
+    audioEl.addEventListener('ended', syncButtons);
+    audioEl.addEventListener('loadedmetadata', () => {
+      $('miniAudioDur').textContent = formatDuration(audioEl.duration || 0);
+    });
+    audioEl.addEventListener('timeupdate', () => {
+      const cur = audioEl.currentTime || 0;
+      const dur = audioEl.duration || 0;
+      $('miniAudioCur').textContent = formatDuration(cur);
+      if (dur > 0) {
+        $('miniAudioDur').textContent = formatDuration(dur);
+        seekEl.value = String(Math.floor((cur / dur) * 100));
+      }
+    });
+
+    seekEl.oninput = () => {
+      const dur = audioEl.duration || 0;
+      if (dur > 0) audioEl.currentTime = (Number(seekEl.value) / 100) * dur;
+    };
+
+    toggleBtn.onclick = () => {
+      if (audioEl.paused) audioEl.play().catch(() => {});
+      else audioEl.pause();
+    };
+
+    closeBtn.onclick = () => {
+      audioEl.pause();
+      audioEl.removeAttribute('src');
+      audioEl.load();
+      globalAudio.currentUrl = '';
+      globalAudio.currentTitle = '';
+      bar.classList.add('hidden');
+      syncButtons();
+    };
+
+    window.__playGlobalAudio = (url, title, artist = 'زوامل عيسى الليث • بيجر') => {
+      const fullUrl = mediaFullUrl(url);
+      if (globalAudio.currentUrl === fullUrl) {
+        if (audioEl.paused) audioEl.play().catch(() => {});
+        else audioEl.pause();
+        return;
+      }
+      globalAudio.currentUrl = fullUrl;
+      globalAudio.currentTitle = title || 'ملف صوتي';
+      $('miniAudioTitle').textContent = `🎵 ${globalAudio.currentTitle}`;
+      $('miniAudioCur').textContent = '00:00';
+      $('miniAudioDur').textContent = '...';
+      seekEl.value = '0';
+      bar.classList.remove('hidden');
+
+      audioEl.src = fullUrl;
+      audioEl.play().catch(() => showToast('اضغط على زر التشغيل في الشريط السفلي'));
+      syncButtons();
+
+      // Android / OS MediaSession API so audio keeps playing in background & lock screen!
+      if ('mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: globalAudio.currentTitle,
+            artist,
+            album: 'Byjr • بيجر',
+            artwork: [{ src: mediaFullUrl('/assets/channel-issa.jpg'), sizes: '512x512', type: 'image/jpeg' }],
+          });
+          navigator.mediaSession.setActionHandler('play', () => audioEl.play());
+          navigator.mediaSession.setActionHandler('pause', () => audioEl.pause());
+          navigator.mediaSession.setActionHandler('stop', () => closeBtn.click());
+        } catch {}
+      }
+    };
+  }
+
+  // -------------------------------------------------------------------------
   // Real-Time Notifications (Sound Chime + Vibration + Heads-Up Banner + System)
   // -------------------------------------------------------------------------
   function playNotifSound() {
@@ -2017,12 +2115,16 @@
       card.dataset.postId = String(p.id);
       let mediaHtml = '';
       if (p.post_type === 'audio' && p.media_url) {
+        const fullAudioUrl = mediaFullUrl(p.media_url);
+        const isPlayingThis = globalAudio.currentUrl === fullAudioUrl && !$('globalAudioEl').paused;
         mediaHtml = `
           <div class="audio-track-header">
             <div class="audio-track-icon">🎵</div>
             <div class="audio-track-title">${escapeHtml(p.title || 'ملف صوتي')}</div>
           </div>
-          <audio src="${mediaFullUrl(p.media_url)}" controls preload="none"></audio>
+          <button type="button" class="track-play-btn ${isPlayingThis ? 'playing' : ''}" data-track-url="${escapeHtml(fullAudioUrl)}" data-track-title="${escapeHtml(p.title || 'زامل')}">
+            ${isPlayingThis ? '⏸ إيقاف مؤقت' : '▶ تشغيل الزامل'}
+          </button>
         `;
       } else if (p.post_type === 'image' && p.media_url) {
         const full = mediaFullUrl(p.media_url);
@@ -2050,9 +2152,16 @@
         ${reactsHtml}
       `;
 
+      card.querySelectorAll('.track-play-btn').forEach((playBtn) => {
+        playBtn.onclick = (e) => {
+          e.stopPropagation();
+          window.__playGlobalAudio(playBtn.dataset.trackUrl, playBtn.dataset.trackTitle);
+        };
+      });
+
       let chPress = null;
       card.addEventListener('pointerdown', (e) => {
-        if (e.target && e.target.tagName === 'AUDIO') return;
+        if (e.target && (e.target.tagName === 'AUDIO' || e.target.classList.contains('track-play-btn'))) return;
         chPress = setTimeout(() => {
           chPress = null;
           showWaEmojiPopup(card, async (emoji) => {
@@ -2148,7 +2257,8 @@
       card.className = 'channel-post-card';
       let body = '';
       if (it.type === 'audio' && it.url) {
-        body = `<div class="audio-track-title" style="margin-bottom:6px;">🎵 ${escapeHtml(it.title)}</div><audio src="${mediaFullUrl(it.url)}" controls preload="none"></audio>`;
+        const fullAudioUrl = mediaFullUrl(it.url);
+        body = `<div class="audio-track-title" style="margin-bottom:6px;">🎵 ${escapeHtml(it.title)}</div><button type="button" class="track-play-btn" data-track-url="${escapeHtml(fullAudioUrl)}" data-track-title="${escapeHtml(it.title)}">▶ تشغيل</button>`;
       } else if (it.type === 'image' && it.url) {
         const full = mediaFullUrl(it.url);
         body = `<img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" /><div>${escapeHtml(it.title)}</div>`;
@@ -2158,6 +2268,9 @@
         body = `<div>${escapeHtml(it.title)}</div>`;
       }
       card.innerHTML = `${body}<div class="msg-time" style="margin-top:4px;">${formatDateTime(it.created_at)}</div>`;
+      card.querySelectorAll('.track-play-btn').forEach((pb) => {
+        pb.onclick = () => window.__playGlobalAudio(pb.dataset.trackUrl, pb.dataset.trackTitle);
+      });
       list.appendChild(card);
     });
   }
@@ -3385,6 +3498,7 @@
     };
 
     setupAuthUI();
+    setupGlobalAudioPlayer();
     setupTabs();
     setupChatsActions();
     setupChannelsTab();
