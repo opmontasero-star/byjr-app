@@ -617,32 +617,51 @@ public class MainActivity extends BridgeActivity {
         public boolean sendNearbyMessage(String targetPager, String messageJson) {
             boolean sent = false;
             try {
-                // 1) Try Bluetooth / Wi-Fi Direct (Google Nearby Connections)
+                byte[] dataBytes = messageJson.getBytes(StandardCharsets.UTF_8);
+                // 1) Direct Bluetooth / Wi-Fi Direct endpoint for targetPager
                 String epId = pagerToEndpoint.get(targetPager);
                 if (epId != null && connectionsClient != null) {
-                    Payload p = Payload.fromBytes(messageJson.getBytes(StandardCharsets.UTF_8));
-                    connectionsClient.sendPayload(epId, p);
+                    connectionsClient.sendPayload(epId, Payload.fromBytes(dataBytes));
                     sent = true;
                 }
-                // 2) Try Local Wi-Fi / Offline Hotspot TCP
+                // 2) Direct Local Wi-Fi / Hotspot TCP for targetPager
                 PeerInfo lanPeer = lanPeers.get(targetPager);
                 if (!sent && lanPeer != null && lanPeer.ipAddress != null) {
-                    final String ip = lanPeer.ipAddress;
-                    final String payload = messageJson;
-                    new Thread(() -> {
-                        try {
-                            Socket s = new Socket(ip, LAN_TCP_PORT);
-                            s.setSoTimeout(4000);
-                            OutputStream os = s.getOutputStream();
-                            os.write(payload.getBytes(StandardCharsets.UTF_8));
-                            os.flush();
-                            s.close();
-                        } catch (Exception ignored) {}
-                    }, "ByjrLanSend").start();
+                    sendLanTcpAsync(lanPeer.ipAddress, dataBytes);
                     sent = true;
+                }
+                // 3) Fallback broadcast to all connected nearby endpoints & LAN peers (recipient filters by target_pager)
+                if (!sent) {
+                    if (connectionsClient != null && !pagerToEndpoint.isEmpty()) {
+                        for (String anyEp : pagerToEndpoint.values()) {
+                            try {
+                                connectionsClient.sendPayload(anyEp, Payload.fromBytes(dataBytes));
+                                sent = true;
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                    for (PeerInfo lp : lanPeers.values()) {
+                        if (lp != null && lp.ipAddress != null) {
+                            sendLanTcpAsync(lp.ipAddress, dataBytes);
+                            sent = true;
+                        }
+                    }
                 }
             } catch (Exception ignored) {}
             return sent;
+        }
+
+        private void sendLanTcpAsync(String ip, byte[] payloadBytes) {
+            new Thread(() -> {
+                try {
+                    Socket s = new Socket(ip, LAN_TCP_PORT);
+                    s.setSoTimeout(4000);
+                    OutputStream os = s.getOutputStream();
+                    os.write(payloadBytes);
+                    os.flush();
+                    s.close();
+                } catch (Exception ignored) {}
+            }, "ByjrLanSend").start();
         }
     }
 

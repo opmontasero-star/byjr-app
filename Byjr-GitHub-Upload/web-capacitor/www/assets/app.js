@@ -1359,18 +1359,48 @@
     } catch {}
   }
 
+  function getConvPeerPager(conv) {
+    if (!conv) return '';
+    if (conv.peer_pager) return String(conv.peer_pager).replace(/\D/g, '');
+    if (conv.peer && conv.peer.pager_number) return String(conv.peer.pager_number).replace(/\D/g, '');
+    const digits = String(conv.subtitle || '').replace(/\D/g, '');
+    return digits.length >= 6 ? digits : '';
+  }
+
   async function loadMessages(convId) {
     const container = $('chatMessagesContainer');
     container.innerHTML = '<div class="empty-state"><p>جاري تحميل الرسائل...</p></div>';
+    const peerPager = getConvPeerPager(state.activeConv);
+    const localNearby = peerPager && state.nearbyChats[peerPager] ? state.nearbyChats[peerPager] : [];
     try {
+      if (!navigator.onLine || state.isOfflineShell) throw new Error('offline');
       const res = await api(`/api/conversations/${convId}/messages`);
       state.messages = res.messages || [];
+      try { localStorage.setItem(`byjr_cache_msgs_${convId}`, JSON.stringify(state.messages.slice(-80))); } catch {}
+      // Merge any unsynced nearby messages with this peer
+      localNearby.forEach((nm) => {
+        if (!state.messages.some((m) => m.id === nm.id)) state.messages.push(nm);
+      });
       container.innerHTML = '';
       state.messages.forEach((m) => appendMessageToUI(m, false));
       updatePinnedMsgBanner();
       container.scrollTop = container.scrollHeight;
-    } catch (err) {
-      showToast(err.message);
+    } catch {
+      let cached = [];
+      try { cached = JSON.parse(localStorage.getItem(`byjr_cache_msgs_${convId}`) || '[]'); } catch {}
+      const merged = cached.slice();
+      localNearby.forEach((nm) => {
+        if (!merged.some((m) => m.id === nm.id)) merged.push(nm);
+      });
+      state.messages = merged;
+      container.innerHTML = '';
+      if (merged.length) {
+        merged.forEach((m) => appendMessageToUI(m, false));
+      } else {
+        container.innerHTML = '<div class="empty-state"><p>📡 ابدأ المراسلة الآن بدون إنترنت</p></div>';
+      }
+      updatePinnedMsgBanner();
+      container.scrollTop = container.scrollHeight;
     }
   }
 
@@ -1759,7 +1789,7 @@
       }, 1500);
     };
 
-    // Send Text (routes automatically: Nearby Bluetooth/Wi-Fi Direct when nearby/offline, Cloud Internet when distant!)
+    // Send Text (routes automatically: Nearby Bluetooth/Wi-Fi Direct/LAN when offline or nearby, Cloud when online!)
     $('messageComposer').onsubmit = async (e) => {
       e.preventDefault();
       if (!state.activeConv) return;
@@ -1767,21 +1797,11 @@
       if (!content) return;
       $('messageInput').value = '';
 
-      // Check if this is a Nearby Offline chat OR if offline & peer is nearby
-      const directPeerPager = state.activeConv.peer_pager || (state.activeConv.subtitle || '').replace(/\s+/g, '');
-      const isPeerNearby = state.activeConv.is_nearby || (
-        (!navigator.onLine || state.isOfflineShell) &&
-        state.nearbyPeers.some((p) => p.pager_number === directPeerPager)
-      );
+      const peerPager = getConvPeerPager(state.activeConv);
+      const isOfflineNow = !navigator.onLine || state.isOfflineShell || !state.ws || state.ws.readyState !== WebSocket.OPEN;
 
-      if (isPeerNearby) {
-        sendNearbyTextMessage(directPeerPager, content);
-        return;
-      }
-
-      if (!navigator.onLine || state.isOfflineShell) {
-        showToast('⚠️ هذا المستخدم بعيد — يحتاج إنترنت لإرسال الرسالة له (القريبون في نفس المكان يعملون بدون نت 📡)');
-        $('messageInput').value = content;
+      if (state.activeConv.is_nearby || isOfflineNow) {
+        sendNearbyTextMessage(peerPager || String(state.activeConv.id), content, state.activeConv.id);
         return;
       }
 
@@ -1793,8 +1813,9 @@
         if (res && res.message) {
           appendMessageToUI(res.message, true);
         }
-      } catch (err) {
-        showToast(err.message);
+      } catch {
+        // If internet dropped mid-send, seamlessly deliver via Nearby P2P without showing an error!
+        sendNearbyTextMessage(peerPager || String(state.activeConv.id), content, state.activeConv.id);
       }
     };
 
@@ -4153,35 +4174,58 @@
     }
   }
 
-  function sendNearbyTextMessage(targetPager, content) {
-    if (!window.ByjrNative || typeof window.ByjrNative.sendNearbyMessage !== 'function') {
-      showToast('⚠️ الإرسال بدون نت متاح فقط داخل تطبيق أندرويد (APK)');
-      return;
+  let pendingNearbyQueue = [];
+
+  function flushPendingNearbyQueue() {
+    if (!pendingNearbyQueue.length) return;
+    const remaining = [];
+    for (const item of pendingNearbyQueue) {
+      let delivered = false;
+      try {
+        if (window.ByjrNative && typeof window.ByjrNative.sendNearbyMessage === 'function') {
+          delivered = !!window.ByjrNative.sendNearbyMessage(item.targetPager, JSON.stringify(item.msg));
+        }
+      } catch {}
+      if (!delivered) remaining.push(item);
     }
+    pendingNearbyQueue = remaining;
+  }
+
+  function sendNearbyTextMessage(targetPager, content, convId = null) {
     const me = state.user || loadNativeProfileFallback() || { pager_number: '000000000', display_name: 'مستخدم بيجر' };
+    const cleanTarget = String(targetPager || '').replace(/\D/g, '') || String(targetPager || '');
     const msg = {
       id: 'nb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       sender_id: 0,
       sender_pager: me.pager_number,
       sender_name: me.display_name,
+      target_pager: cleanTarget,
       content: content,
       msg_type: 'text',
       created_at: new Date().toISOString(),
       is_mine: true,
       is_nearby: true,
     };
-    const ok = window.ByjrNative.sendNearbyMessage(targetPager, JSON.stringify(msg));
-    if (!ok) {
-      showToast('⚠️ هذا المستخدم ابتعد عن النطاق القريب — اقترب منه أو فعّل الإنترنت');
-      return;
-    }
-    if (!state.nearbyChats[targetPager]) state.nearbyChats[targetPager] = [];
-    state.nearbyChats[targetPager].push(msg);
+
+    // Always display immediately in UI and persist locally (never block the user!)
+    if (!state.nearbyChats[cleanTarget]) state.nearbyChats[cleanTarget] = [];
+    state.nearbyChats[cleanTarget].push(msg);
     saveOfflineChats();
 
     const container = $('chatMessagesContainer');
     if (container && container.querySelector('.empty-state')) container.innerHTML = '';
     appendMessageToUI(msg, true);
+
+    let sent = false;
+    if (window.ByjrNative && typeof window.ByjrNative.sendNearbyMessage === 'function') {
+      if (!state.nearbyActive) {
+        try { window.ByjrNative.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff'); state.nearbyActive = true; } catch {}
+      }
+      sent = !!window.ByjrNative.sendNearbyMessage(cleanTarget, JSON.stringify(msg));
+    }
+    if (!sent) {
+      pendingNearbyQueue.push({ targetPager: cleanTarget, msg, convId });
+    }
   }
 
   function setupNearbyMesh() {
@@ -4194,9 +4238,15 @@
           state.nearbyPeers = Array.isArray(evt.peers) ? evt.peers : [];
           if (typeof evt.active === 'boolean') state.nearbyActive = evt.active;
           renderNearbyPanel();
+          if (state.nearbyPeers.length) flushPendingNearbyQueue();
         } else if (evt.type === 'message' && evt.message) {
           const m = evt.message;
-          const peerPager = m.sender_pager || 'unknown';
+          const myPager = String(state.user?.pager_number || '').replace(/\D/g, '');
+          const targetPager = String(m.target_pager || '').replace(/\D/g, '');
+          // Ignore messages addressed specifically to a different nearby user
+          if (targetPager && myPager && targetPager !== myPager) return;
+
+          const peerPager = String(m.sender_pager || 'unknown').replace(/\D/g, '') || 'unknown';
           const incoming = {
             id: m.id || ('nb_' + Date.now()),
             sender_id: 0,
@@ -4213,12 +4263,13 @@
             state.nearbyChats[peerPager].push(incoming);
             saveOfflineChats();
           }
-          if (state.activeConv && state.activeConv.is_nearby && state.activeConv.peer_pager === peerPager) {
+          const openPeerPager = getConvPeerPager(state.activeConv);
+          if (state.activeConv && openPeerPager === peerPager) {
             const container = $('chatMessagesContainer');
             if (container && container.querySelector('.empty-state')) container.innerHTML = '';
             appendMessageToUI(incoming, true);
           } else {
-            showToast(`📡 رسالة قريبة بدون نت من ${incoming.sender_name}: ${incoming.content.slice(0, 40)}`);
+            showToast(`📡 ${incoming.sender_name}: ${incoming.content.slice(0, 40)}`);
           }
         }
       } catch {}
