@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="/assets/styles.css?v=1.6.0" />
+  <link rel="stylesheet" href="/assets/styles.css?v=1.7.0" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -371,6 +371,13 @@
     </nav>
   </main>
 
+  <!-- Desktop Split-Pane Empty Welcome Canvas (Telegram Desktop style on PC >= 900px) -->
+  <div id="desktopWelcomePane" class="desktop-welcome-pane hidden">
+    <img src="/assets/logo.jpg" alt="بيجر Byjr" class="brand-logo" style="width:96px;height:96px;" />
+    <h2>بيجر • Byjr</h2>
+    <p class="muted">اختر محادثة أو قناة من القائمة للبدء في المراسلة أو الاستماع</p>
+  </div>
+
   <!-- ========================================================= -->
   <!-- FULLSCREEN CHAT ROOM VIEW -->
   <!-- ========================================================= -->
@@ -652,6 +659,6 @@
     <img id="lightboxImg" class="lightbox-img" alt="صورة" />
   </div>
 
-  <script src="/assets/app.js?v=1.6.0"></script>
+  <script src="/assets/app.js?v=1.7.0"></script>
 </body>
 </html>

@@ -1466,19 +1466,91 @@ html[data-theme="light"] .tab-container {
 }
 .track-menu-btn:hover { background: rgba(14, 165, 255, 0.28); }
 
-/* Sleek Responsive Desktop / Laptop App Mode */
-@media (min-width: 860px) {
+/* ==========================================================================
+   TRUE TELEGRAM DESKTOP SPLIT-PANE LAYOUT (PC / Laptop >= 900px)
+   ========================================================================== */
+.desktop-welcome-pane { display: none; }
+
+@media (min-width: 900px) {
   body {
-    background: radial-gradient(circle at 20% 20%, rgba(14, 165, 255, 0.16), transparent 45%),
-                radial-gradient(circle at 80% 80%, rgba(37, 99, 235, 0.18), transparent 45%),
-                #020718;
+    background: #040b24;
+    overflow: hidden;
   }
-  .app-shell, .fullscreen-view {
-    max-width: 780px;
-    box-shadow: 0 24px 64px rgba(0, 8, 36, 0.78);
+
+  /* Sidebar (Right side in RTL, 380px wide, full height 100dvh) */
+  .app-shell {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: 390px;
+    max-width: 390px;
+    height: 100dvh;
+    margin: 0;
+    border-left: 1px solid var(--border);
+    border-right: none;
+    box-shadow: none;
+    z-index: 100;
   }
+  html[dir="ltr"] .app-shell {
+    left: 0;
+    right: auto;
+    border-right: 1px solid var(--border);
+    border-left: none;
+  }
+
+  /* Empty Welcome Canvas filling the remaining ~75% of screen (Left side in RTL) */
+  .desktop-welcome-pane {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 390px;
+    bottom: 0;
+    background: #061438 url('/assets/chat-doodle-byjr.svg') repeat;
+    background-size: 300px 300px;
+    z-index: 50;
+    text-align: center;
+  }
+  html[dir="ltr"] .desktop-welcome-pane {
+    left: 390px;
+    right: 0;
+  }
+  /* Hide welcome pane when on auth screen */
+  body:has(#authScreen:not(.hidden)) .desktop-welcome-pane {
+    display: none !important;
+  }
+
+  /* Chat Room, Channel Room, Dialer, Profile Media open SIDE-BY-SIDE in the main left pane! */
+  .fullscreen-view {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 390px;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    border: none;
+    z-index: 250;
+  }
+  html[dir="ltr"] .fullscreen-view {
+    left: 390px;
+    right: 0;
+  }
+
+  /* Slim Top Audio Bar sits neatly inside the main right/left chat pane */
   .mini-audio-bar {
-    max-width: 756px;
+    left: calc((100vw - 390px) / 2);
+    max-width: 560px;
+  }
+  html[dir="ltr"] .mini-audio-bar {
+    left: calc(390px + (100vw - 390px) / 2);
   }
 }
 
