@@ -686,6 +686,36 @@ def init_db() -> None:
                     ("/assets/channel-masirah-live.jpg", ch_masirah_live["id"]),
                 )
 
+            # Ensure official verified channel "برنامج رجال الله" exists (auto-synced audio lessons from @Hassen_Al_hadi)
+            ch_rijal = conn.execute(
+                "SELECT id FROM channels WHERE title = ?", ("برنامج رجال الله",)
+            ).fetchone()
+            if not ch_rijal:
+                cur_cr = conn.execute(
+                    """
+                    INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        "برنامج رجال الله",
+                        "القناة الرسمية لبرنامج رجال الله — الدروس الصوتية اليومية للأستاذ حسن الهادي (@Hassen_Al_hadi)",
+                        "/assets/channel-rijal-allah.jpg",
+                        "#1e3a4c",
+                        owner_row["id"],
+                        now,
+                    ),
+                )
+                cr_id = cur_cr.lastrowid
+                conn.execute(
+                    "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+                    (cr_id, owner_row["id"], now),
+                )
+            else:
+                conn.execute(
+                    "UPDATE channels SET is_verified = 1, avatar_url = ? WHERE id = ?",
+                    ("/assets/channel-rijal-allah.jpg", ch_rijal["id"]),
+                )
+
         # Automatic Admin Bot Changelog Broadcast whenever APP_VERSION changes
         ver_row = conn.execute("SELECT value FROM app_meta WHERE key = 'announced_version'").fetchone()
         if not ver_row or ver_row["value"] != APP_VERSION:

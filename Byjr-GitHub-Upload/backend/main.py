@@ -598,7 +598,7 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-04"
+APP_BUILD = "20261227-05"
 
 
 @app.get("/api/health")
@@ -2894,10 +2894,201 @@ async def _telegram_channels_sync_loop():
         await asyncio.sleep(60)
 
 
+# --- Telegram Media-Only Auto-Sync (Telethon MTProto for @Hassen_Al_hadi & @zwamlAllaitth) ---
+TELEGRAM_MEDIA_CHANNELS = [
+    # (Byjr channel title, Telegram username, allowed media kinds, initial/recent audio-video count)
+    ("برنامج رجال الله", "Hassen_Al_hadi", {"audio"}, 10),
+    ("زوامل عيسى الليث", "zwamlAllaitth", {"audio", "video"}, 15),
+]
+_tg_client = None
+_tg_client_lock = asyncio.Lock()
+
+
+async def _get_tg_media_client():
+    global _tg_client
+    api_id_raw = os.getenv("TG_API_ID", "").strip()
+    api_hash = os.getenv("TG_API_HASH", "").strip()
+    session_str = os.getenv("TG_SESSION_STRING", "").strip()
+    if not (api_id_raw and api_hash and session_str):
+        return None
+    async with _tg_client_lock:
+        if _tg_client is not None and _tg_client.is_connected():
+            return _tg_client
+        from telethon import TelegramClient
+        from telethon.sessions import StringSession
+        client = TelegramClient(StringSession(session_str), int(api_id_raw), api_hash)
+        await client.connect()
+        if not await client.is_user_authorized():
+            await client.disconnect()
+            return None
+        _tg_client = client
+        return _tg_client
+
+
+def _classify_tg_media(msg):
+    """Return ('audio'|'video', title, size, mime) or None for text-only / non-matching messages."""
+    doc = getattr(msg, "document", None)
+    if not doc:
+        return None
+    mime = (getattr(doc, "mime_type", "") or "").lower()
+    fname = ""
+    title_attr = ""
+    for attr in getattr(doc, "attributes", []) or []:
+        cls_name = attr.__class__.__name__
+        if cls_name == "DocumentAttributeFilename":
+            fname = getattr(attr, "file_name", "") or ""
+        elif cls_name == "DocumentAttributeAudio":
+            t = (getattr(attr, "title", "") or "").strip()
+            p = (getattr(attr, "performer", "") or "").strip()
+            if t:
+                title_attr = f"{t} - {p}" if p and p not in t else t
+    kind = None
+    if mime.startswith("audio/") or fname.lower().endswith((".mp3", ".ogg", ".m4a", ".wav", ".opus", ".aac")):
+        kind = "audio"
+    elif mime.startswith("video/") or fname.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
+        kind = "video"
+    if not kind:
+        return None
+    clean_fname = re.sub(r"\.[a-z0-9]{2,5}$", "", fname, flags=re.I).strip() if fname else ""
+    caption = (getattr(msg, "message", "") or "").strip()
+    first_line = caption.splitlines()[0].strip() if caption else ""
+    title = title_attr or clean_fname or first_line or (f"درس صوتي #{msg.id}" if kind == "audio" else f"فيديو #{msg.id}")
+    return kind, title[:180], int(getattr(doc, "size", 0) or 0), mime or ("audio/mpeg" if kind == "audio" else "video/mp4")
+
+
+async def sync_telegram_media_channels_once() -> int:
+    client = await _get_tg_media_client()
+    if not client:
+        return 0
+    inserted = 0
+    for ch_title, tg_user, allowed_kinds, target_count in TELEGRAM_MEDIA_CHANNELS:
+        try:
+            conn = get_conn()
+            try:
+                ch = conn.execute("SELECT id, owner_id FROM channels WHERE title = ?", (ch_title,)).fetchone()
+                if not ch:
+                    continue
+                existing_ext = {
+                    r["external_id"]
+                    for r in conn.execute(
+                        "SELECT external_id FROM channel_posts WHERE channel_id = ? AND external_id != ''",
+                        (ch["id"],),
+                    ).fetchall()
+                }
+            finally:
+                conn.close()
+
+            matched = []
+            async for msg in client.iter_messages(tg_user, limit=80):
+                info = _classify_tg_media(msg)
+                if not info:
+                    continue
+                kind, title, size, _mime = info
+                if kind not in allowed_kinds:
+                    continue
+                ext_id = f"tgm:{tg_user}:{msg.id}"
+                matched.append((msg, kind, title, size, ext_id))
+                if len(matched) >= target_count:
+                    break
+
+            matched.reverse()  # oldest -> newest so latest appears at bottom
+            new_rows = [m for m in matched if m[4] not in existing_ext]
+            if not new_rows:
+                continue
+
+            conn = get_conn()
+            try:
+                for msg, kind, title, size, ext_id in new_rows:
+                    media_url = f"/api/tg/media/{tg_user}/{msg.id}"
+                    dt = msg.date.astimezone(timezone.utc).isoformat() if getattr(msg, "date", None) else utc_now()
+                    content = (getattr(msg, "message", "") or "").strip() if kind == "video" else ""
+                    conn.execute(
+                        """
+                        INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, media_url, media_size, external_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (ch["id"], ch["owner_id"], kind, title, content, media_url, size, ext_id, dt),
+                    )
+                    inserted += 1
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            continue
+    return inserted
+
+
+async def _telegram_media_sync_loop():
+    await asyncio.sleep(6)
+    while True:
+        try:
+            await sync_telegram_media_channels_once()
+        except Exception:
+            pass
+        await asyncio.sleep(180)
+
+
+@app.get("/api/tg/media/{tg_username}/{msg_id}")
+async def stream_telegram_media(tg_username: str, msg_id: int, request: Request, download: int = 0):
+    allowed_users = {u for _, u, _, _ in TELEGRAM_MEDIA_CHANNELS}
+    if tg_username not in allowed_users:
+        raise HTTPException(status_code=403, detail="Channel not allowed")
+    client = await _get_tg_media_client()
+    if not client:
+        raise HTTPException(status_code=503, detail="Telegram media sync not configured")
+    msg = await client.get_messages(tg_username, ids=msg_id)
+    if not msg or not getattr(msg, "document", None):
+        raise HTTPException(status_code=404, detail="Media not found")
+    info = _classify_tg_media(msg)
+    if not info:
+        raise HTTPException(status_code=404, detail="Not audio/video")
+    kind, title, total_size, mime = info
+    ext = ".mp4" if kind == "video" else (".ogg" if "ogg" in mime else ".mp3")
+    safe_name = urllib.parse.quote(f"{title}{ext}")
+
+    range_hdr = request.headers.get("range", "")
+    start = 0
+    end = total_size - 1 if total_size > 0 else 0
+    status_code = 200
+    if range_hdr.startswith("bytes=") and total_size > 0:
+        parts = range_hdr[6:].split("-", 1)
+        if parts[0].isdigit():
+            start = int(parts[0])
+        if len(parts) > 1 and parts[1].isdigit():
+            end = min(int(parts[1]), total_size - 1)
+        status_code = 206
+
+    async def _gen():
+        remaining = (end - start + 1) if total_size > 0 else None
+        async for chunk in client.iter_download(msg.document, offset=start, request_size=262144):
+            if remaining is not None:
+                if remaining <= 0:
+                    break
+                if len(chunk) > remaining:
+                    chunk = chunk[:remaining]
+                remaining -= len(chunk)
+            yield chunk
+
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=86400",
+    }
+    if total_size > 0:
+        if status_code == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{total_size}"
+            headers["Content-Length"] = str(end - start + 1)
+        else:
+            headers["Content-Length"] = str(total_size)
+    if download:
+        headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{safe_name}"
+    return StreamingResponse(_gen(), status_code=status_code, media_type=mime, headers=headers)
+
+
 @app.on_event("startup")
 async def _start_background_scheduler():
     asyncio.create_task(_scheduled_messages_loop())
     asyncio.create_task(_telegram_channels_sync_loop())
+    asyncio.create_task(_telegram_media_sync_loop())
 
 
 # --- Stories / Statuses (24h — Contacts Only + Reactions & Like Replies) ---
