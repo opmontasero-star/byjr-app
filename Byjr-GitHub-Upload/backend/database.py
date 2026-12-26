@@ -44,14 +44,13 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "1.9.8"
+APP_VERSION = "2.0.0"
 APP_CHANGELOG = (
-    "🚀 تحديث بيجر التلقائي (الإصدار 1.9.7)!\n\n"
+    "🎙️ تحديث بيجر الجديد (الإصدار 2.0.0) — افتتاح قناة «زوامل سالم المسعودي» الموثّقة! ✅\n\n"
     "✨ الجديد الآن:\n"
-    "• 🔄 نظام التحديث التلقائي الفوري: أي إصلاح أو ميزة جديدة تصل وتُطبّق تلقائياً داخل التطبيق خلال ثوانٍ دون الحاجة لإعادة تحميل نسخة جديدة.\n"
-    "• 📡 فتح التطبيق والمراسلة بدون إنترنت للقريبين في نفس المكان بسلاسة تامة (بدون رسائل خطأ اتصال وبدون شريط أحمر).\n"
-    "• 😍 تفاعل إيموجي واحد لكل مستخدم بأسلوب واتساب (استبدال تلقائي عند اختيار إيموجي آخر).\n"
-    "• 📞 مكالمات صوتية وفيديو مشفّرة بمحرك صوت مزدوج فائق الوضوح 💙"
+    "• 🎵 إضافة القناة الرسمية الموثّقة «زوامل سالم المسعودي» في تبويب القنوات بصورة عالية الدقة مع جميع الزوامل الصوتية جاهزة للاستماع في الخلفية والتحميل المباشر!\n"
+    "• 📡 تحسين محرك المراسلة بدون إنترنت للقريبين في نفس المكان (بلوتوث + Wi-Fi Direct + شبكة محلية).\n"
+    "• 🔄 التحديث التلقائي المباشر لجميع المستخدمين دون الحاجة لتحميل ملفات إضافية 💙"
 )
 
 DB_PATH = DATA_DIR / "pager.db"
@@ -489,6 +488,60 @@ def init_db() -> None:
                                 VALUES (?, ?, 'audio', ?, '', ?, ?, ?)
                                 """,
                                 (ch_id, owner_row["id"], title, proxy_url, size, now),
+                            )
+                except Exception:
+                    pass
+
+            # Ensure official verified channel "زوامل سالم المسعودي" exists and is seeded with all real MP3s
+            ch_salem = conn.execute("SELECT id FROM channels WHERE title = ?", ("زوامل سالم المسعودي",)).fetchone()
+            if not ch_salem:
+                cur_cs = conn.execute(
+                    """
+                    INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        "زوامل سالم المسعودي",
+                        "القناة الرسمية الموثّقة لزوامل المنشد سالم المسعودي على تطبيق بيجر",
+                        "/assets/channel-salem.jpg",
+                        "#0ea5ff",
+                        owner_row["id"],
+                        now,
+                    ),
+                )
+                cs_id = cur_cs.lastrowid
+                conn.execute(
+                    "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+                    (cs_id, owner_row["id"], now),
+                )
+            else:
+                cs_id = ch_salem["id"]
+                conn.execute(
+                    "UPDATE channels SET is_verified = 1, avatar_url = ? WHERE id = ?",
+                    ("/assets/channel-salem.jpg", cs_id),
+                )
+
+            salem_catalog = BASE_DIR / "salem_catalog.json"
+            if salem_catalog.exists():
+                try:
+                    s_tracks = json.loads(salem_catalog.read_text(encoding="utf-8"))
+                    s_existing = {
+                        r["media_url"]
+                        for r in conn.execute(
+                            "SELECT media_url FROM channel_posts WHERE channel_id = ?", (cs_id,)
+                        ).fetchall()
+                    }
+                    for tr in s_tracks:
+                        proxy_url = tr.get("url", "")
+                        title = tr.get("title", "زامل")
+                        size = int(tr.get("size", 0) or 0)
+                        if proxy_url and proxy_url not in s_existing:
+                            conn.execute(
+                                """
+                                INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, media_url, media_size, created_at)
+                                VALUES (?, ?, 'audio', ?, '', ?, ?, ?)
+                                """,
+                                (cs_id, owner_row["id"], title, proxy_url, size, now),
                             )
                 except Exception:
                     pass

@@ -1,0 +1,51 @@
+[
+  {
+    "index": 1,
+    "title": "404609879 (2)",
+    "asset": "salem_001.mp3",
+    "url": "/api/audio/salem_001.mp3",
+    "size": 7926002
+  },
+  {
+    "index": 2,
+    "title": "404609879",
+    "asset": "salem_002.mp3",
+    "url": "/api/audio/salem_002.mp3",
+    "size": 8893019
+  },
+  {
+    "index": 3,
+    "title": "MIX زامل ياولد زايد",
+    "asset": "salem_003.mp3",
+    "url": "/api/audio/salem_003.mp3",
+    "size": 2931789
+  },
+  {
+    "index": 4,
+    "title": "MIXزامل رجال الملحمة سالم المسعودي",
+    "asset": "salem_004.mp3",
+    "url": "/api/audio/salem_004.mp3",
+    "size": 5303254
+  },
+  {
+    "index": 5,
+    "title": "خصنا الرحمن معتمد",
+    "asset": "salem_005.mp3",
+    "url": "/api/audio/salem_005.mp3",
+    "size": 5711724
+  },
+  {
+    "index": 6,
+    "title": "مشاة الحرايب 40 (1)",
+    "asset": "salem_006.mp3",
+    "url": "/api/audio/salem_006.mp3",
+    "size": 8307430
+  },
+  {
+    "index": 7,
+    "title": "نداء مسلم عيسى الليث محمد المحفدي",
+    "asset": "salem_007.mp3",
+    "url": "/api/audio/salem_007.mp3",
+    "size": 7686018
+  }
+]
