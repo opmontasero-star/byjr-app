@@ -2922,6 +2922,74 @@ def lookup_user_by_handle_or_number(q: str = Query(..., min_length=2), user: sql
         conn.close()
 
 
+# --- Global Full-Text Message Search across all user conversations ---
+@app.get("/api/search/messages")
+def search_all_messages(
+    q: str = Query(..., min_length=1, max_length=200),
+    limit: int = Query(default=40, ge=1, le=80),
+    user: sqlite3.Row = Depends(current_user),
+):
+    term = q.strip()
+    if not term:
+        return {"results": []}
+    conn = get_conn()
+    try:
+        now_iso = utc_now()
+        contact_map = get_contact_name_map(conn, user["id"])
+        rows = conn.execute(
+            """
+            SELECT m.id, m.conversation_id, m.sender_id, m.content, m.msg_type, m.created_at,
+                   u.display_name AS sender_name, c.type AS conv_type, c.title AS conv_title, c.avatar_color AS conv_color
+            FROM messages m
+            JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = ?
+            JOIN conversations c ON c.id = m.conversation_id
+            LEFT JOIN users u ON u.id = m.sender_id
+            LEFT JOIN message_user_state mus ON mus.message_id = m.id AND mus.user_id = ?
+            WHERE COALESCE(mus.is_deleted_for_me, 0) = 0
+              AND (m.expires_at IS NULL OR m.expires_at > ?)
+              AND LOWER(m.content) LIKE LOWER(?)
+            ORDER BY m.id DESC
+            LIMIT ?
+            """,
+            (user["id"], user["id"], now_iso, f"%{term}%", limit),
+        ).fetchall()
+
+        results = []
+        for r in rows:
+            conv_title = r["conv_title"] or ""
+            conv_color = r["conv_color"] or "#0ea5ff"
+            if r["conv_type"] == "self":
+                conv_title = "الرسائل الشخصية"
+            elif r["conv_type"] == "direct":
+                other = conn.execute(
+                    """
+                    SELECT u.id, u.display_name, u.avatar_color
+                    FROM conversation_members cm2
+                    JOIN users u ON u.id = cm2.user_id
+                    WHERE cm2.conversation_id = ? AND cm2.user_id != ?
+                    LIMIT 1
+                    """,
+                    (r["conversation_id"], user["id"]),
+                ).fetchone()
+                if other:
+                    conv_title = contact_map.get(other["id"], other["display_name"])
+                    conv_color = other["avatar_color"] or conv_color
+            results.append(
+                {
+                    "message_id": r["id"],
+                    "conversation_id": r["conversation_id"],
+                    "conversation_title": conv_title or "محادثة",
+                    "conversation_color": conv_color,
+                    "sender_name": "أنت" if r["sender_id"] == user["id"] else contact_map.get(r["sender_id"], r["sender_name"] or "مستخدم"),
+                    "content": r["content"] or "",
+                    "created_at": r["created_at"],
+                }
+            )
+        return {"results": results}
+    finally:
+        conn.close()
+
+
 # --- Active Devices & Sessions Manager ---
 @app.get("/api/sessions")
 def list_my_sessions(user: sqlite3.Row = Depends(current_user), authorization: Optional[str] = Header(default=None)):

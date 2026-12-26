@@ -2132,3 +2132,29 @@ html[data-theme="light"] .tab-container {
   color: #fff;
   font-size: 13.5px;
 }
+
+
+/* ==========================================================================
+   v2.3.1 GLOBAL FULL-TEXT MESSAGE SEARCH & JUMP HIGHLIGHT
+   ========================================================================== */
+.search-section-header {
+  padding: 8px 16px 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #38bdf8;
+  letter-spacing: 0.2px;
+}
+.search-mark {
+  background: rgba(14, 165, 255, 0.35);
+  color: #fff;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+@keyframes msgJumpFlash {
+  0%, 100% { box-shadow: none; }
+  30%, 70% { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.85); transform: scale(1.02); }
+}
+.msg-jump-flash .msg-bubble {
+  animation: msgJumpFlash 1.4s ease-in-out;
+}

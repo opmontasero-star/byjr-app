@@ -9,7 +9,7 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.3.0';
+  const CLIENT_VERSION = '2.3.1';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -1188,8 +1188,94 @@
     $('selectedCountLabel').textContent = `${count} محدد`;
   }
 
+  let globalSearchTimer = null;
+  let globalSearchSeq = 0;
+
+  function highlightMatchHtml(text, term) {
+    const safeText = escapeHtml(text || '');
+    const safeTerm = escapeHtml(term || '');
+    if (!safeTerm) return safeText;
+    try {
+      const re = new RegExp(`(${safeTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      return safeText.replace(re, '<mark class="search-mark">$1</mark>');
+    } catch {
+      return safeText;
+    }
+  }
+
+  async function runGlobalMessageSearch(rawQuery) {
+    const box = $('globalMsgSearchResults');
+    if (!box) return;
+    const q = (rawQuery || '').trim();
+    if (!q) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    const seq = ++globalSearchSeq;
+    try {
+      const res = await api(`/api/search/messages?q=${encodeURIComponent(q)}`);
+      if (seq !== globalSearchSeq) return;
+      const items = res.results || [];
+      if (!items.length) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      // Hide empty-state banner if we found matching messages even when no chat title matched
+      $('chatsEmpty').classList.add('hidden');
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="search-section-header">🔎 الرسائل المطابقة (${items.length})</div>`;
+      items.forEach((m) => {
+        const row = document.createElement('div');
+        row.className = 'list-row';
+        const snippet = m.content.length > 110 ? m.content.slice(0, 110) + '…' : m.content;
+        row.innerHTML = `
+          <div class="avatar" style="background-color:${escapeHtml(m.conversation_color || '#0ea5ff')};">${escapeHtml((m.conversation_title || 'م').charAt(0))}</div>
+          <div class="row-content">
+            <div class="row-top">
+              <span class="row-title">${escapeHtml(m.conversation_title)}</span>
+              <span class="row-time">${escapeHtml(formatTime(m.created_at))}</span>
+            </div>
+            <div class="row-sub"><strong>${escapeHtml(m.sender_name)}:</strong> ${highlightMatchHtml(snippet, q)}</div>
+          </div>
+        `;
+        row.onclick = async () => {
+          const conv = state.conversations.find((c) => c.id === m.conversation_id) || {
+            id: m.conversation_id,
+            type: 'direct',
+            title: m.conversation_title,
+            subtitle: '',
+            avatar_color: m.conversation_color || '#0ea5ff',
+            avatar_url: '',
+            is_online: false,
+          };
+          await openChatRoom(conv);
+          setTimeout(() => {
+            const target = document.querySelector(`.msg-wrap[data-msg-id="${m.message_id}"]`);
+            if (target) {
+              target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              target.classList.add('msg-jump-flash');
+              setTimeout(() => target.classList.remove('msg-jump-flash'), 1600);
+            }
+          }, 180);
+        };
+        box.appendChild(row);
+      });
+    } catch {}
+  }
+
   function setupChatsActions() {
-    $('chatsSearchInput').oninput = renderConversations;
+    $('chatsSearchInput').oninput = () => {
+      renderConversations();
+      clearTimeout(globalSearchTimer);
+      const val = $('chatsSearchInput').value;
+      if (!val.trim()) {
+        runGlobalMessageSearch('');
+      } else {
+        globalSearchTimer = setTimeout(() => runGlobalMessageSearch(val), 160);
+      }
+    };
 
     // Three-dot menu
     $('chatsMenuBtn').onclick = (e) => {
