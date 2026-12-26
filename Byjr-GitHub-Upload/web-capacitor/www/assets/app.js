@@ -2631,7 +2631,102 @@
         $('floatingLivePlayer').classList.remove('minimized');
       }
       if ($('liveQualityMenu')) $('liveQualityMenu').classList.add('hidden');
+      if ($('restoreHiddenLiveBtn')) $('restoreHiddenLiveBtn').classList.add('hidden');
     } catch {}
+  }
+
+  function makeFloatingLiveDraggable(playerBox) {
+    if (!playerBox || playerBox.dataset.dragBound) return;
+    playerBox.dataset.dragBound = '1';
+    let dragging = false;
+    let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+    const onDown = (e) => {
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      const onBar = e.target && e.target.closest && e.target.closest('.live-footer-bar');
+      const isMini = playerBox.classList.contains('minimized');
+      if (!onBar && !isMini) return;
+      dragging = true;
+      const rect = playerBox.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      playerBox.style.transition = 'none';
+      playerBox.style.transform = 'none';
+      playerBox.style.right = 'auto';
+      playerBox.style.bottom = 'auto';
+      playerBox.style.left = `${origLeft}px`;
+      playerBox.style.top = `${origTop}px`;
+      try { playerBox.setPointerCapture(e.pointerId); } catch {}
+    };
+    const onMove = (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      const maxX = Math.max(8, window.innerWidth - playerBox.offsetWidth - 8);
+      const maxY = Math.max(8, window.innerHeight - playerBox.offsetHeight - 8);
+      playerBox.style.left = `${Math.max(8, Math.min(maxX, origLeft + dx))}px`;
+      playerBox.style.top = `${Math.max(8, Math.min(maxY, origTop + dy))}px`;
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      playerBox.style.transition = '';
+    };
+    playerBox.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  async function downloadMediaToDevice(rawUrl, fileName, label = 'الملف') {
+    const fullUrl = rawUrl.startsWith('http') ? rawUrl : `${apiBase()}${rawUrl}`;
+    const safeName = (fileName || 'Byjr-File').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Byjr-File';
+    // 1) Native Android DownloadManager (saves directly into /Downloads with OS notification!)
+    if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
+      const ok = window.ByjrNative.downloadFile(fullUrl, safeName);
+      if (ok) {
+        showToast(`⬇️ جاري تنزيل «${label}» في مجلد التنزيلات (Downloads)`);
+        return;
+      }
+    }
+    // 2) Native Windows Desktop downloader -> C:\Users\...\Downloads
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.downloadFile === 'function') {
+      showToast(`⏳ جاري تنزيل «${label}» إلى مجلد التنزيلات...`);
+      try {
+        const saved = await window.pywebview.api.downloadFile(fullUrl, safeName);
+        if (saved) { showToast(`✅ تم حفظ «${label}» في مجلد التنزيلات`); return; }
+      } catch {}
+    }
+    // 3) Android browser / older APK: open in external browser/system downloader
+    if (/Android/i.test(navigator.userAgent || '')) {
+      const a = document.createElement('a');
+      a.href = fullUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`⬇️ جاري فتح تنزيل «${label}»...`);
+      return;
+    }
+    // 4) Desktop Web Browser real Blob save
+    showToast(`⏳ جاري تنزيل «${label}»...`);
+    try {
+      const resp = await fetch(fullUrl);
+      if (!resp.ok) throw new Error('err');
+      const blob = await resp.blob();
+      const bUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = bUrl;
+      a.download = safeName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(bUrl), 15000);
+    } catch {
+      window.open(fullUrl, '_blank');
+    }
   }
 
   function loadHlsScript() {
@@ -2652,6 +2747,8 @@
     if (!playerBox || !video) return;
     playerBox.classList.remove('hidden');
     playerBox.classList.remove('minimized');
+    if ($('restoreHiddenLiveBtn')) $('restoreHiddenLiveBtn').classList.add('hidden');
+    makeFloatingLiveDraggable(playerBox);
     if ($('channelLiveMiniBtn')) $('channelLiveMiniBtn').textContent = '🗕';
     if (liveStreamActive && activeLiveHls && activeLiveChannelKey === mode) return;
 
@@ -2677,6 +2774,21 @@
         speedIdx = (speedIdx + 1) % speeds.length;
         video.playbackRate = speeds[speedIdx];
         $('channelLiveSpeedBtn').textContent = `${speeds[speedIdx]}×`;
+      };
+    }
+    if ($('channelLiveHideBtn')) {
+      $('channelLiveHideBtn').onclick = (e) => {
+        e.stopPropagation();
+        playerBox.classList.add('hidden');
+        if ($('liveQualityMenu')) $('liveQualityMenu').classList.add('hidden');
+        if ($('restoreHiddenLiveBtn')) {
+          $('restoreHiddenLiveBtn').classList.remove('hidden');
+          $('restoreHiddenLiveBtn').onclick = () => {
+            playerBox.classList.remove('hidden');
+            $('restoreHiddenLiveBtn').classList.add('hidden');
+          };
+        }
+        showToast('🔴 تم إخفاء نافذة البث — البث مستمر في الخلفية');
       };
     }
     if ($('channelLiveMiniBtn')) {
@@ -2997,9 +3109,16 @@
         `;
       } else if (p.post_type === 'image' && p.media_url) {
         const full = mediaFullUrl(p.media_url);
-        mediaHtml = `<img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" />`;
+        mediaHtml = `
+          <img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" />
+          <div><button type="button" class="ch-media-dl-btn" data-ch-dl-url="${escapeHtml(full)}" data-ch-dl-name="Byjr-Photo-${p.id}.jpg">⬇️ تنزيل الصورة</button></div>
+        `;
       } else if (p.post_type === 'video' && p.media_url) {
-        mediaHtml = `<video src="${mediaFullUrl(p.media_url)}" class="msg-media-video" controls playsinline></video>`;
+        const fullV = mediaFullUrl(p.media_url);
+        mediaHtml = `
+          <video src="${fullV}" class="msg-media-video" controls playsinline></video>
+          <div><button type="button" class="ch-media-dl-btn" data-ch-dl-url="${escapeHtml(fullV)}" data-ch-dl-name="Byjr-Video-${p.id}.mp4">⬇️ تنزيل الفيديو</button></div>
+        `;
       } else if (p.title) {
         mediaHtml = `<div class="audio-track-title" style="margin-bottom:6px;">${escapeHtml(p.title)}</div>`;
       }
@@ -3048,6 +3167,13 @@
         });
       });
 
+      card.querySelectorAll('.ch-media-dl-btn').forEach((dlBtn) => {
+        dlBtn.onclick = (e) => {
+          e.stopPropagation();
+          downloadMediaToDevice(dlBtn.dataset.chDlUrl, dlBtn.dataset.chDlName, 'الوسائط');
+        };
+      });
+
       card.querySelectorAll('.track-menu-btn').forEach((menuBtn) => {
         menuBtn.onclick = (e) => {
           e.stopPropagation();
@@ -3067,46 +3193,7 @@
           );
           $('tmDownloadBtn').onclick = async () => {
             closeModal();
-            // 1) Native Android DownloadManager -> saves REAL .mp3 directly to phone Downloads folder!
-            if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
-              const ok = window.ByjrNative.downloadFile(fullDlUrl, safeFileName);
-              if (ok) {
-                showToast(`⬇️ جاري تنزيل «${title}» في مجلد التنزيلات (Downloads)`);
-                return;
-              }
-            }
-            // 2) Windows Desktop native downloader -> saves REAL .mp3 directly to C:\Users\...\Downloads!
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.downloadFile === 'function') {
-              showToast(`⏳ جاري تنزيل «${title}» إلى مجلد التنزيلات...`);
-              try {
-                const resPath = await window.pywebview.api.downloadFile(fullDlUrl, safeFileName);
-                if (resPath) { showToast(`✅ تم حفظ الزامل في التنزيلات: ${safeFileName}`); return; }
-              } catch {}
-            }
-            // 3) Android WebView / Mobile Browser fallback: hand off directly to OS download handler (never fake blob success!)
-            const isAndroidUa = /Android/i.test(navigator.userAgent || '');
-            if (isAndroidUa) {
-              showToast(`⬇️ جاري فتح التنزيل لـ «${title}»...`);
-              window.location.href = fullDlUrl;
-              return;
-            }
-            // 4) Desktop Web Browser real Blob save
-            showToast(`⏳ جاري تنزيل «${title}»...`);
-            try {
-              const resp = await fetch(fullDlUrl);
-              if (!resp.ok) throw new Error('download_failed');
-              const blob = await resp.blob();
-              const blobUrl = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = blobUrl;
-              a.download = safeFileName;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
-            } catch {
-              window.open(fullDlUrl, '_blank');
-            }
+            downloadMediaToDevice(fullDlUrl, safeFileName, title);
           };
           $('tmPlayBtn').onclick = () => {
             closeModal();
