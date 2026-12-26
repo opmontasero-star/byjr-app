@@ -1438,6 +1438,50 @@ html[data-theme="light"] .tab-container {
 }
 .more-emoji-btn:active { transform: scale(1.25); background: rgba(14, 165, 255, 0.25); }
 
+/* Track 3-dot Menu */
+.audio-track-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  position: relative;
+}
+.audio-track-header .audio-track-title {
+  flex: 1;
+  min-width: 0;
+}
+.track-menu-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6f3ff;
+  font-size: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.track-menu-btn:hover { background: rgba(14, 165, 255, 0.28); }
+
+/* Sleek Responsive Desktop / Laptop App Mode */
+@media (min-width: 860px) {
+  body {
+    background: radial-gradient(circle at 20% 20%, rgba(14, 165, 255, 0.16), transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(37, 99, 235, 0.18), transparent 45%),
+                #020718;
+  }
+  .app-shell, .fullscreen-view {
+    max-width: 780px;
+    box-shadow: 0 24px 64px rgba(0, 8, 36, 0.78);
+  }
+  .mini-audio-bar {
+    max-width: 756px;
+  }
+}
+
 /* Global Persistent Floating Mini Audio Player */
 .mini-audio-bar {
   position: fixed;

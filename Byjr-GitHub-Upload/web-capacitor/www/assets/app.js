@@ -2150,6 +2150,7 @@
           <div class="audio-track-header">
             <div class="audio-track-icon">🎵</div>
             <div class="audio-track-title">${escapeHtml(p.title || 'ملف صوتي')}</div>
+            <button type="button" class="track-menu-btn" data-track-menu-url="${escapeHtml(fullAudioUrl)}" data-track-menu-title="${escapeHtml(p.title || 'زامل')}" title="خيارات الزامل">⋮</button>
           </div>
           <button type="button" class="track-play-btn ${isPlayingThis ? 'playing' : ''}" data-track-url="${escapeHtml(fullAudioUrl)}" data-track-title="${escapeHtml(p.title || 'زامل')}">
             ${isPlayingThis ? '⏸ إيقاف مؤقت' : '▶ تشغيل الزامل'}
@@ -2188,9 +2189,34 @@
         };
       });
 
+      card.querySelectorAll('.track-menu-btn').forEach((menuBtn) => {
+        menuBtn.onclick = (e) => {
+          e.stopPropagation();
+          const url = menuBtn.dataset.trackMenuUrl;
+          const title = menuBtn.dataset.trackMenuTitle || 'زامل';
+          const sep = url.includes('?') ? '&' : '?';
+          const dlUrl = `${url}${sep}download=1&name=${encodeURIComponent(title)}`;
+          openModal(
+            `🎵 ${title}`,
+            `
+            <a href="${escapeHtml(dlUrl)}" download="${escapeHtml(title)}.mp3" class="btn btn-primary btn-block" style="text-decoration:none;margin-bottom:10px;">⬇️ تنزيل الزامل على الجهاز (MP3)</a>
+            <button id="tmPlayBtn" type="button" class="btn btn-secondary btn-block" style="margin-bottom:10px;">▶ تشغيل في الخلفية</button>
+            <button id="tmShareBtn" type="button" class="btn btn-secondary btn-block">📤 مشاركة رابط الزامل</button>
+            `
+          );
+          $('tmPlayBtn').onclick = () => { closeModal(); window.__playGlobalAudio(url, title); };
+          $('tmShareBtn').onclick = async () => {
+            closeModal();
+            const txt = `🎵 استمع إلى «${title}» على تطبيق بيجر:\n${dlUrl}`;
+            if (navigator.share) { try { await navigator.share({ title, text: txt, url: dlUrl }); return; } catch {} }
+            await copyText(txt, 'تم نسخ رابط الزامل');
+          };
+        };
+      });
+
       let chPress = null;
       card.addEventListener('pointerdown', (e) => {
-        if (e.target && (e.target.tagName === 'AUDIO' || e.target.classList.contains('track-play-btn'))) return;
+        if (e.target && (e.target.tagName === 'AUDIO' || e.target.classList.contains('track-play-btn') || e.target.classList.contains('track-menu-btn'))) return;
         chPress = setTimeout(() => {
           chPress = null;
           showWaEmojiPopup(card, async (emoji) => {

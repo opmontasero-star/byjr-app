@@ -5,6 +5,7 @@ import re
 import secrets
 import sqlite3
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Optional
@@ -2098,14 +2099,19 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
 
 
 @app.get("/api/audio/{asset_name}")
-def stream_channel_audio(asset_name: str, range_header: Optional[str] = Header(default=None, alias="Range")):
-    """Streams GitHub Release MP3 audio with proper Content-Type: audio/mpeg & HTTP Range support for Android WebView."""
+def stream_channel_audio(
+    asset_name: str,
+    download: int = Query(default=0),
+    name: str = Query(default=""),
+    range_header: Optional[str] = Header(default=None, alias="Range"),
+):
+    """Streams or downloads GitHub Release MP3 audio with Content-Type: audio/mpeg & HTTP Range support."""
     if not re.fullmatch(r"[A-Za-z0-9._-]+\.mp3", asset_name):
         raise HTTPException(status_code=400, detail="اسم ملف غير صالح")
 
     cdn_url = f"https://github.com/opmontasero-star/byjr-app/releases/download/zawamel-v1/{asset_name}"
     req_headers = {"User-Agent": "Byjr-Audio-Player"}
-    if range_header:
+    if range_header and not download:
         req_headers["Range"] = range_header
 
     try:
@@ -2121,6 +2127,12 @@ def stream_channel_audio(asset_name: str, range_header: Optional[str] = Header(d
         "Accept-Ranges": "bytes",
         "Cache-Control": "public, max-age=86400",
     }
+    if download:
+        clean_title = re.sub(r'[\\/:*?"<>|]+', "", (name or asset_name.replace(".mp3", "")).strip()) or "Byjr-Audio"
+        if not clean_title.lower().endswith(".mp3"):
+            clean_title += ".mp3"
+        encoded = urllib.parse.quote(clean_title)
+        resp_headers["Content-Disposition"] = f"attachment; filename=\"{asset_name}\"; filename*=UTF-8''{encoded}"
     for h in ("Content-Length", "Content-Range"):
         val = upstream.headers.get(h)
         if val:
@@ -2137,6 +2149,29 @@ def stream_channel_audio(asset_name: str, range_header: Optional[str] = Header(d
             upstream.close()
 
     return StreamingResponse(iter_chunks(), status_code=status_code, media_type="audio/mpeg", headers=resp_headers)
+
+
+@app.get("/download/Byjr-Windows.bat")
+def download_windows_launcher():
+    bat_content = (
+        "@echo off\r\n"
+        "title Byjr Desktop - بيجر للكمبيوتر\r\n"
+        "set URL=https://byjr-app-3.onrender.com/app\r\n"
+        "if exist \"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe\" (\r\n"
+        "  start \"\" \"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe\" --app=%URL% --window-size=920,760\r\n"
+        "  exit /b\r\n"
+        ")\r\n"
+        "if exist \"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe\" (\r\n"
+        "  start \"\" \"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe\" --app=%URL% --window-size=920,760\r\n"
+        "  exit /b\r\n"
+        ")\r\n"
+        "start \"\" %URL%\r\n"
+    )
+    return StreamingResponse(
+        iter([bat_content.encode("utf-8")]),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="Byjr-Desktop.bat"'},
+    )
 
 
 # ---------------------------------------------------------------------------
