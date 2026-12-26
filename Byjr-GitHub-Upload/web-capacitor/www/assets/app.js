@@ -574,8 +574,7 @@
   // -------------------------------------------------------------------------
   async function api(path, options = {}) {
     if (!navigator.onLine) {
-      $('offlineBanner').classList.remove('hidden');
-      throw new Error(state.lang === 'en' ? 'No internet connection' : 'لا يوجد اتصال بالإنترنت — يتطلب التطبيق اتصالاً بالإنترنت');
+      throw new Error(state.lang === 'en' ? 'No internet connection' : 'لا يوجد اتصال بالإنترنت');
     }
     if (isCapacitorLocal() && !state.serverUrl) {
       const box = $('serverConfigBox');
@@ -4027,7 +4026,6 @@
     window.ByjrNative.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff');
     state.nearbyActive = true;
     renderNearbyPanel();
-    showToast('📡 تم تفعيل البحث عن القريبين بدون نت — تأكد من تشغيل البلوتوث والواي فاي');
   }
 
   function stopNearbyMesh() {
@@ -4238,10 +4236,10 @@
 
     window.addEventListener('online', () => {
       if (state.isOfflineShell) {
-        if ($('reconnectOnlineBtn')) $('reconnectOnlineBtn').classList.remove('hidden');
-        showToast('🌐 عاد الاتصال بالإنترنت — اضغط إعادة الاتصال لمراسلة البعيدين');
+        if (window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
+          window.ByjrNative.openOnlineApp();
+        }
       } else {
-        $('offlineBanner').classList.add('hidden');
         if (state.token) {
           connectWebSocket();
           if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
@@ -4255,8 +4253,7 @@
       }
     });
     window.addEventListener('offline', () => {
-      $('offlineBanner').classList.remove('hidden');
-      if ($('reconnectOnlineBtn')) $('reconnectOnlineBtn').classList.remove('hidden');
+      // No blocking red banner; users manage offline/nearby manually
     });
     document.addEventListener('click', closeAllDropdowns);
     $('modalCloseBtn').onclick = closeModal;
@@ -4276,10 +4273,8 @@
     setupSettingsTab();
     setupCallControls();
 
-    // If booted in Offline Shell (zero internet on phone), open directly into Offline Nearby Mode!
+    // If booted in Offline Shell (zero internet on phone), open directly into Offline Nearby Mode silently!
     if (state.isOfflineShell || !navigator.onLine) {
-      $('offlineBanner').classList.remove('hidden');
-      if ($('reconnectOnlineBtn')) $('reconnectOnlineBtn').classList.remove('hidden');
       const savedProf = loadNativeProfileFallback();
       if (savedProf) {
         state.user = savedProf;

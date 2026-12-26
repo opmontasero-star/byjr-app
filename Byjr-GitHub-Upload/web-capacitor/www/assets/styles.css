@@ -1869,3 +1869,8 @@ html[data-theme="light"] .tab-container {
   background: linear-gradient(135deg, #0ea5ff, #0284c7) !important;
   box-shadow: 0 0 16px rgba(14, 165, 255, 0.45);
 }
+
+/* Permanently hide red offline banner so it never blocks header or back button */
+#offlineBanner, .offline-banner {
+  display: none !important;
+}
