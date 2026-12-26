@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.2.0" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.2.1" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -164,8 +164,8 @@
           </button>
           <div id="storiesList" class="stories-list"></div>
         </div>
-        <!-- Nearby Offline Mesh Panel (Bluetooth / Wi-Fi Direct / Local Wi-Fi) -->
-        <div id="nearbyBox" class="nearby-box">
+        <!-- Nearby Offline Mesh runs silently in background (no visible box) -->
+        <div id="nearbyBox" class="nearby-box hidden" style="display:none !important;">
           <div class="nearby-header">
             <div class="nearby-title-wrap">
               <span class="nearby-title">📡 قريبون بدون نت (نفس المكان)</span>
@@ -399,7 +399,7 @@
             </div>
           </button>
         </div>
-        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.2.0</div>
+        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.2.1</div>
       </section>
     </div>
 
@@ -789,6 +789,6 @@
     <div id="storyViewsFooter" class="story-views-footer hidden"></div>
   </div>
 
-  <script src="assets/app.js?v=2.2.0"></script>
+  <script src="assets/app.js?v=2.2.1"></script>
 </body>
 </html>

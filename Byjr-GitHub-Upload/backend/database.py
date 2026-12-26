@@ -44,7 +44,7 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.2.1"
 APP_CHANGELOG = (
     "✨ تحديث بيجر (الإصدار 2.2.0)!\n\n"
     "• 🎵 تحديث وترتيب جميع زوامل قناة «زوامل سالم المسعودي» الموثّقة بأسمائها الصحيحة.\n"
