@@ -1047,8 +1047,16 @@
     try {
       const res = await api('/api/conversations');
       state.conversations = res.conversations || [];
+      try { localStorage.setItem('byjr_cache_convs', JSON.stringify(state.conversations)); } catch {}
       renderConversations();
-    } catch {}
+    } catch {
+      if (!state.conversations.length) {
+        try {
+          const cached = JSON.parse(localStorage.getItem('byjr_cache_convs') || '[]');
+          if (cached.length) { state.conversations = cached; renderConversations(); }
+        } catch {}
+      }
+    }
   }
 
   function renderConversations() {
@@ -2001,9 +2009,19 @@
     try {
       const res = await api('/api/contacts');
       state.contacts = res.contacts || [];
-      if (state.contacts.length) saveContactsVault(state.contacts);
+      if (state.contacts.length) {
+        saveContactsVault(state.contacts);
+        try { localStorage.setItem('byjr_cache_contacts', JSON.stringify(state.contacts)); } catch {}
+      }
       renderContacts();
-    } catch {}
+    } catch {
+      if (!state.contacts.length) {
+        try {
+          const cached = JSON.parse(localStorage.getItem('byjr_cache_contacts') || '[]');
+          if (cached.length) { state.contacts = cached; renderContacts(); }
+        } catch {}
+      }
+    }
   }
 
   async function loadBlocks() {
@@ -2108,8 +2126,16 @@
     try {
       const res = await api('/api/channels');
       state.channels = res.channels || [];
+      try { localStorage.setItem('byjr_cache_channels', JSON.stringify(state.channels)); } catch {}
       renderChannels();
-    } catch {}
+    } catch {
+      if (!state.channels.length) {
+        try {
+          const cached = JSON.parse(localStorage.getItem('byjr_cache_channels') || '[]');
+          if (cached.length) { state.channels = cached; renderChannels(); }
+        } catch {}
+      }
+    }
   }
 
   function renderChannels() {
@@ -4222,14 +4248,9 @@
   }
 
   async function init() {
-    // Unregister any legacy Service Workers that could serve stale cached JS/CSS
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations()
-        .then((regs) => regs.forEach((r) => r.unregister()))
-        .catch(() => {});
-    }
-    if ('caches' in window) {
-      caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
+    // Register Network-First Service Worker so Byjr opens seamlessly WITH or WITHOUT internet
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
     setupAndroidBackNavigation();
@@ -4273,17 +4294,27 @@
     setupSettingsTab();
     setupCallControls();
 
-    // If booted in Offline Shell (zero internet on phone), open directly into Offline Nearby Mode silently!
+    // If booted offline (zero internet on phone), open full Byjr UI immediately with cached data!
     if (state.isOfflineShell || !navigator.onLine) {
-      const savedProf = loadNativeProfileFallback();
-      if (savedProf) {
-        state.user = savedProf;
-        $('authScreen').classList.add('hidden');
-        $('appShell').classList.remove('hidden');
-        renderSettingsProfileHeader();
-        startNearbyMesh();
-        return;
-      }
+      const savedProf = loadNativeProfileFallback() || {
+        pager_number: String(Math.floor(200000000 + Math.random() * 700000000)),
+        display_name: 'مستخدم بيجر',
+        avatar_color: '#0ea5ff',
+      };
+      state.user = savedProf;
+      $('authScreen').classList.add('hidden');
+      $('appShell').classList.remove('hidden');
+      renderSettingsProfileHeader();
+      try {
+        state.conversations = JSON.parse(localStorage.getItem('byjr_cache_convs') || '[]');
+        state.contacts = JSON.parse(localStorage.getItem('byjr_cache_contacts') || '[]');
+        state.channels = JSON.parse(localStorage.getItem('byjr_cache_channels') || '[]');
+        renderConversations();
+        renderContacts();
+        renderChannels();
+      } catch {}
+      startNearbyMesh();
+      return;
     }
 
     if (state.token) {
