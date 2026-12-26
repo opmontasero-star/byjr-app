@@ -129,7 +129,7 @@ class _PgConnWrapper:
             and "RETURNING" not in pg_sql.upper()
             and any(
                 f"INSERT INTO {tbl}" in pg_sql
-                for tbl in ("users", "contacts", "blocks", "conversations", "messages", "call_logs", "channels", "channel_posts")
+                for tbl in ("users", "contacts", "blocks", "conversations", "messages", "call_logs", "channels", "channel_posts", "support_tickets")
             )
             and "ON CONFLICT DO NOTHING" not in pg_sql.upper()
         )
@@ -298,6 +298,17 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS app_meta (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS support_tickets (
+                id {pk},
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                message TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open',
+                resolution_note TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                resolved_at TEXT DEFAULT NULL
             );
 
             CREATE TABLE IF NOT EXISTS channel_post_reactions (

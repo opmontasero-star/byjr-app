@@ -205,6 +205,10 @@ class ChannelTextPostReq(BaseModel):
     content: str = Field(..., min_length=1, max_length=4000)
 
 
+class ResolveTicketReq(BaseModel):
+    resolution_note: str = Field(..., min_length=2, max_length=4000)
+
+
 class OwnerBroadcastReq(BaseModel):
     content: str = Field(..., min_length=2, max_length=4000)
     include_download_link: bool = False
@@ -1297,6 +1301,54 @@ async def _validate_and_broadcast_message(
                 "message": payload_msg,
             },
         )
+
+    # 24/7 Smart Admin Bot Auto-Responder & Bug-Report Ticket Recorder!
+    if conv["type"] == "direct" and msg_type == "text":
+        bot_row = conn.execute("SELECT id FROM users WHERE is_bot = 1 LIMIT 1").fetchone()
+        if bot_row and sender["id"] != bot_row["id"] and bot_row["id"] in member_ids:
+            low = content.lower()
+            # Instant helpful FAQ answers for common how-to questions
+            faq_reply = None
+            if any(k in low for k in ("خلفي", "مظهر", "لون", "داكن", "فاتح")):
+                faq_reply = "🎨 لتغيير خلفية المحادثة أو المظهر: افتح تبويب «الإعدادات» ← «المظهر وخلفية المحادثة» واختر خلفية جاهزة أو صورة من معرضك!"
+            elif any(k in low for k in ("لغة", "انجليزي", "english", "language")):
+                faq_reply = "🌐 لتغيير لغة التطبيق بين العربية والإنجليزية: افتح «الإعدادات» ← «اللغة / Language»."
+            elif any(k in low for k in ("حذف", "امسح")) and any(k in low for k in ("رسال", "محادث")):
+                faq_reply = "🗑️ لحذف رسالة معيّنة: اضغط ضغطة مطوّلة على الرسالة ← اضغط أيقونة السلة (🗑️) واختر «حذف من عندي فقط» أو «حذف من كلا الجهتين»."
+            elif any(k in low for k in ("صورة", "ملف شخصي", "بروفايل")):
+                faq_reply = "📷 لتغيير صورة ملفك الشخصي: افتح تبويب «الإعدادات» واضغط مباشرة على صورتك أو زر «📷 صورة» لاختيار صورة من المعرض."
+
+            # Record support ticket for developer/AI agent auto-fix queue
+            cur_t = conn.execute(
+                """
+                INSERT INTO support_tickets (user_id, conversation_id, message, status, created_at)
+                VALUES (?, ?, ?, 'open', ?)
+                """,
+                (sender["id"], conversation_id, content, utc_now()),
+            )
+            ticket_id = cur_t.lastrowid
+            conn.commit()
+
+            if faq_reply:
+                bot_reply = f"{faq_reply}\n\n📋 كما تم تسجيل رسالتك كتذكرة رقم #{ticket_id} للمتابعة التلقائية إن كنت تواجه مشكلة تقنية."
+            else:
+                bot_reply = (
+                    f"👋 أهلاً بك يا {sender['display_name']}!\n"
+                    f"✅ تم استلام بلاغك بنجاح (تذكرة رقم #{ticket_id}).\n"
+                    f"🤖 تم تحويل المشكلة تلقائياً إلى نظام الإصلاح والتحديث الذكي، وبمجرد إصلاحها ستصلك رسالة مخصصة هنا مباشرة لإبلاغك! 💙"
+                )
+            res_bot = send_admin_bot_message_sync(conn, sender["id"], bot_reply)
+            if res_bot:
+                b_conv_id, b_msg = res_bot
+                await manager.send_to_user(
+                    sender["id"],
+                    {
+                        "event": "new_message",
+                        "conversation_id": b_conv_id,
+                        "message": b_msg,
+                    },
+                )
+
     return serialize_message(conn, msg_row, sender["id"])
 
 
@@ -1712,6 +1764,98 @@ def toggle_react_channel_post(
         conn.commit()
         row = conn.execute("SELECT * FROM channel_posts WHERE id = ?", (post_id,)).fetchone()
         return {"ok": True, "post": _serialize_channel_post(conn, row, user["id"])}
+    finally:
+        conn.close()
+
+
+@app.get("/api/owner/tickets")
+def list_support_tickets(
+    status: str = Query(default="open"),
+    user: sqlite3.Row = Depends(current_user),
+):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="هذه الصلاحية مخصصة لمالك التطبيق فقط")
+    conn = get_conn()
+    try:
+        if status == "all":
+            rows = conn.execute(
+                """
+                SELECT t.*, u.display_name, u.pager_number
+                FROM support_tickets t
+                JOIN users u ON u.id = t.user_id
+                ORDER BY t.id DESC LIMIT 100
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT t.*, u.display_name, u.pager_number
+                FROM support_tickets t
+                JOIN users u ON u.id = t.user_id
+                WHERE t.status = ?
+                ORDER BY t.id ASC LIMIT 100
+                """,
+                (status,),
+            ).fetchall()
+        return {
+            "tickets": [
+                {
+                    "id": r["id"],
+                    "user_id": r["user_id"],
+                    "conversation_id": r["conversation_id"],
+                    "display_name": r["display_name"],
+                    "pager_number": r["pager_number"],
+                    "message": r["message"],
+                    "status": r["status"],
+                    "resolution_note": r["resolution_note"] or "",
+                    "created_at": r["created_at"],
+                    "resolved_at": r["resolved_at"],
+                }
+                for r in rows
+            ]
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/owner/tickets/{ticket_id}/resolve")
+async def resolve_support_ticket(
+    ticket_id: int,
+    req: ResolveTicketReq,
+    user: sqlite3.Row = Depends(current_user),
+):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="هذه الصلاحية مخصصة لمالك التطبيق فقط")
+    conn = get_conn()
+    try:
+        t_row = conn.execute("SELECT * FROM support_tickets WHERE id = ?", (ticket_id,)).fetchone()
+        if not t_row:
+            raise HTTPException(status_code=404, detail="التذكرة غير موجودة")
+        now = utc_now()
+        conn.execute(
+            "UPDATE support_tickets SET status = 'resolved', resolution_note = ?, resolved_at = ? WHERE id = ?",
+            (req.resolution_note.strip(), now, ticket_id),
+        )
+        conn.commit()
+
+        # Send personalized notification from Admin Bot directly to the reporting user!
+        notify_text = (
+            f"✅ تم إصلاح مشكلتك بنجاح (تذكرة رقم #{ticket_id})!\n\n"
+            f"🔧 تفاصيل الإصلاح:\n{req.resolution_note.strip()}\n\n"
+            f"✨ التحديث متاح لديك الآن تلقائياً — شكراً لمساعدتنا في تطوير بيجر 💙"
+        )
+        res_bot = send_admin_bot_message_sync(conn, t_row["user_id"], notify_text)
+        if res_bot:
+            b_conv_id, b_msg = res_bot
+            await manager.send_to_user(
+                t_row["user_id"],
+                {
+                    "event": "new_message",
+                    "conversation_id": b_conv_id,
+                    "message": b_msg,
+                },
+            )
+        return {"ok": True, "ticket_id": ticket_id, "message": "تم إغلاق التذكرة وإبلاغ المستخدم بنجاح"}
     finally:
         conn.close()
 
