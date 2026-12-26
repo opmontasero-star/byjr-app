@@ -3302,6 +3302,69 @@ def revoke_other_sessions(user: sqlite3.Row = Depends(current_user), authorizati
         conn.close()
 
 
+ALLOWED_HLS_HOSTS = {"live.cdnbridge.tv", "live2.cdnbridge.tv"}
+
+
+@app.get("/api/live/hls")
+def proxy_live_hls(url: str = Query(..., min_length=10)):
+    """CORS-free HLS proxy for official Al-Masirah Live TV stream (.m3u8 & .ts segments)."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in {"http", "https"} or (parsed.hostname or "").lower() not in ALLOWED_HLS_HOSTS:
+        raise HTTPException(status_code=403, detail="مصدر بث غير مسموح")
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
+                "Accept": "*/*",
+            },
+        )
+        upstream = urllib.request.urlopen(req, timeout=15)
+        raw = upstream.read()
+        ct = (upstream.headers.get("Content-Type") or "").lower()
+    except urllib.error.HTTPError as e:
+        raise HTTPException(status_code=e.code, detail="تعذر الاتصال بالبث المباشر")
+    except Exception:
+        raise HTTPException(status_code=502, detail="تعذر الاتصال بخادم البث المباشر")
+
+    is_m3u8 = url.lower().split("?")[0].endswith(".m3u8") or "mpegurl" in ct or raw.lstrip().startswith(b"#EXTM3U")
+    if is_m3u8:
+        text = raw.decode("utf-8", errors="ignore")
+        out_lines = []
+        for line in text.splitlines():
+            s = line.strip()
+            if not s:
+                out_lines.append(line)
+                continue
+            if s.startswith("#"):
+                # Rewrite URI="..." attributes (e.g. separate audio tracks like Almasirah_audio/chunks.m3u8)
+                def _rewrite_uri(m):
+                    abs_u = urllib.parse.urljoin(url, m.group(1))
+                    return f'URI="/api/live/hls?url={urllib.parse.quote(abs_u, safe="")}"'
+                out_lines.append(re.sub(r'URI="([^"]+)"', _rewrite_uri, line))
+            else:
+                abs_u = urllib.parse.urljoin(url, s)
+                out_lines.append(f'/api/live/hls?url={urllib.parse.quote(abs_u, safe="")}')
+        body = ("\n".join(out_lines) + "\n").encode("utf-8")
+        return StreamingResponse(
+            iter([body]),
+            media_type="application/vnd.apple.mpegurl",
+            headers={
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "no-cache, no-store, max-age=0",
+            },
+        )
+
+    return StreamingResponse(
+        iter([raw]),
+        media_type=ct or "video/mp2t",
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": "public, max-age=30",
+        },
+    )
+
+
 @app.get("/api/audio/{asset_name}")
 def stream_channel_audio(
     asset_name: str,

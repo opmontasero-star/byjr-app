@@ -2644,41 +2644,47 @@
     wrap.classList.remove('hidden');
     if (statusEl) statusEl.textContent = 'جاري الاتصال بالبث المباشر...';
 
+    const proxyBase = `${apiBase()}/api/live/hls?url=`;
     const urls = [
-      'https://live.cdnbridge.tv/Almasirah/Almasirah_all/playlist.m3u8',
-      'https://live2.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8',
+      proxyBase + encodeURIComponent('https://live.cdnbridge.tv/Almasirah/Almasirah_all/playlist.m3u8'),
+      proxyBase + encodeURIComponent('https://live2.cdnbridge.tv/AlmasirahMubasher/Mubasher_All/playlist.m3u8'),
     ];
     let idx = 0;
 
     const tryNext = async () => {
       if (idx >= urls.length) {
-        if (statusEl) statusEl.textContent = '⚠️ البث التلفزيوني متوقف مؤقتاً — يمكنك فتح البث المباشر عبر زر «📡 تليجرام» بالأعلى';
+        if (statusEl) statusEl.textContent = '⚠️ البث التلفزيوني متوقف مؤقتاً — يمكنك المحاولة بعد قليل أو عبر تليجرام';
         return;
       }
       const u = urls[idx++];
       if (activeLiveHls) { try { activeLiveHls.destroy(); } catch {} activeLiveHls = null; }
-      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      const HlsLib = await loadHlsScript();
+      if (HlsLib && HlsLib.isSupported()) {
+        const hls = new HlsLib({ enableWorker: true, lowLatencyMode: true, maxBufferLength: 18 });
+        activeLiveHls = hls;
+        hls.loadSource(u);
+        hls.attachMedia(video);
+        hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+          if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن • قناة المسيرة الفضائية';
+          video.muted = false;
+          video.play().catch(() => {});
+        });
+        hls.on(HlsLib.Events.ERROR, (_, data) => {
+          if (data && data.fatal) {
+            if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR) {
+              tryNext();
+            } else {
+              hls.recoverMediaError();
+            }
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = u;
         video.onerror = () => tryNext();
-        video.onplaying = () => { if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن'; };
+        video.onplaying = () => { if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن • قناة المسيرة الفضائية'; };
         video.play().catch(() => {});
       } else {
-        const HlsLib = await loadHlsScript();
-        if (HlsLib && HlsLib.isSupported()) {
-          const hls = new HlsLib({ enableWorker: true, lowLatencyMode: true });
-          activeLiveHls = hls;
-          hls.loadSource(u);
-          hls.attachMedia(video);
-          hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
-            if (statusEl) statusEl.textContent = '🔴 بث مباشر يعمل الآن';
-            video.play().catch(() => {});
-          });
-          hls.on(HlsLib.Events.ERROR, (_, data) => {
-            if (data && data.fatal) tryNext();
-          });
-        } else {
-          tryNext();
-        }
+        tryNext();
       }
     };
     tryNext();
