@@ -2265,14 +2265,28 @@ html.byjr-logged-in #appShell.hidden {
 }
 
 #channelPostsContainer {
-  overflow-x: hidden !important;
-  touch-action: pan-y !important;
+  overflow-x: hidden;
+  touch-action: pan-y;
   overscroll-behavior-x: none;
 }
 .channel-post-card {
-  max-width: 100% !important;
-  overflow-x: hidden !important;
-  word-break: break-word;
-  overflow-wrap: anywhere;
+  width: 100%;
+  box-sizing: border-box;
   touch-action: pan-y;
 }
+.live-seek-toast {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  pointer-events: none;
+  z-index: 5;
+  backdrop-filter: blur(6px);
+}
+.live-seek-toast.right { right: 16px; }
+.live-seek-toast.left { left: 16px; }

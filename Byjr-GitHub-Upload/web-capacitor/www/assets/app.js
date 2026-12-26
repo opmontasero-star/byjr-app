@@ -2666,6 +2666,7 @@
           lowLatencyMode: false,
           maxBufferLength: 14,
           maxMaxBufferLength: 24,
+          backBufferLength: 180,
           liveSyncDurationCount: 3,
           capLevelToPlayerSize: true,
         });
@@ -2687,6 +2688,42 @@
           video.muted = false;
           video.play().catch(() => {});
         });
+        // Unlimited double-tap (and continuous rapid tap) ±10s seek on right/left side of live player!
+        const frame = $('livePlayerFrame');
+        const seekToast = $('liveSeekToast');
+        if (frame && !frame.dataset.seekBound) {
+          frame.dataset.seekBound = '1';
+          let lastTapTime = 0;
+          let lastTapSide = '';
+          let accumSec = 0;
+          let toastTimer = null;
+          frame.addEventListener('click', (ev) => {
+            if (ev.target && ev.target.closest && ev.target.closest('.live-overlay-controls')) return;
+            const rect = frame.getBoundingClientRect();
+            const isRight = (ev.clientX - rect.left) >= rect.width / 2;
+            const side = isRight ? 'right' : 'left';
+            const now = Date.now();
+            if (now - lastTapTime <= 420 && lastTapSide === side) {
+              const delta = isRight ? 10 : -10;
+              accumSec = (lastTapSide === side ? accumSec : 0) + delta;
+              const seekable = video.seekable;
+              const minT = seekable && seekable.length ? seekable.start(0) : 0;
+              const maxT = seekable && seekable.length ? seekable.end(seekable.length - 1) : (video.duration || video.currentTime + 10);
+              video.currentTime = Math.max(minT, Math.min(maxT, (video.currentTime || 0) + delta));
+              if (seekToast) {
+                seekToast.className = `live-seek-toast ${side}`;
+                seekToast.textContent = accumSec > 0 ? `+${accumSec} ثوانٍ ⏩` : `⏪ ${accumSec} ثوانٍ`;
+                seekToast.classList.remove('hidden');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => { seekToast.classList.add('hidden'); accumSec = 0; }, 750);
+              }
+            } else {
+              accumSec = 0;
+            }
+            lastTapTime = now;
+            lastTapSide = side;
+          });
+        }
         if ($('channelLiveMuteBtn')) {
           $('channelLiveMuteBtn').onclick = () => {
             video.muted = !video.muted;

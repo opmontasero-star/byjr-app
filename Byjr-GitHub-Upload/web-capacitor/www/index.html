@@ -580,9 +580,10 @@
         </div>
       </div>
       <div id="channelLiveVideoWrap" class="live-video-wrap hidden">
-        <div class="live-player-frame">
+        <div id="livePlayerFrame" class="live-player-frame">
           <video id="channelLiveVideo" playsinline autoplay style="width:100%;max-height:240px;border-radius:12px;background:#000;display:block;"></video>
           <span class="live-overlay-badge"><span class="live-dot"></span> مباشر</span>
+          <span id="liveSeekToast" class="live-seek-toast hidden"></span>
           <div class="live-overlay-controls">
             <button id="channelLiveMuteBtn" type="button" class="live-ctrl-btn" title="الصوت">🔊</button>
             <button id="channelLiveFsBtn" type="button" class="live-ctrl-btn" title="ملء الشاشة">⛶</button>
