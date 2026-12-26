@@ -1,3 +1,5 @@
+import asyncio
+from datetime import datetime, timedelta, timezone
 import json
 import mimetypes
 import os
@@ -217,6 +219,34 @@ class OwnerBroadcastReq(BaseModel):
 
 class TextMessageReq(BaseModel):
     content: str = Field(..., min_length=1, max_length=4000)
+    reply_to_id: Optional[int] = None
+    is_forwarded: bool = False
+
+
+class EditMessageReq(BaseModel):
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class ForwardMessageReq(BaseModel):
+    target_conversation_id: int
+
+
+class DisappearReq(BaseModel):
+    seconds: int = Field(default=0, ge=0, le=2592000)
+
+
+class ScheduleMessageReq(BaseModel):
+    content: str = Field(..., min_length=1, max_length=4000)
+    send_at: str
+
+
+class StoryTextReq(BaseModel):
+    content: str = Field(..., min_length=1, max_length=500)
+    bg_color: str = Field(default="#0ea5ff")
+
+
+class UsernameReq(BaseModel):
+    username: str = Field(..., min_length=3, max_length=24)
 
 
 class CallStartReq(BaseModel):
@@ -357,6 +387,26 @@ def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id:
         if r["user_id"] == viewer_id:
             rx_map[em]["reacted_by_me"] = True
 
+    reply_preview = None
+    r_id = msg_row["reply_to_id"] if "reply_to_id" in msg_row.keys() else None
+    if r_id:
+        r_row = conn.execute(
+            "SELECT m.id, m.content, m.msg_type, u.display_name FROM messages m LEFT JOIN users u ON u.id = m.sender_id WHERE m.id = ?",
+            (r_id,),
+        ).fetchone()
+        if r_row:
+            r_txt = r_row["content"] or (
+                "🎤 رسالة صوتية" if r_row["msg_type"] == "voice"
+                else "🖼️ صورة" if r_row["msg_type"] == "image"
+                else "🎬 فيديو" if r_row["msg_type"] == "video"
+                else "رسالة"
+            )
+            reply_preview = {
+                "id": r_row["id"],
+                "sender_name": r_row["display_name"] or "مستخدم",
+                "snippet": r_txt[:90],
+            }
+
     return {
         "id": msg_row["id"],
         "conversation_id": msg_row["conversation_id"],
@@ -371,6 +421,11 @@ def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id:
         "media_duration": msg_row["media_duration"],
         "is_pinned": bool(msg_row["is_pinned"]) if "is_pinned" in msg_row.keys() else False,
         "is_starred": bool(ustate["is_starred"]) if ustate else False,
+        "reply_to_id": r_id,
+        "reply_preview": reply_preview,
+        "edited_at": msg_row["edited_at"] if "edited_at" in msg_row.keys() else None,
+        "is_forwarded": bool(msg_row["is_forwarded"]) if "is_forwarded" in msg_row.keys() else False,
+        "expires_at": msg_row["expires_at"] if "expires_at" in msg_row.keys() else None,
         "reactions": list(rx_map.values()),
         "created_at": msg_row["created_at"],
         "is_mine": msg_row["sender_id"] == viewer_id,
@@ -1225,6 +1280,7 @@ def get_messages(
         if not member:
             raise HTTPException(status_code=403, detail="ليس لديك صلاحية الوصول لهذه المحادثة")
 
+        now_iso = utc_now()
         if after_id > 0:
             rows = conn.execute(
                 """
@@ -1234,9 +1290,10 @@ def get_messages(
                 WHERE m.conversation_id = ?
                   AND m.id > ?
                   AND COALESCE(mus.is_deleted_for_me, 0) = 0
+                  AND (m.expires_at IS NULL OR m.expires_at > ?)
                 ORDER BY m.id ASC LIMIT ?
                 """,
-                (user["id"], conversation_id, after_id, limit),
+                (user["id"], conversation_id, after_id, now_iso, limit),
             ).fetchall()
         else:
             rows = conn.execute(
@@ -1247,10 +1304,11 @@ def get_messages(
                       ON mus.message_id = m.id AND mus.user_id = ?
                     WHERE m.conversation_id = ?
                       AND COALESCE(mus.is_deleted_for_me, 0) = 0
+                      AND (m.expires_at IS NULL OR m.expires_at > ?)
                     ORDER BY m.id DESC LIMIT ?
                 ) sub ORDER BY id ASC
                 """,
-                (user["id"], conversation_id, limit),
+                (user["id"], conversation_id, now_iso, limit),
             ).fetchall()
         return {"messages": [serialize_message(conn, r, user["id"]) for r in rows]}
     finally:
@@ -1266,6 +1324,8 @@ async def _validate_and_broadcast_message(
     media_url: str = "",
     media_size: int = 0,
     media_duration: float = 0.0,
+    reply_to_id: Optional[int] = None,
+    is_forwarded: bool = False,
 ) -> dict[str, Any]:
     conv = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
     if not conv:
@@ -1289,12 +1349,30 @@ async def _validate_and_broadcast_message(
                 raise HTTPException(status_code=403, detail="لا يمكن إرسال الرسالة لأن هذا المستخدم قام بحظرك")
 
     now = utc_now()
+    disappear_sec = int(conv["disappear_seconds"]) if "disappear_seconds" in conv.keys() and conv["disappear_seconds"] else 0
+    expires_at = (
+        (datetime.now(timezone.utc) + timedelta(seconds=disappear_sec)).isoformat()
+        if disappear_sec > 0
+        else None
+    )
     cur = conn.execute(
         """
-        INSERT INTO messages (conversation_id, sender_id, msg_type, content, media_url, media_size, media_duration, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO messages (conversation_id, sender_id, msg_type, content, media_url, media_size, media_duration, reply_to_id, is_forwarded, expires_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (conversation_id, sender["id"], msg_type, content, media_url, media_size, media_duration, now),
+        (
+            conversation_id,
+            sender["id"],
+            msg_type,
+            content,
+            media_url,
+            media_size,
+            media_duration,
+            reply_to_id,
+            1 if is_forwarded else 0,
+            expires_at,
+            now,
+        ),
     )
     msg_id = cur.lastrowid
     conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conversation_id))
@@ -1378,7 +1456,13 @@ async def send_text_message(
     conn = get_conn()
     try:
         msg = await _validate_and_broadcast_message(
-            conn, conversation_id, user, msg_type="text", content=content
+            conn,
+            conversation_id,
+            user,
+            msg_type="text",
+            content=content,
+            reply_to_id=req.reply_to_id,
+            is_forwarded=req.is_forwarded,
         )
         return {"message": msg}
     finally:
@@ -2282,6 +2366,453 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
         await manager.disconnect(user_id, ws)
     except Exception:
         await manager.disconnect(user_id, ws)
+
+
+# ---------------------------------------------------------------------------
+# v2.1.0 PRO FEATURES: Edit, Forward, Disappearing, Scheduled, Stories, Vault, @username, Sessions
+# ---------------------------------------------------------------------------
+@app.patch("/api/conversations/{conversation_id}/messages/{message_id}")
+async def edit_own_message(
+    conversation_id: int, message_id: int, req: EditMessageReq, user: sqlite3.Row = Depends(current_user)
+):
+    new_content = req.content.strip()
+    if not new_content:
+        raise HTTPException(status_code=400, detail="الرسالة فارغة")
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT * FROM messages WHERE id = ? AND conversation_id = ?", (message_id, conversation_id)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="الرسالة غير موجودة")
+        if row["sender_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="لا يمكنك تعديل رسالة مستخدم آخر")
+        now = utc_now()
+        conn.execute(
+            "UPDATE messages SET content = ?, edited_at = ? WHERE id = ?",
+            (new_content, now, message_id),
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM messages WHERE id = ?", (message_id,)).fetchone()
+        members = conn.execute(
+            "SELECT user_id FROM conversation_members WHERE conversation_id = ?", (conversation_id,)
+        ).fetchall()
+        for m in members:
+            await manager.send_to_user(
+                m["user_id"],
+                {
+                    "event": "message_updated",
+                    "conversation_id": conversation_id,
+                    "message": serialize_message(conn, updated, m["user_id"]),
+                },
+            )
+        return {"ok": True, "message": serialize_message(conn, updated, user["id"])}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/messages/{message_id}/forward")
+async def forward_message(
+    conversation_id: int, message_id: int, req: ForwardMessageReq, user: sqlite3.Row = Depends(current_user)
+):
+    conn = get_conn()
+    try:
+        src = conn.execute(
+            "SELECT * FROM messages WHERE id = ? AND conversation_id = ?", (message_id, conversation_id)
+        ).fetchone()
+        if not src:
+            raise HTTPException(status_code=404, detail="الرسالة غير موجودة")
+        msg = await _validate_and_broadcast_message(
+            conn,
+            req.target_conversation_id,
+            user,
+            msg_type=src["msg_type"],
+            content=src["content"] or "",
+            media_url=src["media_url"] or "",
+            media_size=int(src["media_size"] or 0),
+            media_duration=float(src["media_duration"] or 0.0),
+            is_forwarded=True,
+        )
+        return {"ok": True, "message": msg}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/disappear")
+def set_disappearing_messages(
+    conversation_id: int, req: DisappearReq, user: sqlite3.Row = Depends(current_user)
+):
+    conn = get_conn()
+    try:
+        member = conn.execute(
+            "SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+            (conversation_id, user["id"]),
+        ).fetchone()
+        if not member:
+            raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+        conn.execute(
+            "UPDATE conversations SET disappear_seconds = ? WHERE id = ?",
+            (req.seconds, conversation_id),
+        )
+        conn.commit()
+        return {"ok": True, "disappear_seconds": req.seconds}
+    finally:
+        conn.close()
+
+
+@app.get("/api/conversations/{conversation_id}/scheduled")
+def list_scheduled_messages(conversation_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM scheduled_messages WHERE conversation_id = ? AND sender_id = ? AND status = 'pending' ORDER BY send_at ASC",
+            (conversation_id, user["id"]),
+        ).fetchall()
+        return {"scheduled": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/conversations/{conversation_id}/scheduled")
+def create_scheduled_message(
+    conversation_id: int, req: ScheduleMessageReq, user: sqlite3.Row = Depends(current_user)
+):
+    conn = get_conn()
+    try:
+        member = conn.execute(
+            "SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+            (conversation_id, user["id"]),
+        ).fetchone()
+        if not member:
+            raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+        cur = conn.execute(
+            """
+            INSERT INTO scheduled_messages (conversation_id, sender_id, content, send_at, status, created_at)
+            VALUES (?, ?, ?, ?, 'pending', ?)
+            """,
+            (conversation_id, user["id"], req.content.strip(), req.send_at.strip(), utc_now()),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM scheduled_messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return {"ok": True, "scheduled": dict(row)}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/conversations/{conversation_id}/scheduled/{sched_id}")
+def cancel_scheduled_message(conversation_id: int, sched_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute(
+            "DELETE FROM scheduled_messages WHERE id = ? AND conversation_id = ? AND sender_id = ?",
+            (sched_id, conversation_id, user["id"]),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+async def _scheduled_messages_loop():
+    while True:
+        try:
+            await asyncio.sleep(15)
+            now_iso = utc_now()
+            conn = get_conn()
+            try:
+                due = conn.execute(
+                    "SELECT * FROM scheduled_messages WHERE status = 'pending' AND send_at <= ? ORDER BY send_at ASC LIMIT 20",
+                    (now_iso,),
+                ).fetchall()
+                for s in due:
+                    sender = conn.execute("SELECT * FROM users WHERE id = ?", (s["sender_id"],)).fetchone()
+                    if sender:
+                        try:
+                            await _validate_and_broadcast_message(
+                                conn, s["conversation_id"], sender, msg_type="text", content=s["content"]
+                            )
+                            conn.execute("UPDATE scheduled_messages SET status = 'sent' WHERE id = ?", (s["id"],))
+                            conn.commit()
+                        except Exception:
+                            conn.execute("UPDATE scheduled_messages SET status = 'failed' WHERE id = ?", (s["id"],))
+                            conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            pass
+
+
+@app.on_event("startup")
+async def _start_background_scheduler():
+    asyncio.create_task(_scheduled_messages_loop())
+
+
+# --- Stories / Statuses (24h) ---
+@app.get("/api/stories")
+def list_stories(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        now_iso = utc_now()
+        rows = conn.execute(
+            """
+            SELECT s.*, u.display_name, u.pager_number, u.avatar_url, u.avatar_color, u.is_verified
+            FROM stories s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.expires_at > ?
+            ORDER BY s.created_at DESC
+            """,
+            (now_iso,),
+        ).fetchall()
+        grouped: dict[int, dict[str, Any]] = {}
+        for r in rows:
+            uid = r["user_id"]
+            views_cnt = conn.execute(
+                "SELECT COUNT(*) AS c FROM story_views WHERE story_id = ?", (r["id"],)
+            ).fetchone()["c"]
+            viewed_by_me = bool(
+                conn.execute(
+                    "SELECT 1 FROM story_views WHERE story_id = ? AND viewer_id = ?", (r["id"], user["id"])
+                ).fetchone()
+            )
+            item = {
+                "id": r["id"],
+                "media_type": r["media_type"],
+                "content": r["content"],
+                "media_url": r["media_url"],
+                "bg_color": r["bg_color"],
+                "created_at": r["created_at"],
+                "expires_at": r["expires_at"],
+                "views_count": views_cnt if uid == user["id"] else None,
+                "viewed_by_me": viewed_by_me,
+                "is_mine": uid == user["id"],
+            }
+            if uid not in grouped:
+                grouped[uid] = {
+                    "user_id": uid,
+                    "display_name": r["display_name"],
+                    "pager_number": r["pager_number"],
+                    "avatar_url": r["avatar_url"] or "",
+                    "avatar_color": r["avatar_color"] or "#0ea5ff",
+                    "is_verified": bool(r["is_verified"]),
+                    "is_mine": uid == user["id"],
+                    "has_unseen": not viewed_by_me and uid != user["id"],
+                    "stories": [],
+                }
+            grouped[uid]["stories"].append(item)
+            if not viewed_by_me and uid != user["id"]:
+                grouped[uid]["has_unseen"] = True
+        # Put own stories first
+        ordered = sorted(grouped.values(), key=lambda g: (0 if g["is_mine"] else 1))
+        return {"groups": ordered}
+    finally:
+        conn.close()
+
+
+@app.post("/api/stories")
+def create_text_story(req: StoryTextReq, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        now = datetime.now(timezone.utc)
+        exp = now + timedelta(hours=24)
+        cur = conn.execute(
+            """
+            INSERT INTO stories (user_id, media_type, content, media_url, bg_color, created_at, expires_at)
+            VALUES (?, 'text', ?, '', ?, ?, ?)
+            """,
+            (user["id"], req.content.strip(), req.bg_color or "#0ea5ff", now.isoformat(), exp.isoformat()),
+        )
+        conn.commit()
+        return {"ok": True, "story_id": cur.lastrowid}
+    finally:
+        conn.close()
+
+
+@app.post("/api/stories/media")
+async def create_media_story(
+    file: UploadFile = File(...),
+    caption: str = Form(default=""),
+    user: sqlite3.Row = Depends(current_user),
+):
+    raw = await file.read()
+    if len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="الحد الأقصى لحجم الحالة 15 ميجابايت")
+    ext = Path(file.filename or "story.jpg").suffix.lower() or ".jpg"
+    fname = f"story_{user['id']}_{secrets.token_hex(6)}{ext}"
+    (UPLOAD_DIR / fname).write_bytes(raw)
+    mtype = "video" if (file.content_type or "").startswith("video/") else "image"
+    conn = get_conn()
+    try:
+        now = datetime.now(timezone.utc)
+        exp = now + timedelta(hours=24)
+        cur = conn.execute(
+            """
+            INSERT INTO stories (user_id, media_type, content, media_url, bg_color, created_at, expires_at)
+            VALUES (?, ?, ?, ?, '#061438', ?, ?)
+            """,
+            (user["id"], mtype, caption.strip(), f"/uploads/{fname}", now.isoformat(), exp.isoformat()),
+        )
+        conn.commit()
+        return {"ok": True, "story_id": cur.lastrowid}
+    finally:
+        conn.close()
+
+
+@app.post("/api/stories/{story_id}/view")
+def mark_story_viewed(story_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO story_views (story_id, viewer_id, viewed_at) VALUES (?, ?, ?)",
+            (story_id, user["id"], utc_now()),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/stories/{story_id}")
+def delete_story(story_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM stories WHERE id = ? AND user_id = ?", (story_id, user["id"]))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+# --- Personal File Vault ---
+@app.get("/api/vault")
+def list_vault_files(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM vault_files WHERE user_id = ? ORDER BY id DESC", (user["id"],)
+        ).fetchall()
+        total_bytes = sum(int(r["file_size"] or 0) for r in rows)
+        return {"files": [dict(r) for r in rows], "total_bytes": total_bytes, "quota_bytes": 100 * 1024 * 1024}
+    finally:
+        conn.close()
+
+
+@app.post("/api/vault")
+async def upload_vault_file(
+    file: UploadFile = File(...),
+    folder: str = Form(default="عام"),
+    user: sqlite3.Row = Depends(current_user),
+):
+    raw = await file.read()
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="الحد الأقصى للملف الواحد 25 ميجابايت")
+    orig_name = Path(file.filename or "file.bin").name
+    ext = Path(orig_name).suffix.lower() or ".bin"
+    stored = f"vault_{user['id']}_{secrets.token_hex(6)}{ext}"
+    (UPLOAD_DIR / stored).write_bytes(raw)
+    ct = (file.content_type or "").lower()
+    ftype = "image" if ct.startswith("image/") else "video" if ct.startswith("video/") else "audio" if ct.startswith("audio/") else "file"
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO vault_files (user_id, folder, file_name, file_type, file_url, file_size, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (user["id"], (folder or "عام").strip()[:40], orig_name[:120], ftype, f"/uploads/{stored}", len(raw), utc_now()),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM vault_files WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return {"ok": True, "file": dict(row)}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/vault/{file_id}")
+def delete_vault_file(file_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM vault_files WHERE id = ? AND user_id = ?", (file_id, user["id"])).fetchone()
+        if row:
+            conn.execute("DELETE FROM vault_files WHERE id = ?", (file_id,))
+            conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+# --- Unique @username & Lookup ---
+@app.post("/api/users/me/username")
+def update_my_username(req: UsernameReq, user: sqlite3.Row = Depends(current_user)):
+    uname = req.username.strip().lower().lstrip("@")
+    if not re.fullmatch(r"[a-z0-9_]{3,24}", uname):
+        raise HTTPException(status_code=400, detail="المعرّف يجب أن يكون من 3 إلى 24 حرفاً إنجليزياً أو أرقام أو _")
+    reserved = {"byjr", "admin", "support", "official", "byjrsupport", "adminbot", "pager"}
+    if uname in reserved and not user["is_owner"]:
+        raise HTTPException(status_code=400, detail="هذا المعرّف محجوز للحسابات الرسمية")
+    conn = get_conn()
+    try:
+        taken = conn.execute(
+            "SELECT id FROM users WHERE LOWER(username) = ? AND id != ?", (uname, user["id"])
+        ).fetchone()
+        if taken:
+            raise HTTPException(status_code=409, detail="هذا المعرّف مستخدم بالفعل، اختر معرّفاً آخر")
+        conn.execute("UPDATE users SET username = ? WHERE id = ?", (uname, user["id"]))
+        conn.commit()
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        return {"ok": True, "user": user_to_public(updated, include_settings=True)}
+    finally:
+        conn.close()
+
+
+@app.get("/api/users/lookup")
+def lookup_user_by_handle_or_number(q: str = Query(..., min_length=2), user: sqlite3.Row = Depends(current_user)):
+    cleaned = q.strip().lstrip("@")
+    conn = get_conn()
+    try:
+        if cleaned.isdigit():
+            row = conn.execute("SELECT * FROM users WHERE pager_number = ?", (cleaned,)).fetchone()
+        else:
+            row = conn.execute("SELECT * FROM users WHERE LOWER(username) = ?", (cleaned.lower(),)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="لم يتم العثور على مستخدم بهذا المعرّف أو الرقم")
+        return {"user": user_to_public(row, online_ids=manager.online_user_ids())}
+    finally:
+        conn.close()
+
+
+# --- Active Devices & Sessions Manager ---
+@app.get("/api/sessions")
+def list_my_sessions(user: sqlite3.Row = Depends(current_user), authorization: Optional[str] = Header(default=None)):
+    cur_tok = (authorization or "").replace("Bearer ", "").strip()
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT token, created_at FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 20",
+            (user["id"],),
+        ).fetchall()
+        sessions = [
+            {
+                "id": r["token"][:12],
+                "created_at": r["created_at"],
+                "is_current": r["token"] == cur_tok,
+            }
+            for r in rows
+        ]
+        return {"sessions": sessions}
+    finally:
+        conn.close()
+
+
+@app.post("/api/sessions/revoke-others")
+def revoke_other_sessions(user: sqlite3.Row = Depends(current_user), authorization: Optional[str] = Header(default=None)):
+    cur_tok = (authorization or "").replace("Bearer ", "").strip()
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM sessions WHERE user_id = ? AND token != ?", (user["id"], cur_tok))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
 
 
 @app.get("/api/audio/{asset_name}")

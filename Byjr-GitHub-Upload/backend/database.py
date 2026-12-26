@@ -44,13 +44,16 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 APP_CHANGELOG = (
-    "🎙️ تحديث بيجر الجديد (الإصدار 2.0.0) — افتتاح قناة «زوامل سالم المسعودي» الموثّقة! ✅\n\n"
-    "✨ الجديد الآن:\n"
-    "• 🎵 إضافة القناة الرسمية الموثّقة «زوامل سالم المسعودي» في تبويب القنوات بصورة عالية الدقة مع جميع الزوامل الصوتية جاهزة للاستماع في الخلفية والتحميل المباشر!\n"
-    "• 📡 تحسين محرك المراسلة بدون إنترنت للقريبين في نفس المكان (بلوتوث + Wi-Fi Direct + شبكة محلية).\n"
-    "• 🔄 التحديث التلقائي المباشر لجميع المستخدمين دون الحاجة لتحميل ملفات إضافية 💙"
+    "🌟 تحديث بيجر الاحترافي (الإصدار 2.1.0)!\n\n"
+    "✨ أبرز الإضافات الجديدة:\n"
+    "• ⭕ الحالات والقصص (24 ساعة): شارك حالاتك النصية والصور وشاهد من زار حالتك!\n"
+    "• ↩️ الرد على رسالة محددة + ✏️ تعديل رسائلك + ↪️ إعادة التوجيه + 🔍 البحث داخل المحادثة.\n"
+    "• ⏰ جدولة الرسائل (تُرسل تلقائياً في الموعد المحدد) + ⏳ الرسائل ذاتية الاختفاء (24 ساعة / 7 أيام / 30 يوماً).\n"
+    "• 🎙️ تغيير سرعة التسجيلات الصوتية (1× / 1.5× / 2×).\n"
+    "• 🗄️ خزنة الملفات الشخصية + 🔐 قفل التطبيق برمز PIN + 📱 إدارة الأجهزة والجلسات.\n"
+    "• 🪪 معرّف @username فريد ورمز QR + ✨ مساعد بيجر الذكي (Byjr AI) الاختياري 💙"
 )
 
 DB_PATH = DATA_DIR / "pager.db"
@@ -331,13 +334,54 @@ def init_db() -> None:
                 duration_seconds INTEGER DEFAULT 0
             );
 
+            CREATE TABLE IF NOT EXISTS stories (
+                id {pk},
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                media_type TEXT NOT NULL DEFAULT 'text',
+                content TEXT DEFAULT '',
+                media_url TEXT DEFAULT '',
+                bg_color TEXT DEFAULT '#0ea5ff',
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS story_views (
+                story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+                viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                viewed_at TEXT NOT NULL,
+                PRIMARY KEY (story_id, viewer_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS scheduled_messages (
+                id {pk},
+                conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                send_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS vault_files (
+                id {pk},
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                folder TEXT NOT NULL DEFAULT 'عام',
+                file_name TEXT NOT NULL,
+                file_type TEXT NOT NULL DEFAULT 'file',
+                file_url TEXT NOT NULL,
+                file_size INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_users_pager_number ON users(pager_number);
             CREATE INDEX IF NOT EXISTS idx_messages_conv_id ON messages(conversation_id, id);
             CREATE INDEX IF NOT EXISTS idx_calls_caller ON call_logs(caller_id, started_at);
             CREATE INDEX IF NOT EXISTS idx_calls_callee ON call_logs(callee_id, started_at);
+            CREATE INDEX IF NOT EXISTS idx_stories_expires ON stories(expires_at);
+            CREATE INDEX IF NOT EXISTS idx_sched_status_send ON scheduled_messages(status, send_at);
             """
         )
-        # Safe migration for existing SQLite databases
+        # Safe migration for both SQLite and PostgreSQL
         if not USE_POSTGRES:
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
             if "is_verified" not in cols:
@@ -346,13 +390,41 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
             if "is_bot" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0")
+            if "username" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN username TEXT DEFAULT ''")
+
+            cv_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversations)").fetchall()}
+            if "disappear_seconds" not in cv_cols:
+                conn.execute("ALTER TABLE conversations ADD COLUMN disappear_seconds INTEGER NOT NULL DEFAULT 0")
 
             cm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversation_members)").fetchall()}
             if "is_pinned" not in cm_cols:
                 conn.execute("ALTER TABLE conversation_members ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+
             m_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
             if "is_pinned" not in m_cols:
                 conn.execute("ALTER TABLE messages ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+            if "reply_to_id" not in m_cols:
+                conn.execute("ALTER TABLE messages ADD COLUMN reply_to_id INTEGER DEFAULT NULL")
+            if "edited_at" not in m_cols:
+                conn.execute("ALTER TABLE messages ADD COLUMN edited_at TEXT DEFAULT NULL")
+            if "is_forwarded" not in m_cols:
+                conn.execute("ALTER TABLE messages ADD COLUMN is_forwarded INTEGER NOT NULL DEFAULT 0")
+            if "expires_at" not in m_cols:
+                conn.execute("ALTER TABLE messages ADD COLUMN expires_at TEXT DEFAULT NULL")
+        else:
+            for ddl in (
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT DEFAULT ''",
+                "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS disappear_seconds INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id INTEGER DEFAULT NULL",
+                "ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TEXT DEFAULT NULL",
+                "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_forwarded INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE messages ADD COLUMN IF NOT EXISTS expires_at TEXT DEFAULT NULL",
+            ):
+                try:
+                    conn.execute(ddl)
+                except Exception:
+                    pass
             c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contacts)").fetchall()}
             if "is_pinned" not in c_cols:
                 conn.execute("ALTER TABLE contacts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
@@ -648,6 +720,7 @@ def user_to_public(row: sqlite3.Row, include_settings: bool = False, online_ids:
     out = {
         "id": uid,
         "pager_number": row["pager_number"],
+        "username": (row["username"] or "") if "username" in row.keys() else "",
         "display_name": row["display_name"],
         "bio": row["bio"] or "",
         "avatar_url": row["avatar_url"] or "",

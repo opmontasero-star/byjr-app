@@ -9,7 +9,7 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.0.0';
+  const CLIENT_VERSION = '2.1.0';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -39,6 +39,8 @@
     selectedContactIds: new Set(),
     msgSelectMode: false,
     selectedMsgIds: new Set(),
+    replyToMsg: null,
+    storiesGroups: [],
     unreadCount: 0,
     ws: null,
     wsReconnectTimer: null,
@@ -792,7 +794,7 @@
       startNearbyMesh();
     }
     connectWebSocket();
-    await Promise.all([loadConversations(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
+    await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
   }
 
   async function handleLogout(callApi = true) {
@@ -1451,16 +1453,22 @@
     const showSender = state.activeConv?.type === 'group' && !msg.is_mine;
 
     let bodyHtml = '';
+    if (msg.is_forwarded) {
+      bodyHtml += `<span class="msg-forwarded-tag">↪️ رسالة مُعاد توجيهها</span>`;
+    }
+    if (msg.reply_preview) {
+      bodyHtml += `<div class="msg-reply-quote" data-jump-msg="${msg.reply_preview.id}"><strong>${escapeHtml(msg.reply_preview.sender_name)}</strong><span>${escapeHtml(msg.reply_preview.snippet)}</span></div>`;
+    }
     if (msg.msg_type === 'image' && msg.media_url) {
       const full = mediaFullUrl(msg.media_url);
       bodyHtml += `<img src="${full}" class="msg-media-img" alt="صورة" onclick="window.__openLightbox('${full}')" />`;
     } else if (msg.msg_type === 'video' && msg.media_url) {
       bodyHtml += `<video src="${mediaFullUrl(msg.media_url)}" class="msg-media-video" controls playsinline></video>`;
     } else if (msg.msg_type === 'voice' && msg.media_url) {
-      bodyHtml += `<audio src="${mediaFullUrl(msg.media_url)}" class="msg-audio" controls></audio>`;
+      bodyHtml += `<div><audio src="${mediaFullUrl(msg.media_url)}" class="msg-audio" controls></audio><button type="button" class="voice-speed-btn" data-speed="1">1×</button></div>`;
     }
     if (msg.content) {
-      bodyHtml += `<div>${escapeHtml(msg.content)}</div>`;
+      bodyHtml += `<div class="msg-text-body">${escapeHtml(msg.content)}</div>`;
     }
 
     const rxList = msg.reactions || [];
@@ -1473,14 +1481,35 @@
           .join('')}</div>`
       : '';
 
+    const editedTag = msg.edited_at ? `<span class="msg-edited-tag">(تم التعديل)</span>` : '';
+
     wrap.innerHTML = `
       <div class="msg-bubble">
         ${showSender ? `<div class="msg-sender">${escapeHtml(msg.sender_name)} (${escapeHtml(msg.sender_number)})</div>` : ''}
         ${bodyHtml}
-        <div class="msg-time">${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)} ${msg.is_mine ? '✓✓' : ''}</div>
+        <div class="msg-time">${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${msg.is_mine ? '✓✓' : ''}</div>
         ${rxHtml}
       </div>
     `;
+    const speedBtn = wrap.querySelector('.voice-speed-btn');
+    if (speedBtn) {
+      speedBtn.onclick = (e) => {
+        e.stopPropagation();
+        const audio = wrap.querySelector('audio.msg-audio');
+        const next = speedBtn.dataset.speed === '1' ? '1.5' : speedBtn.dataset.speed === '1.5' ? '2' : '1';
+        speedBtn.dataset.speed = next;
+        speedBtn.textContent = `${next}×`;
+        if (audio) audio.playbackRate = parseFloat(next);
+      };
+    }
+    const quoteEl = wrap.querySelector('.msg-reply-quote');
+    if (quoteEl) {
+      quoteEl.onclick = (e) => {
+        e.stopPropagation();
+        const target = document.querySelector(`.msg-wrap[data-msg-id="${quoteEl.dataset.jumpMsg}"]`);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      };
+    }
     wrap.querySelectorAll('.reaction-pill').forEach((pill) => {
       pill.onclick = async (e) => {
         e.stopPropagation();
@@ -1516,6 +1545,11 @@
         exitMsgSelectMode();
       } else {
         $('msgSelectedCount').textContent = `${state.selectedMsgIds.size} ${state.lang === 'en' ? 'selected' : 'محدد'}`;
+        if ($('editSelectedMsgBtn')) {
+          const onlyOne = state.selectedMsgIds.size === 1;
+          const selObj = onlyOne ? state.messages.find((x) => x.id === Array.from(state.selectedMsgIds)[0]) : null;
+          $('editSelectedMsgBtn').classList.toggle('hidden', !(selObj && selObj.is_mine && selObj.msg_type === 'text'));
+        }
       }
     };
 
@@ -1683,6 +1717,82 @@
       exitMsgSelectMode();
     };
 
+    if ($('replySelectedMsgBtn')) {
+      $('replySelectedMsgBtn').onclick = () => {
+        const firstId = Array.from(state.selectedMsgIds)[0];
+        const m = state.messages.find((x) => x.id === firstId);
+        if (!m) return;
+        state.replyToMsg = m;
+        $('replyPreviewSender').textContent = m.is_mine ? 'أنت' : (m.sender_name || 'مستخدم');
+        $('replyPreviewText').textContent = m.content || 'رسالة وسائط';
+        $('replyPreviewBar').classList.remove('hidden');
+        exitMsgSelectMode();
+        $('messageInput').focus();
+      };
+    }
+
+    if ($('cancelReplyBtn')) {
+      $('cancelReplyBtn').onclick = () => {
+        state.replyToMsg = null;
+        $('replyPreviewBar').classList.add('hidden');
+      };
+    }
+
+    if ($('editSelectedMsgBtn')) {
+      $('editSelectedMsgBtn').onclick = () => {
+        const firstId = Array.from(state.selectedMsgIds)[0];
+        const m = state.messages.find((x) => x.id === firstId);
+        if (!m || !m.is_mine || m.msg_type !== 'text') return showToast('يمكنك تعديل رسائلك النصية فقط');
+        exitMsgSelectMode();
+        openModal(
+          'تعديل الرسالة ✏️',
+          `<form id="editMsgForm">
+            <div class="form-group"><textarea id="editMsgInput" rows="3" style="width:100%;" required>${escapeHtml(m.content)}</textarea></div>
+            <button type="submit" class="btn btn-primary btn-block">حفظ التعديل</button>
+          </form>`
+        );
+        $('editMsgForm').onsubmit = async (ev) => {
+          ev.preventDefault();
+          const txt = $('editMsgInput').value.trim();
+          if (!txt) return;
+          try {
+            await api(`/api/conversations/${state.activeConv.id}/messages/${m.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ content: txt }),
+            });
+            closeModal();
+            showToast('تم تعديل الرسالة ✓');
+            await loadMessages(state.activeConv.id);
+          } catch (err) { showToast(err.message); }
+        };
+      };
+    }
+
+    if ($('forwardSelectedMsgBtn')) {
+      $('forwardSelectedMsgBtn').onclick = () => {
+        const firstId = Array.from(state.selectedMsgIds)[0];
+        if (!firstId || !state.activeConv) return;
+        exitMsgSelectMode();
+        const convOpts = state.conversations
+          .map((c) => `<button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;text-align:right;" data-fwd-cid="${c.id}">↪️ ${escapeHtml(c.title)}</button>`)
+          .join('');
+        openModal('إعادة توجيه إلى...', convOpts || '<p class="muted">لا توجد محادثات أخرى</p>');
+        document.querySelectorAll('[data-fwd-cid]').forEach((b) => {
+          b.onclick = async () => {
+            try {
+              await api(`/api/conversations/${state.activeConv.id}/messages/${firstId}/forward`, {
+                method: 'POST',
+                body: JSON.stringify({ target_conversation_id: Number(b.dataset.fwdCid) }),
+              });
+              closeModal();
+              showToast('تمت إعادة توجيه الرسالة ↪️');
+              loadConversations();
+            } catch (err) { showToast(err.message); }
+          };
+        });
+      };
+    }
+
     // Delete for Me vs Delete for Everyone (only show 'Everyone' if ALL selected messages are mine!)
     $('deleteSelectedMsgsBtn').onclick = () => {
       if (!state.activeConv || !state.selectedMsgIds.size) return;
@@ -1719,8 +1829,31 @@
         } catch (err) { showToast(err.message); }
       };
       $('delForMeBtn').onclick = () => doDelete('me');
-      if ($('delForEveryoneBtn')) $('delForEveryoneBtn').onclick = () => doDelete('everyone');
+      if ($('delForEveryoneBtn')) {
+        $('delForEveryoneBtn').onclick = () => {
+          if (confirm('تأكيد: سيتم حذف رسالتك من عندك ومن عند الطرف الآخر نهائياً. هل تريد المتابعة؟')) {
+            doDelete('everyone');
+          }
+        };
+      }
     };
+
+    if ($('inChatSearchInput')) {
+      $('inChatSearchInput').oninput = () => {
+        const q = $('inChatSearchInput').value.trim().toLowerCase();
+        document.querySelectorAll('#chatMessagesContainer .msg-wrap').forEach((el) => {
+          const txt = (el.dataset.msgText || el.textContent || '').toLowerCase();
+          el.style.display = !q || txt.includes(q) ? '' : 'none';
+        });
+      };
+    }
+    if ($('inChatSearchCloseBtn')) {
+      $('inChatSearchCloseBtn').onclick = () => {
+        $('inChatSearchInput').value = '';
+        $('inChatSearchBar').classList.add('hidden');
+        document.querySelectorAll('#chatMessagesContainer .msg-wrap').forEach((el) => (el.style.display = ''));
+      };
+    }
 
     $('chatRoomMenuBtn').onclick = (e) => {
       e.stopPropagation();
@@ -1731,6 +1864,13 @@
       item.onclick = async () => {
         closeAllDropdowns();
         const act = item.dataset.chatAction;
+        if (act === 'search-chat') {
+          $('inChatSearchBar').classList.remove('hidden');
+          $('inChatSearchInput').focus();
+        }
+        if (act === 'schedule-msg' && state.activeConv) openScheduleMsgModal(state.activeConv.id);
+        if (act === 'disappear-msgs' && state.activeConv) openDisappearModal(state.activeConv.id);
+        if (act === 'byjr-ai-chat') openByjrAiModal(true);
         if (act === 'select-msgs') {
           state.msgSelectMode = true;
           state.selectedMsgIds.clear();
@@ -1812,10 +1952,14 @@
         return;
       }
 
+      const replyId = state.replyToMsg ? state.replyToMsg.id : null;
+      state.replyToMsg = null;
+      if ($('replyPreviewBar')) $('replyPreviewBar').classList.add('hidden');
+
       try {
         const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
           method: 'POST',
-          body: JSON.stringify({ content }),
+          body: JSON.stringify({ content, reply_to_id: replyId }),
         });
         if (res && res.message) {
           appendMessageToUI(res.message, true);
@@ -2675,6 +2819,11 @@
         if (s === 'storage') openStorageModal();
         if (s === 'language') openLanguageModal();
         if (s === 'appearance') openAppearanceModal();
+        if (s === 'username-qr') openUsernameQrModal();
+        if (s === 'vault') openVaultModal();
+        if (s === 'pin-lock') openPinLockModal();
+        if (s === 'sessions') openSessionsModal();
+        if (s === 'byjr-ai') openByjrAiModal(false);
         if (s === 'owner-broadcast') openOwnerBroadcastModal();
         if (s === 'owner-apk') openOwnerApkModal();
         if (s === 'logout') {
@@ -4338,7 +4487,459 @@
     } catch {}
   }
 
+  // -------------------------------------------------------------------------
+  // v2.1.0 PRO FEATURES: Stories, Schedule, Disappearing, Vault, @username/QR, PIN, Sessions, Byjr AI
+  // -------------------------------------------------------------------------
+  async function loadStories() {
+    try {
+      const res = await api('/api/stories');
+      state.storiesGroups = res.groups || [];
+      renderStories();
+    } catch {}
+  }
+
+  function renderStories() {
+    const list = $('storiesList');
+    if (!list) return;
+    list.innerHTML = '';
+    (state.storiesGroups || []).forEach((g) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'story-chip';
+      const inner = g.avatar_url
+        ? `<img src="${mediaFullUrl(g.avatar_url)}" alt="" />`
+        : escapeHtml((g.display_name || 'ب').slice(0, 1));
+      btn.innerHTML = `
+        <span class="story-ring ${g.has_unseen ? '' : 'seen'}" style="${g.avatar_url ? '' : `background:${escapeHtml(g.avatar_color)}`}">${inner}</span>
+        <span class="story-name">${escapeHtml(g.is_mine ? 'حالتي' : g.display_name)}</span>
+      `;
+      btn.onclick = () => openStoryViewer(g);
+      list.appendChild(btn);
+    });
+  }
+
+  function openCreateStoryModal() {
+    openModal(
+      'إضافة حالة جديدة (تختفي بعد 24 ساعة)',
+      `
+      <form id="textStoryForm">
+        <div class="form-group">
+          <label>اكتب حالتك النصية</label>
+          <textarea id="storyTextInput" rows="3" maxlength="500" placeholder="شارك لحظتك مع جهات اتصالك..." style="width:100%;"></textarea>
+        </div>
+        <div class="form-group">
+          <label>لون الخلفية</label>
+          <div style="display:flex;gap:8px;">
+            ${['#0ea5ff', '#061438', '#10b981', '#8b5cf6', '#f59e0b', '#e11d48'].map((c) => `<button type="button" class="story-bg-pick" data-bg="${c}" style="width:30px;height:30px;border-radius:50%;border:2px solid #fff;background:${c};cursor:pointer;"></button>`).join('')}
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-bottom:10px;">نشر الحالة النصية</button>
+      </form>
+      <div style="border-top:1px solid var(--border);padding-top:10px;">
+        <input id="storyMediaFile" type="file" accept="image/*,video/*" class="hidden" />
+        <button id="storyPickMediaBtn" type="button" class="btn btn-secondary btn-block">📷 أو اختر صورة / فيديو من المعرض</button>
+      </div>
+      `
+    );
+    let chosenBg = '#0ea5ff';
+    document.querySelectorAll('.story-bg-pick').forEach((b) => {
+      b.onclick = () => { chosenBg = b.dataset.bg; showToast('تم اختيار اللون'); };
+    });
+    $('textStoryForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const content = $('storyTextInput').value.trim();
+      if (!content) return;
+      try {
+        await api('/api/stories', { method: 'POST', body: JSON.stringify({ content, bg_color: chosenBg }) });
+        closeModal();
+        showToast('تم نشر حالتك بنجاح ✨');
+        loadStories();
+      } catch (err) { showToast(err.message); }
+    };
+    $('storyPickMediaBtn').onclick = () => $('storyMediaFile').click();
+    $('storyMediaFile').onchange = async () => {
+      const f = $('storyMediaFile').files[0];
+      if (!f) return;
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('caption', $('storyTextInput')?.value?.trim() || '');
+      showToast('جاري رفع الحالة...');
+      try {
+        await api('/api/stories/media', { method: 'POST', body: fd });
+        closeModal();
+        showToast('تم نشر الحالة بنجاح ✨');
+        loadStories();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  let storyTimer = null;
+  function openStoryViewer(group) {
+    if (!group || !group.stories || !group.stories.length) return;
+    let idx = 0;
+    const viewer = $('storyViewerModal');
+    const stage = $('storyViewerStage');
+    const fill = $('storyProgressFill');
+    viewer.classList.remove('hidden');
+
+    const showIndex = () => {
+      clearInterval(storyTimer);
+      if (idx >= group.stories.length) {
+        viewer.classList.add('hidden');
+        loadStories();
+        return;
+      }
+      const st = group.stories[idx];
+      renderAvatar($('storyViewerAvatar'), { name: group.display_name, color: group.avatar_color, url: group.avatar_url });
+      $('storyViewerName').textContent = group.display_name;
+      $('storyViewerTime').textContent = formatTime(st.created_at);
+      $('storyDeleteBtn').classList.toggle('hidden', !st.is_mine);
+      $('storyDeleteBtn').onclick = async () => {
+        try {
+          await api(`/api/stories/${st.id}`, { method: 'DELETE' });
+          clearInterval(storyTimer);
+          viewer.classList.add('hidden');
+          showToast('تم حذف الحالة');
+          loadStories();
+        } catch (err) { showToast(err.message); }
+      };
+      if (st.media_type === 'image' && st.media_url) {
+        stage.style.background = '#020817';
+        stage.innerHTML = `<img src="${mediaFullUrl(st.media_url)}" alt="" />`;
+      } else if (st.media_type === 'video' && st.media_url) {
+        stage.style.background = '#020817';
+        stage.innerHTML = `<video src="${mediaFullUrl(st.media_url)}" autoplay playsinline controls></video>`;
+      } else {
+        stage.style.background = st.bg_color || '#0ea5ff';
+        stage.innerHTML = `<div>${escapeHtml(st.content)}</div>`;
+      }
+      if (st.is_mine && st.views_count !== null) {
+        $('storyViewsFooter').textContent = `👁️ عدد المشاهدات: ${st.views_count}`;
+        $('storyViewsFooter').classList.remove('hidden');
+      } else {
+        $('storyViewsFooter').classList.add('hidden');
+        api(`/api/stories/${st.id}/view`, { method: 'POST' }).catch(() => {});
+      }
+      let pct = 0;
+      fill.style.width = '0%';
+      storyTimer = setInterval(() => {
+        pct += 4;
+        fill.style.width = `${Math.min(100, pct)}%`;
+        if (pct >= 100) { idx++; showIndex(); }
+      }, 200);
+    };
+
+    stage.onclick = () => { idx++; showIndex(); };
+    $('storyCloseBtn').onclick = () => { clearInterval(storyTimer); viewer.classList.add('hidden'); loadStories(); };
+    showIndex();
+  }
+
+  async function openScheduleMsgModal(convId) {
+    let existing = [];
+    try {
+      const res = await api(`/api/conversations/${convId}/scheduled`);
+      existing = res.scheduled || [];
+    } catch {}
+    const listHtml = existing.length
+      ? existing.map((s) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">
+          <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;">${escapeHtml(s.content)}</div><div class="muted" style="font-size:11px;" dir="ltr">${escapeHtml(s.send_at)}</div></div>
+          <button type="button" class="btn btn-danger btn-sm" data-del-sched="${s.id}">إلغاء</button>
+        </div>`).join('')
+      : '<p class="muted" style="font-size:12px;">لا توجد رسائل مجدولة حالياً.</p>';
+
+    const defDt = new Date(Date.now() + 10 * 60000);
+    const localIso = new Date(defDt.getTime() - defDt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    openModal(
+      'جدولة رسالة ⏰',
+      `
+      <form id="schedMsgForm" style="margin-bottom:14px;">
+        <div class="form-group"><label>نص الرسالة</label><textarea id="schedContent" rows="2" style="width:100%;" required placeholder="اكتب الرسالة المجدولة..."></textarea></div>
+        <div class="form-group"><label>تاريخ ووقت الإرسال</label><input id="schedTime" type="datetime-local" value="${localIso}" required dir="ltr" /></div>
+        <button type="submit" class="btn btn-primary btn-block">⏰ حفظ الجدولة</button>
+      </form>
+      <h4 style="margin-bottom:8px;font-size:13px;">الرسائل المجدولة في هذه المحادثة:</h4>
+      <div>${listHtml}</div>
+      `
+    );
+    $('schedMsgForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const content = $('schedContent').value.trim();
+      const dtVal = $('schedTime').value;
+      if (!content || !dtVal) return;
+      try {
+        const isoUtc = new Date(dtVal).toISOString();
+        await api(`/api/conversations/${convId}/scheduled`, {
+          method: 'POST',
+          body: JSON.stringify({ content, send_at: isoUtc }),
+        });
+        showToast('تمت جدولة الرسالة بنجاح ⏰');
+        openScheduleMsgModal(convId);
+      } catch (err) { showToast(err.message); }
+    };
+    document.querySelectorAll('[data-del-sched]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await api(`/api/conversations/${convId}/scheduled/${b.dataset.delSched}`, { method: 'DELETE' });
+          showToast('تم إلغاء الرسالة المجدولة');
+          openScheduleMsgModal(convId);
+        } catch (err) { showToast(err.message); }
+      };
+    });
+  }
+
+  function openDisappearModal(convId) {
+    openModal(
+      'الرسائل ذاتية الاختفاء ⏳',
+      `
+      <p class="muted" style="font-size:12.5px;margin-bottom:12px;">اختر المدة التي تختفي بعدها الرسائل الجديدة تلقائياً في هذه المحادثة:</p>
+      <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="0">إيقاف (لا تختفي)</button>
+      <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="86400">⏳ 24 ساعة</button>
+      <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="604800">⏳ 7 أيام</button>
+      <button type="button" class="btn btn-secondary btn-block" data-dis="2592000">⏳ 30 يوماً</button>
+      `
+    );
+    document.querySelectorAll('[data-dis]').forEach((b) => {
+      b.onclick = async () => {
+        const sec = Number(b.dataset.dis);
+        try {
+          await api(`/api/conversations/${convId}/disappear`, { method: 'POST', body: JSON.stringify({ seconds: sec }) });
+          closeModal();
+          showToast(sec === 0 ? 'تم إيقاف الاختفاء الذاتي' : 'تم تفعيل الرسائل ذاتية الاختفاء ⏳');
+        } catch (err) { showToast(err.message); }
+      };
+    });
+  }
+
+  function openUsernameQrModal() {
+    const u = state.user || {};
+    const uname = u.username || '';
+    const qrData = encodeURIComponent(`byjr:${u.pager_number || ''}${uname ? '|@' + uname : ''}`);
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${qrData}`;
+    openModal(
+      'معرّف بيجر (@username) ورمز QR 🪪',
+      `
+      <div class="center-text" style="margin-bottom:14px;">
+        <img src="${qrUrl}" alt="QR" style="width:170px;height:170px;border-radius:14px;background:#fff;padding:8px;margin-bottom:8px;" />
+        <div style="font-weight:700;font-size:15px;" dir="ltr">${uname ? '@' + escapeHtml(uname) : formatNumber(u.pager_number || '')}</div>
+      </div>
+      <form id="usernameForm">
+        <div class="form-group">
+          <label>اختر معرّفاً فريداً (أحرف إنجليزية وأرقام)</label>
+          <input id="usernameInput" type="text" dir="ltr" value="${escapeHtml(uname)}" placeholder="مثال: ahmed_2026" minlength="3" maxlength="24" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">حفظ المعرّف</button>
+      </form>
+      `
+    );
+    $('usernameForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/users/me/username', {
+          method: 'POST',
+          body: JSON.stringify({ username: $('usernameInput').value.trim() }),
+        });
+        if (res.user) { state.user = res.user; localStorage.setItem('pager_cached_user', JSON.stringify(res.user)); }
+        showToast('تم حفظ معرّف بيجر بنجاح ✓');
+        openUsernameQrModal();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  async function openVaultModal() {
+    let files = [];
+    let totalBytes = 0;
+    try {
+      const res = await api('/api/vault');
+      files = res.files || [];
+      totalBytes = res.total_bytes || 0;
+    } catch {}
+    const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+    const itemsHtml = files.length
+      ? files.map((f) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(f.file_name)}</div>
+            <div class="muted" style="font-size:11px;">📁 ${escapeHtml(f.folder)} • ${(f.file_size / 1024).toFixed(1)} KB</div>
+          </div>
+          <a href="${mediaFullUrl(f.file_url)}" target="_blank" download="${escapeHtml(f.file_name)}" class="btn btn-secondary btn-sm">⬇️</a>
+          <button type="button" class="btn btn-danger btn-sm" data-del-vault="${f.id}">🗑️</button>
+        </div>`).join('')
+      : '<p class="muted center-text" style="padding:14px 0;">خزنتك الشخصية فارغة حالياً.</p>';
+
+    openModal(
+      'خزنة الملفات الشخصية 🗄️',
+      `
+      <div class="muted" style="font-size:12px;margin-bottom:10px;">المساحة المستخدمة: ${mb} MB / 100 MB</div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="vaultFolderInput" type="text" value="عام" placeholder="اسم المجلد" style="flex:1;" />
+        <input id="vaultFileInput" type="file" class="hidden" />
+        <button id="vaultUploadBtn" type="button" class="btn btn-primary btn-sm">➕ رفع ملف</button>
+      </div>
+      <div style="max-height:50vh;overflow-y:auto;">${itemsHtml}</div>
+      `
+    );
+    $('vaultUploadBtn').onclick = () => $('vaultFileInput').click();
+    $('vaultFileInput').onchange = async () => {
+      const f = $('vaultFileInput').files[0];
+      if (!f) return;
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('folder', $('vaultFolderInput').value.trim() || 'عام');
+      showToast('جاري الحفظ في الخزنة...');
+      try {
+        await api('/api/vault', { method: 'POST', body: fd });
+        showToast('تم حفظ الملف في خزنتك 🗄️');
+        openVaultModal();
+      } catch (err) { showToast(err.message); }
+    };
+    document.querySelectorAll('[data-del-vault]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await api(`/api/vault/${b.dataset.delVault}`, { method: 'DELETE' });
+          showToast('تم حذف الملف من الخزنة');
+          openVaultModal();
+        } catch (err) { showToast(err.message); }
+      };
+    });
+  }
+
+  function openPinLockModal() {
+    const currentPin = localStorage.getItem('byjr_app_pin') || '';
+    openModal(
+      'قفل التطبيق برمز PIN 🔐',
+      `
+      <p class="muted" style="font-size:13px;margin-bottom:12px;">الحالة الحالية: <strong>${currentPin ? 'مفعّل 🔒' : 'غير مفعّل'}</strong></p>
+      <form id="pinSetupForm">
+        <div class="form-group">
+          <label>أدخل رمز PIN جديد (4 إلى 6 أرقام)</label>
+          <input id="newPinInput" type="password" inputmode="numeric" minlength="4" maxlength="6" placeholder="مثال: 1234" dir="ltr" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-bottom:8px;">حفظ وتفعيل القفل 🔐</button>
+      </form>
+      ${currentPin ? '<button id="disablePinBtn" type="button" class="btn btn-danger btn-block">إلغاء قفل التطبيق</button>' : ''}
+      `
+    );
+    $('pinSetupForm').onsubmit = (e) => {
+      e.preventDefault();
+      const p = $('newPinInput').value.trim();
+      if (!/^\d{4,6}$/.test(p)) return showToast('يرجى إدخال 4 إلى 6 أرقام فقط');
+      localStorage.setItem('byjr_app_pin', p);
+      closeModal();
+      showToast('تم تفعيل قفل التطبيق برمز PIN 🔐');
+    };
+    if ($('disablePinBtn')) {
+      $('disablePinBtn').onclick = () => {
+        localStorage.removeItem('byjr_app_pin');
+        closeModal();
+        showToast('تم إلغاء قفل التطبيق');
+      };
+    }
+  }
+
+  function checkPinLockOnBoot() {
+    const savedPin = localStorage.getItem('byjr_app_pin');
+    if (!savedPin) return;
+    const ov = $('pinLockOverlay');
+    if (!ov) return;
+    ov.classList.remove('hidden');
+    const tryUnlock = () => {
+      if ($('pinUnlockInput').value.trim() === savedPin) {
+        $('pinUnlockInput').value = '';
+        ov.classList.add('hidden');
+      } else {
+        showToast('رمز PIN غير صحيح');
+        $('pinUnlockInput').value = '';
+      }
+    };
+    $('pinUnlockBtn').onclick = tryUnlock;
+    $('pinUnlockInput').onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
+  }
+
+  async function openSessionsModal() {
+    let sessions = [];
+    try {
+      const res = await api('/api/sessions');
+      sessions = res.sessions || [];
+    } catch {}
+    const rowsHtml = sessions.length
+      ? sessions.map((s) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">
+          <div>
+            <strong style="font-size:13px;">${s.is_current ? '📱 هذا الجهاز (نشط الآن)' : '💻 جهاز آخر'}</strong>
+            <div class="muted" style="font-size:11px;">منذ: ${formatTime(s.created_at)}</div>
+          </div>
+          <span style="font-size:11px;color:${s.is_current ? '#34d399' : '#94a3b8'};">${s.is_current ? 'حالي' : 'نشط'}</span>
+        </div>`).join('')
+      : '<p class="muted">جلسة واحدة نشطة حالياً.</p>';
+
+    openModal(
+      'الأجهزة والجلسات النشطة 📱',
+      `
+      <div style="margin-bottom:12px;">${rowsHtml}</div>
+      <button id="revokeOthersBtn" type="button" class="btn btn-danger btn-block">إنهاء جميع الجلسات الأخرى</button>
+      `
+    );
+    $('revokeOthersBtn').onclick = async () => {
+      try {
+        await api('/api/sessions/revoke-others', { method: 'POST' });
+        showToast('تم إنهاء جميع الجلسات الأخرى بنجاح 🛡️');
+        openSessionsModal();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  function openByjrAiModal(inChat = false) {
+    const recentMsgs = inChat && state.messages.length ? state.messages.slice(-12).filter((m) => m.content) : [];
+    const lastIncoming = [...recentMsgs].reverse().find((m) => !m.is_mine);
+    const summaryText = recentMsgs.length
+      ? `عدد الرسائل الأخيرة: ${recentMsgs.length} رسالة. آخر رسالة من ${recentMsgs[recentMsgs.length - 1].sender_name}: «${recentMsgs[recentMsgs.length - 1].content.slice(0, 90)}»`
+      : 'افتح أي محادثة لاستخدام التلخيص أو اقتراح الردود السريعة.';
+    const suggestions = lastIncoming
+      ? ['حاضر، تم الاستلام 👍', 'شكراً جزيلاً لك 💙', 'سأتواصل معك بعد قليل إن شاء الله']
+      : ['السلام عليكم، كيف الحال؟', 'تم بنجاح 👍', 'أهلاً بك!'];
+
+    openModal(
+      'مساعد بيجر الذكي (Byjr AI) ✨',
+      `
+      <p class="muted" style="font-size:12px;margin-bottom:12px;">مساعد اختياري يعمل محلياً ولا يرسل أي رسالة تلقائياً دون موافقتك.</p>
+      <div style="padding:10px;border-radius:12px;background:rgba(14,165,255,0.1);margin-bottom:12px;">
+        <strong style="font-size:13px;display:block;margin-bottom:4px;">📝 ملخص المحادثة:</strong>
+        <span style="font-size:12.5px;">${escapeHtml(summaryText)}</span>
+      </div>
+      ${inChat ? `<div style="margin-bottom:12px;"><strong style="font-size:13px;display:block;margin-bottom:6px;">💡 ردود مقترحة (اضغط لإدراجها في حقل الكتابة):</strong>
+        ${suggestions.map((sg) => `<button type="button" class="btn btn-secondary btn-sm" style="margin:3px;" data-ai-sug="${escapeHtml(sg)}">${escapeHtml(sg)}</button>`).join('')}
+      </div>` : ''}
+      <div class="form-group">
+        <label>✍️ تحسين صياغة نص</label>
+        <textarea id="aiRewriteInput" rows="2" style="width:100%;" placeholder="اكتب النص لتحسين صياغته..."></textarea>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="aiFormalBtn">رسمي</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="aiFriendlyBtn">ودّي</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="aiShortBtn">مختصر</button>
+        </div>
+        <div id="aiRewriteOut" style="margin-top:8px;font-size:13px;color:#7dd3fc;"></div>
+      </div>
+      `
+    );
+    document.querySelectorAll('[data-ai-sug]').forEach((b) => {
+      b.onclick = () => {
+        if ($('messageInput')) { $('messageInput').value = b.dataset.aiSug; $('messageInput').focus(); }
+        closeModal();
+      };
+    });
+    const doRewrite = (style) => {
+      const txt = ($('aiRewriteInput').value || '').trim();
+      if (!txt) return;
+      const out = style === 'formal' ? `تحية طيبة، ${txt}. شاكرين تعاونكم.` : style === 'friendly' ? `أهلاً بك! ${txt} 💙` : txt.slice(0, 70);
+      $('aiRewriteOut').textContent = out;
+      if (inChat && $('messageInput')) $('messageInput').value = out;
+    };
+    if ($('aiFormalBtn')) $('aiFormalBtn').onclick = () => doRewrite('formal');
+    if ($('aiFriendlyBtn')) $('aiFriendlyBtn').onclick = () => doRewrite('friendly');
+    if ($('aiShortBtn')) $('aiShortBtn').onclick = () => doRewrite('short');
+  }
+
   async function init() {
+    checkPinLockOnBoot();
+    if ($('addStoryBtn')) $('addStoryBtn').onclick = openCreateStoryModal;
     // Register Network-First Service Worker so Byjr opens seamlessly WITH or WITHOUT internet
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('/sw.js').then((reg) => { try { reg.update(); } catch {} }).catch(() => {});

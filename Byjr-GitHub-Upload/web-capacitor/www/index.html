@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.0.0" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.1.0" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -154,7 +154,15 @@
       <!-- ==================== TAB 1: CHATS ==================== -->
       <section id="tabChats" class="tab-panel active">
         <div class="search-bar-wrap">
-          <input id="chatsSearchInput" type="search" class="search-input" placeholder="ابحث في المحادثات أو الأرقام..." />
+          <input id="chatsSearchInput" type="search" class="search-input" placeholder="ابحث في المحادثات أو الأرقام أو @المعرّف..." />
+        </div>
+        <!-- Stories / Statuses 24h Strip -->
+        <div id="storiesStrip" class="stories-strip">
+          <button id="addStoryBtn" type="button" class="story-chip add-story-chip">
+            <span class="story-ring add-ring">+</span>
+            <span class="story-name">حالتي</span>
+          </button>
+          <div id="storiesList" class="stories-list"></div>
         </div>
         <!-- Nearby Offline Mesh Panel (Bluetooth / Wi-Fi Direct / Local Wi-Fi) -->
         <div id="nearbyBox" class="nearby-box">
@@ -329,6 +337,51 @@
             <span class="chevron">‹</span>
           </button>
 
+          <button class="settings-item" data-setting="username-qr">
+            <span class="settings-icon" style="background:#38bdf822;color:#38bdf8;">🪪</span>
+            <div class="settings-text">
+              <strong>معرّف بيجر (@username) ورمز QR</strong>
+              <span>اختر اسماً فريداً وشارك رمز QR لإضافتك بسهولة</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="vault">
+            <span class="settings-icon" style="background:#10b98122;color:#10b981;">🗄️</span>
+            <div class="settings-text">
+              <strong>خزنة الملفات الشخصية</strong>
+              <span>مساحة خاصة آمنة لحفظ صورك وملفاتك ومستنداتك</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="pin-lock">
+            <span class="settings-icon" style="background:#f59e0b22;color:#f59e0b;">🔐</span>
+            <div class="settings-text">
+              <strong>قفل التطبيق برمز PIN</strong>
+              <span>حماية التطبيق برمز سري عند الفتح</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="sessions">
+            <span class="settings-icon" style="background:#8b5cf622;color:#8b5cf6;">📱</span>
+            <div class="settings-text">
+              <strong>الأجهزة والجلسات النشطة</strong>
+              <span>عرض الأجهزة المسجّلة وإنهاء الجلسات الأخرى</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
+          <button class="settings-item" data-setting="byjr-ai">
+            <span class="settings-icon" style="background:#0ea5ff22;color:#38bdf8;">✨</span>
+            <div class="settings-text">
+              <strong>مساعد بيجر الذكي (Byjr AI)</strong>
+              <span>تلخيص المحادثات، اقتراح الردود، وتحسين الصياغة اختيارياً</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
+
           <button id="ownerBroadcastSettingBtn" class="settings-item hidden" data-setting="owner-broadcast">
             <span class="settings-icon" style="background:#38bdf822;color:#38bdf8;">🤖</span>
             <div class="settings-text">
@@ -355,7 +408,7 @@
             </div>
           </button>
         </div>
-        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.0.0</div>
+        <div id="appVersionBadge" style="text-align:center;font-size:12px;color:var(--muted);padding:12px 0 22px;opacity:0.85;">بيجر • الإصدار 2.1.0</div>
       </section>
     </div>
 
@@ -399,6 +452,9 @@
       <div id="msgSelectBar" class="msg-select-bar hidden">
         <button id="cancelMsgSelectBtn" class="icon-btn" title="إلغاء">✕</button>
         <span id="msgSelectedCount" style="flex:1;font-weight:700;font-size:13.5px;">0 محدد</span>
+        <button id="replySelectedMsgBtn" class="icon-btn" title="رد على الرسالة">↩️</button>
+        <button id="editSelectedMsgBtn" class="icon-btn hidden" title="تعديل رسالتي">✏️</button>
+        <button id="forwardSelectedMsgBtn" class="icon-btn" title="إعادة توجيه">↪️</button>
         <button id="reactSelectedMsgBtn" class="icon-btn" title="تفاعل بإيموجي">😀</button>
         <button id="starSelectedMsgBtn" class="icon-btn" title="تمييز بنجمة">⭐</button>
         <button id="pinSelectedMsgBtn" class="icon-btn" title="تثبيت الرسالة">📌</button>
@@ -419,12 +475,28 @@
         <button id="chatRoomMenuBtn" class="icon-btn" title="خيارات المحادثة">⋮</button>
       </div>
       <div id="chatRoomDropdown" class="dropdown-menu hidden">
-        <button class="dropdown-item" data-chat-action="select-msgs">☑️ تحديد رسائل للحذف</button>
+        <button class="dropdown-item" data-chat-action="search-chat">🔍 بحث داخل المحادثة</button>
+        <button class="dropdown-item" data-chat-action="schedule-msg">⏰ جدولة رسالة</button>
+        <button class="dropdown-item" data-chat-action="disappear-msgs">⏳ الرسائل ذاتية الاختفاء</button>
+        <button class="dropdown-item" data-chat-action="byjr-ai-chat">✨ مساعد بيجر الذكي</button>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item" data-chat-action="select-msgs">☑️ تحديد رسائل</button>
         <button class="dropdown-item" data-chat-action="wallpaper">🖼️ تغيير خلفية المحادثة</button>
         <button id="chatBlockToggleBtn" class="dropdown-item danger" data-chat-action="toggle-block">🚫 حظر المستخدم</button>
         <button class="dropdown-item danger" data-chat-action="delete-chat">🗑️ حذف المحادثة</button>
       </div>
     </header>
+
+    <!-- In-Chat Search Bar -->
+    <div id="inChatSearchBar" class="in-chat-search hidden">
+      <input id="inChatSearchInput" type="search" class="search-input" placeholder="🔍 ابحث داخل هذه المحادثة..." />
+      <button id="inChatSearchCloseBtn" type="button" class="icon-btn">✕</button>
+    </div>
+
+    <!-- Disappearing Messages Indicator -->
+    <div id="disappearBanner" class="disappear-banner hidden">
+      <span id="disappearBannerText">⏳ الرسائل ذاتية الاختفاء مفعّلة</span>
+    </div>
 
     <div id="pinnedMsgBar" class="pinned-msg-bar hidden">
       <span>📌</span>
@@ -452,6 +524,16 @@
         <span>جاري التسجيل... <strong id="recTimer">00:00</strong></span>
       </div>
       <button id="sendVoiceBtn" class="btn btn-primary btn-sm" type="button">إرسال 🎤</button>
+    </div>
+
+    <!-- Reply Quote Preview Bar -->
+    <div id="replyPreviewBar" class="reply-preview-bar hidden">
+      <div class="reply-preview-accent"></div>
+      <div class="reply-preview-body">
+        <strong id="replyPreviewSender">...</strong>
+        <span id="replyPreviewText">...</span>
+      </div>
+      <button id="cancelReplyBtn" type="button" class="icon-btn">✕</button>
     </div>
 
     <!-- Message Composer -->
@@ -700,6 +782,33 @@
     <img id="lightboxImg" class="lightbox-img" alt="صورة" />
   </div>
 
-  <script src="assets/app.js?v=2.0.0"></script>
+  <!-- Full-Screen Story Viewer -->
+  <div id="storyViewerModal" class="story-viewer hidden">
+    <div class="story-progress-bar"><div id="storyProgressFill" class="story-progress-fill"></div></div>
+    <div class="story-viewer-header">
+      <div id="storyViewerAvatar" class="avatar" style="width:38px;height:38px;"></div>
+      <div style="flex:1;min-width:0;">
+        <strong id="storyViewerName" style="display:block;font-size:14px;color:#fff;">...</strong>
+        <span id="storyViewerTime" style="font-size:11px;color:rgba(255,255,255,0.75);">...</span>
+      </div>
+      <button id="storyDeleteBtn" type="button" class="icon-btn hidden" title="حذف الحالة">🗑️</button>
+      <button id="storyCloseBtn" type="button" class="icon-btn" title="إغلاق">✕</button>
+    </div>
+    <div id="storyViewerStage" class="story-viewer-stage"></div>
+    <div id="storyViewsFooter" class="story-views-footer hidden"></div>
+  </div>
+
+  <!-- App PIN Lock Screen -->
+  <div id="pinLockOverlay" class="pin-lock-overlay hidden">
+    <div class="pin-lock-card">
+      <img src="assets/logo.jpg" alt="Byjr" class="brand-logo" style="width:68px;height:68px;margin-bottom:10px;" />
+      <h3 style="margin-bottom:6px;">🔐 التطبيق مقفول</h3>
+      <p class="muted" style="font-size:13px;margin-bottom:14px;">أدخل رمز PIN لفتح بيجر</p>
+      <input id="pinUnlockInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••" dir="ltr" style="text-align:center;font-size:22px;letter-spacing:8px;margin-bottom:12px;" />
+      <button id="pinUnlockBtn" type="button" class="btn btn-primary btn-block">فتح التطبيق</button>
+    </div>
+  </div>
+
+  <script src="assets/app.js?v=2.1.0"></script>
 </body>
 </html>
