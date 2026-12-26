@@ -128,6 +128,17 @@ class RegisterReq(BaseModel):
     device_name: str = "Web / Mobile"
 
 
+class RestoreSessionReq(BaseModel):
+    token: str
+    pager_number: str
+    display_name: str
+    password: Optional[str] = None
+    bio: str = ""
+    avatar_color: str = "#0ea5ff"
+    settings: Optional[dict[str, Any]] = None
+    contacts: list[dict[str, str]] = Field(default_factory=list)
+
+
 class LoginReq(BaseModel):
     pager_number: str = Field(..., min_length=9, max_length=15)
     password: str = Field(..., min_length=1, max_length=128)
@@ -594,6 +605,78 @@ def login(req: LoginReq):
         conn.commit()
         return {
             "token": token,
+            "user": user_to_public(user_row, include_settings=True, online_ids=manager.online_user_ids()),
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/restore-session")
+def restore_session(req: RestoreSessionReq):
+    """Silently restores a verified user's exact 9-digit account & contacts after a server restart/update."""
+    num = clean_number(req.pager_number)
+    verified_num = verify_signed_token(req.token)
+    if not verified_num or verified_num != num:
+        raise HTTPException(status_code=401, detail="رمز الجلسة غير صالح للاستعادة")
+
+    conn = get_conn()
+    try:
+        user_row = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
+        now = utc_now()
+        if not user_row:
+            pw_hash, salt = hash_password(req.password or secrets.token_urlsafe(16))
+            merged_settings = dict(DEFAULT_SETTINGS)
+            if req.settings:
+                merged_settings.update(req.settings)
+            cur = conn.execute(
+                """
+                INSERT INTO users (
+                    pager_number, display_name, password_hash, salt, bio,
+                    avatar_color, is_verified, is_owner, is_bot, settings_json, last_seen, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?)
+                """,
+                (
+                    num,
+                    (req.display_name or "مستخدم بيجر").strip()[:60],
+                    pw_hash,
+                    salt,
+                    (req.bio or "متاح على تطبيق بيجر").strip(),
+                    req.avatar_color or "#0ea5ff",
+                    json.dumps(merged_settings),
+                    now,
+                    now,
+                ),
+            )
+            uid = cur.lastrowid
+            get_or_create_self_chat(conn, uid)
+            user_row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+
+        # Ensure session exists
+        conn.execute(
+            "INSERT OR REPLACE INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, 'Restored Device', ?)",
+            (req.token, user_row["id"], now),
+        )
+
+        # Re-link any saved contacts whose numbers exist on server
+        for c in req.contacts or []:
+            c_num = clean_number(c.get("pager_number", ""))
+            c_name = (c.get("saved_name") or "").strip()
+            if len(c_num) == 9 and c_name and c_num != num:
+                target = conn.execute("SELECT id FROM users WHERE pager_number = ?", (c_num,)).fetchone()
+                if target:
+                    conn.execute(
+                        """
+                        INSERT INTO contacts (owner_id, contact_user_id, saved_name, created_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(owner_id, contact_user_id) DO NOTHING
+                        """,
+                        (user_row["id"], target["id"], c_name, now),
+                    )
+        conn.commit()
+        return {
+            "ok": True,
+            "token": req.token,
             "user": user_to_public(user_row, include_settings=True, online_ids=manager.online_user_ids()),
         }
     finally:

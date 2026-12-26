@@ -18,6 +18,15 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
+  <!-- Heads-Up In-App Notification Banner (Clickable!) -->
+  <div id="notifBanner" class="notif-banner hidden">
+    <div id="notifAvatar" class="avatar" style="width:40px;height:40px;font-size:16px;">💬</div>
+    <div class="notif-body">
+      <strong id="notifTitle">رسالة جديدة</strong>
+      <span id="notifText">...</span>
+    </div>
+  </div>
+
   <!-- ========================================================= -->
   <!-- AUTHENTICATION SCREEN -->
   <!-- ========================================================= -->
@@ -340,7 +349,7 @@
     <!-- BOTTOM 5-TAB NAVIGATION -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-tab="chats">
-        <span class="nav-icon">💬</span>
+        <span class="nav-icon" style="position:relative;">💬<span id="chatsUnreadBadge" class="unread-badge hidden">0</span></span>
         <span class="nav-label" data-i18n="navChats">الرسائل</span>
       </button>
       <button class="nav-btn" data-tab="channels">
@@ -448,6 +457,11 @@
     </header>
 
     <div id="channelPostsContainer" class="chat-messages wallpaper-byjr"></div>
+
+    <!-- Read-Only Footer for Regular Channel Subscribers -->
+    <div id="channelReadOnlyBar" class="channel-readonly-bar hidden">
+      <span>📢 هذه القناة للنشر فقط — يمكنك التفاعل بالإيموجي على منشورات صاحب القناة</span>
+    </div>
 
     <!-- Owner-Only Channel Composer (Text + Audio/Music/Media) -->
     <form id="channelComposer" class="chat-composer hidden">

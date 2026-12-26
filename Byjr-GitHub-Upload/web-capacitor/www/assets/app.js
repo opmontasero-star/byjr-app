@@ -30,6 +30,7 @@
     selectedContactIds: new Set(),
     msgSelectMode: false,
     selectedMsgIds: new Set(),
+    unreadCount: 0,
     ws: null,
     wsReconnectTimer: null,
     // Voice recording
@@ -307,6 +308,130 @@
   }
 
   // -------------------------------------------------------------------------
+  // Local Account & Contacts Vault (Prevents logout/data loss on server updates)
+  // -------------------------------------------------------------------------
+  function saveVault(user, password = null) {
+    if (!user) return;
+    let existing = {};
+    try { existing = JSON.parse(localStorage.getItem('pager_vault') || '{}'); } catch {}
+    const vault = {
+      token: state.token || existing.token || '',
+      pager_number: user.pager_number,
+      display_name: user.display_name,
+      password: password || existing.password || '',
+      bio: user.bio || '',
+      avatar_color: user.avatar_color || '#0ea5ff',
+      settings: user.settings || existing.settings || {},
+    };
+    localStorage.setItem('pager_vault', JSON.stringify(vault));
+  }
+
+  function getVault() {
+    try { return JSON.parse(localStorage.getItem('pager_vault') || 'null'); } catch { return null; }
+  }
+
+  function saveContactsVault(contacts) {
+    if (!Array.isArray(contacts)) return;
+    const slim = contacts.map((c) => ({ saved_name: c.saved_name, pager_number: c.pager_number }));
+    localStorage.setItem('pager_contacts_vault', JSON.stringify(slim));
+  }
+
+  function getContactsVault() {
+    try { return JSON.parse(localStorage.getItem('pager_contacts_vault') || '[]'); } catch { return []; }
+  }
+
+  async function tryRestoreSessionOnServer() {
+    const vault = getVault();
+    if (!vault || !vault.token || !vault.pager_number) return false;
+    try {
+      const res = await fetch(apiBase() + '/api/auth/restore-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...vault,
+          contacts: getContactsVault(),
+        }),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data && data.user) {
+        state.user = data.user;
+        state.token = data.token;
+        localStorage.setItem('pager_token', data.token);
+        localStorage.setItem('pager_cached_user', JSON.stringify(data.user));
+        saveVault(data.user);
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  // -------------------------------------------------------------------------
+  // Real-Time Notifications (Sound Chime + Vibration + Heads-Up Banner + System)
+  // -------------------------------------------------------------------------
+  function playNotifSound() {
+    if (state.user?.settings?.notifications_sound === false) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [660, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        gain.gain.setValueAtTime(0.08, now + idx * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.2);
+      });
+    } catch {}
+  }
+
+  let notifBannerTimer = null;
+  function triggerMessageNotification(convId, senderName, previewText) {
+    if (state.user?.settings?.notifications_messages === false) return;
+    playNotifSound();
+    if (navigator.vibrate) {
+      try { navigator.vibrate([120, 60, 120]); } catch {}
+    }
+
+    state.unreadCount += 1;
+    const badge = $('chatsUnreadBadge');
+    if (badge) {
+      badge.textContent = state.unreadCount > 99 ? '99+' : String(state.unreadCount);
+      badge.classList.remove('hidden');
+    }
+
+    const banner = $('notifBanner');
+    if (banner) {
+      $('notifTitle').textContent = senderName || 'بيجر';
+      $('notifText').textContent = previewText || 'رسالة جديدة';
+      banner.classList.remove('hidden');
+      banner.onclick = async () => {
+        banner.classList.add('hidden');
+        await loadConversations();
+        const conv = state.conversations.find((c) => c.id === convId);
+        if (conv) openChatRoom(conv);
+      };
+      clearTimeout(notifBannerTimer);
+      notifBannerTimer = setTimeout(() => banner.classList.add('hidden'), 4500);
+    }
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(senderName || 'بيجر • Byjr', {
+          body: previewText || 'لديك رسالة جديدة',
+          icon: '/assets/logo.jpg',
+        });
+      } catch {}
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // API Helper
   // -------------------------------------------------------------------------
   async function api(path, options = {}) {
@@ -457,6 +582,7 @@
         state.token = res.token;
         state.user = res.user;
         localStorage.setItem('pager_token', res.token);
+        saveVault(res.user, password);
         applyUserSettings(res.user.settings);
 
         // Show celebratory 9-digit number modal
@@ -485,19 +611,33 @@
         state.token = res.token;
         state.user = res.user;
         localStorage.setItem('pager_token', res.token);
+        saveVault(res.user, password);
         applyUserSettings(res.user.settings);
         showToast(`مرحباً بعودتك يا ${res.user.display_name}`);
         enterApp();
       } catch (err) {
+        const vault = getVault();
+        if (vault && vault.pager_number === pager_number && vault.password === password) {
+          const restored = await tryRestoreSessionOnServer();
+          if (restored) {
+            applyUserSettings(state.user.settings);
+            showToast(`مرحباً بعودتك يا ${state.user.display_name}`);
+            enterApp();
+            return;
+          }
+        }
         showToast(err.message);
       }
     };
   }
 
   async function enterApp() {
-    // Cache user profile locally so app opens immediately even while Render wakes up
+    if ('Notification' in window && Notification.permission === 'default') {
+      try { Notification.requestPermission().catch(() => {}); } catch {}
+    }
     if (state.user) {
       localStorage.setItem('pager_cached_user', JSON.stringify(state.user));
+      saveVault(state.user);
     }
     $('authScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
@@ -514,6 +654,7 @@
     state.user = null;
     localStorage.removeItem('pager_token');
     localStorage.removeItem('pager_cached_user');
+    localStorage.removeItem('pager_vault');
     if (state.ws) {
       try { state.ws.close(); } catch {}
       state.ws = null;
@@ -562,9 +703,15 @@
           if (state.activeConv && state.activeConv.id === data.conversation_id) {
             appendMessageToUI(data.message);
           } else if (data.message && !data.message.is_mine) {
-            if (state.user?.settings?.notifications_messages !== false) {
-              showToast(`💬 ${data.message.sender_name}: ${data.message.content || 'ملف وسائط'}`);
-            }
+            const preview =
+              data.message.msg_type === 'voice'
+                ? '🎤 رسالة صوتية'
+                : data.message.msg_type === 'image'
+                ? '📷 صورة'
+                : data.message.msg_type === 'video'
+                ? '🎬 فيديو'
+                : data.message.content || 'رسالة جديدة';
+            triggerMessageNotification(data.conversation_id, data.message.sender_name, preview);
           }
           break;
 
@@ -676,7 +823,12 @@
         $('headerTitle').textContent = titleMap[tab] || 'Byjr';
         $('chatsMenuBtn').classList.toggle('hidden', tab !== 'chats');
 
-        if (tab === 'chats') loadConversations();
+        if (tab === 'chats') {
+          state.unreadCount = 0;
+          const badge = $('chatsUnreadBadge');
+          if (badge) badge.classList.add('hidden');
+          loadConversations();
+        }
         if (tab === 'channels') loadChannels();
         if (tab === 'calls') loadCalls();
         if (tab === 'contacts') loadContacts();
@@ -1532,6 +1684,7 @@
     try {
       const res = await api('/api/contacts');
       state.contacts = res.contacts || [];
+      if (state.contacts.length) saveContactsVault(state.contacts);
       renderContacts();
     } catch {}
   }
@@ -1701,8 +1854,11 @@
       } catch (err) { showToast(err.message); }
     };
 
-    const canPost = ch.is_owner || (state.user && state.user.is_owner);
+    const canPost = Boolean(ch.is_owner);
     $('channelComposer').classList.toggle('hidden', !canPost);
+    if ($('channelReadOnlyBar')) {
+      $('channelReadOnlyBar').classList.toggle('hidden', canPost);
+    }
     await loadChannelPosts(ch.id);
   }
 
@@ -3036,9 +3192,11 @@
         applyUserSettings(res.user.settings);
         await enterApp();
       } catch (err) {
-        // Keep user logged in if we have cached session (e.g. server waking up after update);
-        // only fall back to auth screen if there is NO cached user at all.
-        if (!state.user) {
+        const restored = await tryRestoreSessionOnServer();
+        if (restored) {
+          applyUserSettings(state.user.settings);
+          await enterApp();
+        } else if (!state.user) {
           handleLogout(false);
         } else {
           showToast(state.lang === 'en' ? 'Reconnecting to Byjr server...' : 'جاري إعادة الاتصال بخادم بيجر...');
