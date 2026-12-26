@@ -9,7 +9,13 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '1.9.7';
+  const CLIENT_VERSION = '1.9.8';
+
+  function getNativeBridge() {
+    if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.startNearby === 'function') return window.pywebview.api;
+    return null;
+  }
 
   const state = {
     lang: localStorage.getItem('pager_lang') || 'ar',
@@ -782,7 +788,7 @@
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
     renderNearbyPanel();
-    if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function' && !state.nearbyActive) {
+    if (getNativeBridge() && !state.nearbyActive) {
       startNearbyMesh();
     }
     connectWebSocket();
@@ -4002,8 +4008,9 @@
   // -------------------------------------------------------------------------
   function syncProfileToNative(user) {
     try {
-      if (window.ByjrNative && typeof window.ByjrNative.saveProfile === 'function' && user) {
-        window.ByjrNative.saveProfile(JSON.stringify({
+      const nb = getNativeBridge();
+      if (nb && typeof nb.saveProfile === 'function' && user) {
+        nb.saveProfile(JSON.stringify({
           pager_number: user.pager_number || '',
           display_name: user.display_name || 'مستخدم بيجر',
           avatar_color: user.avatar_color || '#0ea5ff',
@@ -4015,8 +4022,9 @@
 
   function loadNativeProfileFallback() {
     try {
-      if (window.ByjrNative && typeof window.ByjrNative.getProfile === 'function') {
-        const raw = window.ByjrNative.getProfile();
+      const nb = window.ByjrNative;
+      if (nb && typeof nb.getProfile === 'function') {
+        const raw = nb.getProfile();
         if (raw) {
           const p = JSON.parse(raw);
           if (p && p.pager_number) return p;
@@ -4056,15 +4064,17 @@
     try {
       const serialized = JSON.stringify(state.nearbyChats || {});
       localStorage.setItem('byjr_nearby_chats', serialized);
-      if (window.ByjrNative && typeof window.ByjrNative.saveOfflineChats === 'function') {
-        window.ByjrNative.saveOfflineChats(serialized);
+      const nb = getNativeBridge();
+      if (nb && typeof nb.saveOfflineChats === 'function') {
+        nb.saveOfflineChats(serialized);
       }
     } catch {}
   }
 
   function startNearbyMesh() {
-    if (!window.ByjrNative || typeof window.ByjrNative.startNearby !== 'function') {
-      showToast('📡 ميزة المراسلة بدون نت (بلوتوث / Wi-Fi Direct) تعمل داخل تطبيق أندرويد (APK)');
+    const nb = getNativeBridge();
+    if (!nb) {
+      renderNearbyPanel();
       return;
     }
     const me = state.user || loadNativeProfileFallback() || {
@@ -4074,15 +4084,16 @@
     };
     state.user = state.user || me;
     syncProfileToNative(me);
-    window.ByjrNative.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff');
+    nb.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff');
     state.nearbyActive = true;
     renderNearbyPanel();
   }
 
   function stopNearbyMesh() {
     try {
-      if (window.ByjrNative && typeof window.ByjrNative.stopNearby === 'function') {
-        window.ByjrNative.stopNearby();
+      const nb = getNativeBridge();
+      if (nb && typeof nb.stopNearby === 'function') {
+        nb.stopNearby();
       }
     } catch {}
     state.nearbyActive = false;
@@ -4096,7 +4107,7 @@
     const list = $('nearbyPeersList');
     if (!badge || !btn || !list) return;
 
-    const hasNative = !!(window.ByjrNative && typeof window.ByjrNative.startNearby === 'function');
+    const hasNative = !!getNativeBridge();
     badge.classList.toggle('active', state.nearbyActive);
     badge.textContent = state.nearbyActive
       ? (state.nearbyPeers.length ? `متصل (${state.nearbyPeers.length} قريب)` : 'جاري البحث...')
@@ -4111,11 +4122,11 @@
 
     list.classList.remove('hidden');
     if (!hasNative) {
-      list.innerHTML = '<div class="nearby-empty-hint">📡 تعمل عبر تطبيق أندرويد (APK) بالبلوتوث و Wi-Fi Direct</div>';
+      list.innerHTML = '<div class="nearby-empty-hint">📡 للتواصل بدون نت عبر البلوتوث و Wi-Fi Direct، حدّث التطبيق من رابط التحميل مرة واحدة</div>';
       return;
     }
     if (!state.nearbyPeers.length) {
-      list.innerHTML = '<div class="nearby-empty-hint">🔍 جاري البحث عن مستخدمي بيجر القريبين في نفس المكان بدون نت...</div>';
+      list.innerHTML = '<div class="nearby-empty-hint">🔍 جاري البحث عن القريبين (تأكد من تشغيل البلوتوث أو الاتصال بنفس الواي فاي)</div>';
       return;
     }
 
@@ -4218,11 +4229,12 @@
     appendMessageToUI(msg, true);
 
     let sent = false;
-    if (window.ByjrNative && typeof window.ByjrNative.sendNearbyMessage === 'function') {
+    const nb = getNativeBridge();
+    if (nb && typeof nb.sendNearbyMessage === 'function') {
       if (!state.nearbyActive) {
-        try { window.ByjrNative.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff'); state.nearbyActive = true; } catch {}
+        try { nb.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff'); state.nearbyActive = true; } catch {}
       }
-      sent = !!window.ByjrNative.sendNearbyMessage(cleanTarget, JSON.stringify(msg));
+      sent = !!nb.sendNearbyMessage(cleanTarget, JSON.stringify(msg));
     }
     if (!sent) {
       pendingNearbyQueue.push({ targetPager: cleanTarget, msg, convId });

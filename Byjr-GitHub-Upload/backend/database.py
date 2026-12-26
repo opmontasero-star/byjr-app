@@ -44,7 +44,7 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "1.9.7"
+APP_VERSION = "1.9.8"
 APP_CHANGELOG = (
     "🚀 تحديث بيجر التلقائي (الإصدار 1.9.7)!\n\n"
     "✨ الجديد الآن:\n"

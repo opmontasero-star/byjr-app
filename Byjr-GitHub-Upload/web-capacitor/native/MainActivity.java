@@ -46,15 +46,18 @@ import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -82,6 +85,7 @@ public class MainActivity extends BridgeActivity {
     private final Map<String, String> pagerToEndpoint = new ConcurrentHashMap<>();
     // pagerNumber -> PeerInfo (Local Wi-Fi / Hotspot)
     private final Map<String, PeerInfo> lanPeers = new ConcurrentHashMap<>();
+    private final Set<String> seenMsgIds = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private DatagramSocket udpSocket;
     private ServerSocket tcpServer;
@@ -320,15 +324,52 @@ public class MainActivity extends BridgeActivity {
     private void handleIncomingNearbyJson(String jsonStr, String transport) {
         try {
             JSONObject msg = new JSONObject(jsonStr);
+            String mid = msg.optString("id", "");
+            if (!mid.isEmpty() && !seenMsgIds.add(mid)) {
+                return; // Deduplicate messages received via both UDP broadcast & Nearby/TCP
+            }
+            String senderPager = msg.optString("sender_pager", "");
+            if (!senderPager.isEmpty() && senderPager.equals(myPager)) {
+                return; // Ignore our own broadcast echo
+            }
             msg.put("transport", transport);
             JSONObject evt = new JSONObject();
             evt.put("type", "message");
             evt.put("message", msg);
             emitJsEvent(evt);
 
-            String senderName = msg.optString("sender_name", "مستخدم قريب");
-            String content = msg.optString("content", "رسالة جديدة بدون نت");
-            showLocalNotification(senderName + " (قريب بدون نت 📡)", content);
+            String targetPager = msg.optString("target_pager", "");
+            if (targetPager.isEmpty() || targetPager.equals(myPager)) {
+                String senderName = msg.optString("sender_name", "مستخدم قريب");
+                String content = msg.optString("content", "رسالة جديدة بدون نت");
+                showLocalNotification(senderName + " (قريب بدون نت 📡)", content);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void broadcastUdpBytes(byte[] out) {
+        try {
+            DatagramSocket tx = (udpSocket != null && !udpSocket.isClosed()) ? udpSocket : new DatagramSocket();
+            tx.setBroadcast(true);
+            try {
+                tx.send(new DatagramPacket(out, out.length, InetAddress.getByName("255.255.255.255"), LAN_UDP_PORT));
+            } catch (Exception ignored) {}
+            try {
+                Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+                while (ifaces != null && ifaces.hasMoreElements()) {
+                    NetworkInterface nif = ifaces.nextElement();
+                    if (nif.isLoopback() || !nif.isUp()) continue;
+                    for (InterfaceAddress ia : nif.getInterfaceAddresses()) {
+                        InetAddress bcast = ia.getBroadcast();
+                        if (bcast != null) {
+                            try {
+                                tx.send(new DatagramPacket(out, out.length, bcast, LAN_UDP_PORT));
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+            if (tx != udpSocket) tx.close();
         } catch (Exception ignored) {}
     }
 
@@ -378,13 +419,15 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {}
 
-        // UDP Listener + Multi-Interface Subnet Broadcast Beacons
+        // UDP Listener + Multi-Interface Subnet Broadcast Beacons & Instant UDP Messages
         new Thread(() -> {
             try {
-                udpSocket = new DatagramSocket(LAN_UDP_PORT);
+                udpSocket = new DatagramSocket(null);
+                udpSocket.setReuseAddress(true);
                 udpSocket.setBroadcast(true);
+                udpSocket.bind(new InetSocketAddress(LAN_UDP_PORT));
                 udpSocket.setSoTimeout(2000);
-                byte[] buf = new byte[2048];
+                byte[] buf = new byte[4096];
                 long lastBeacon = 0;
                 while (lanRunning) {
                     long now = System.currentTimeMillis();
@@ -396,27 +439,7 @@ public class MainActivity extends BridgeActivity {
                             beacon.put("pager_number", myPager);
                             beacon.put("display_name", myName);
                             beacon.put("avatar_color", myColor);
-                            byte[] out = beacon.toString().getBytes(StandardCharsets.UTF_8);
-                            // 1) Global broadcast
-                            try {
-                                udpSocket.send(new DatagramPacket(out, out.length, InetAddress.getByName("255.255.255.255"), LAN_UDP_PORT));
-                            } catch (Exception ignored) {}
-                            // 2) Every active Wi-Fi / Hotspot subnet broadcast address (works on Android Hotspot 192.168.43.255 etc.)
-                            try {
-                                Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
-                                while (ifaces != null && ifaces.hasMoreElements()) {
-                                    NetworkInterface nif = ifaces.nextElement();
-                                    if (nif.isLoopback() || !nif.isUp()) continue;
-                                    for (InterfaceAddress ia : nif.getInterfaceAddresses()) {
-                                        InetAddress bcast = ia.getBroadcast();
-                                        if (bcast != null) {
-                                            try {
-                                                udpSocket.send(new DatagramPacket(out, out.length, bcast, LAN_UDP_PORT));
-                                            } catch (Exception ignored) {}
-                                        }
-                                    }
-                                }
-                            } catch (Exception ignored) {}
+                            broadcastUdpBytes(beacon.toString().getBytes(StandardCharsets.UTF_8));
                         } catch (Exception ignored) {}
                     }
                     try {
@@ -424,7 +447,8 @@ public class MainActivity extends BridgeActivity {
                         udpSocket.receive(rx);
                         String text = new String(rx.getData(), 0, rx.getLength(), StandardCharsets.UTF_8);
                         JSONObject o = new JSONObject(text);
-                        if ("byjr_lan".equals(o.optString("app"))) {
+                        String appTag = o.optString("app", "");
+                        if ("byjr_lan".equals(appTag)) {
                             String pn = o.optString("pager_number", "");
                             if (!pn.isEmpty() && !pn.equals(myPager)) {
                                 PeerInfo p = new PeerInfo();
@@ -437,6 +461,11 @@ public class MainActivity extends BridgeActivity {
                                 boolean isNew = !lanPeers.containsKey(pn);
                                 lanPeers.put(pn, p);
                                 if (isNew) emitPeersUpdated();
+                            }
+                        } else if ("byjr_lan_msg".equals(appTag)) {
+                            JSONObject msgObj = o.optJSONObject("msg");
+                            if (msgObj != null) {
+                                handleIncomingNearbyJson(msgObj.toString(), "lan");
                             }
                         }
                     } catch (Exception ignored) {}
@@ -630,7 +659,7 @@ public class MainActivity extends BridgeActivity {
                     sendLanTcpAsync(lanPeer.ipAddress, dataBytes);
                     sent = true;
                 }
-                // 3) Fallback broadcast to all connected nearby endpoints & LAN peers (recipient filters by target_pager)
+                // 3) Fallback broadcast to all connected nearby endpoints & LAN peers
                 if (!sent) {
                     if (connectionsClient != null && !pagerToEndpoint.isEmpty()) {
                         for (String anyEp : pagerToEndpoint.values()) {
@@ -647,6 +676,22 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                 }
+                // 4) ALWAYS also send a fast UDP subnet broadcast (2x) so any phone/PC on same Wi-Fi/Hotspot gets it instantly even before pairing!
+                final String rawJson = messageJson;
+                new Thread(() -> {
+                    try {
+                        JSONObject wrap = new JSONObject();
+                        wrap.put("app", "byjr_lan_msg");
+                        wrap.put("msg", new JSONObject(rawJson));
+                        byte[] udpBytes = wrap.toString().getBytes(StandardCharsets.UTF_8);
+                        if (udpBytes.length < 3800) {
+                            broadcastUdpBytes(udpBytes);
+                            Thread.sleep(160);
+                            broadcastUdpBytes(udpBytes);
+                        }
+                    } catch (Exception ignored) {}
+                }, "ByjrUdpMsg").start();
+                sent = true;
             } catch (Exception ignored) {}
             return sent;
         }
