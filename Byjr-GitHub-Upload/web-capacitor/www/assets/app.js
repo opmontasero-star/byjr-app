@@ -458,12 +458,11 @@
       }
       globalAudio.currentUrl = fullUrl;
       globalAudio.currentTitle = title || 'ملف صوتي';
-      $('miniAudioTitle').textContent = `🎵 ${globalAudio.currentTitle}`;
-      $('miniAudioCur').textContent = '00:00';
-      bar.classList.remove('hidden');
+      // Keep miniAudioBar hidden per user preference so nothing covers the UI!
+      bar.classList.add('hidden');
 
       audioEl.src = fullUrl;
-      audioEl.play().catch(() => showToast('اضغط على زر التشغيل في الشريط العلوي'));
+      audioEl.play().catch(() => {});
       syncButtons();
 
       if ('mediaSession' in navigator) {
