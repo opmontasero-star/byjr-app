@@ -65,9 +65,10 @@ async def no_cache_app_assets(request: Request, call_next):
     response = await call_next(request)
     p = request.url.path
     if p in {"/", "/app", "/download", "/sw.js", "/manifest.json"} or p.endswith((".js", ".css")):
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
+        # Use no-cache (NOT no-store) so browsers/WebView revalidate when online AND allow offline Service Worker caching!
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    if p == "/sw.js":
+        response.headers["Service-Worker-Allowed"] = "/"
     return response
 
 # Mount uploads directory
@@ -1519,6 +1520,11 @@ async def toggle_react_message(
                 (message_id, user["id"], req.emoji),
             )
         else:
+            # WhatsApp-style: 1 reaction per user per message — selecting a new emoji replaces the old one!
+            conn.execute(
+                "DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?",
+                (message_id, user["id"]),
+            )
             conn.execute(
                 "INSERT INTO message_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
                 (message_id, user["id"], req.emoji, utc_now()),
@@ -1786,6 +1792,11 @@ def toggle_react_channel_post(
                 (post_id, user["id"], req.emoji),
             )
         else:
+            # WhatsApp-style: 1 reaction per user per post — selecting a new emoji replaces the old one!
+            conn.execute(
+                "DELETE FROM channel_post_reactions WHERE post_id = ? AND user_id = ?",
+                (post_id, user["id"]),
+            )
             conn.execute(
                 "INSERT INTO channel_post_reactions (post_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
                 (post_id, user["id"], req.emoji, utc_now()),
