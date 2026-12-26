@@ -10,6 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.3';
+  const CLIENT_BUILD = '20261227-01';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -5173,7 +5174,7 @@
       const resp = await fetch(`${apiBase()}/api/health?t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) return;
       const data = await resp.json();
-      if (data && data.version && data.version !== CLIENT_VERSION) {
+      if (data && ((data.version && data.version !== CLIENT_VERSION) || (data.build && data.build !== CLIENT_BUILD))) {
         liveUpdateInProgress = true;
         try {
           if ('caches' in window) {
@@ -5184,7 +5185,7 @@
         if (state.isOfflineShell && window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
           window.ByjrNative.openOnlineApp();
         } else {
-          location.replace(`${location.pathname}?v=${encodeURIComponent(data.version)}&t=${Date.now()}`);
+          location.replace(`${location.pathname}?b=${encodeURIComponent(data.build || data.version)}&t=${Date.now()}`);
         }
       }
     } catch {}

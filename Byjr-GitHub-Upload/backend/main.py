@@ -598,9 +598,12 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
+APP_BUILD = "20261227-01"
+
+
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": "بيجر (Pager)", "version": APP_VERSION, "time": utc_now()}
+    return {"status": "ok", "app": "بيجر (Pager)", "version": APP_VERSION, "build": APP_BUILD, "time": utc_now()}
 
 
 # ---------------------------------------------------------------------------
