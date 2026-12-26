@@ -348,8 +348,8 @@ def init_db() -> None:
         owner_row = conn.execute("SELECT id FROM users WHERE is_owner = 1 LIMIT 1").fetchone()
         if owner_row:
             ch = conn.execute("SELECT id FROM channels WHERE title = 'زوامل عيسى الليث' LIMIT 1").fetchone()
+            now = utc_now()
             if not ch:
-                now = utc_now()
                 cur_ch = conn.execute(
                     """
                     INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
@@ -369,6 +369,34 @@ def init_db() -> None:
                     "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
                     (ch_id, owner_row["id"], now),
                 )
+            else:
+                ch_id = ch["id"]
+
+            # Permanently auto-seed all real MP3 tracks from zawamel_catalog.json (GitHub CDN)
+            catalog_file = BASE_DIR / "zawamel_catalog.json"
+            if catalog_file.exists():
+                try:
+                    tracks = json.loads(catalog_file.read_text(encoding="utf-8"))
+                    existing_urls = {
+                        r["media_url"]
+                        for r in conn.execute(
+                            "SELECT media_url FROM channel_posts WHERE channel_id = ?", (ch_id,)
+                        ).fetchall()
+                    }
+                    for tr in tracks:
+                        url = tr.get("url", "")
+                        title = tr.get("title", "زامل")
+                        size = int(tr.get("size", 0) or 0)
+                        if url and url not in existing_urls:
+                            conn.execute(
+                                """
+                                INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, media_url, media_size, created_at)
+                                VALUES (?, ?, 'audio', ?, '', ?, ?, ?)
+                                """,
+                                (ch_id, owner_row["id"], title, url, size, now),
+                            )
+                except Exception:
+                    pass
 
         conn.commit()
     finally:

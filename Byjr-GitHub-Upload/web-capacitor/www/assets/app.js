@@ -837,9 +837,33 @@
     });
   }
 
+  function hideWaEmojiPopup() {
+    const pop = $('waEmojiPopup');
+    if (pop) pop.classList.add('hidden');
+  }
+
+  function showWaEmojiPopup(anchorEl, onPickEmoji) {
+    const pop = $('waEmojiPopup');
+    if (!pop || !anchorEl) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const topPos = Math.max(70, rect.top - 58);
+    const centerX = Math.min(window.innerWidth - 165, Math.max(165, rect.left + rect.width / 2));
+    pop.style.top = `${topPos}px`;
+    pop.style.left = `${centerX}px`;
+    pop.classList.remove('hidden');
+    pop.querySelectorAll('.wa-em').forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        hideWaEmojiPopup();
+        await onPickEmoji(btn.dataset.em);
+      };
+    });
+  }
+
   function closeAllDropdowns() {
     $('chatsDropdown').classList.add('hidden');
     $('chatRoomDropdown').classList.add('hidden');
+    hideWaEmojiPopup();
   }
 
   // -------------------------------------------------------------------------
@@ -1254,6 +1278,19 @@
       pressTimer = setTimeout(() => {
         pressTimer = null;
         toggleThisMsg();
+        if (state.activeConv && state.selectedMsgIds.size === 1) {
+          const mid = Number(wrap.dataset.msgId);
+          showWaEmojiPopup(wrap, async (emoji) => {
+            try {
+              await api(`/api/conversations/${state.activeConv.id}/messages/${mid}/react`, {
+                method: 'POST',
+                body: JSON.stringify({ emoji }),
+              });
+              exitMsgSelectMode();
+              await loadMessages(state.activeConv.id);
+            } catch (err) { showToast(err.message); }
+          });
+        }
       }, 420);
     });
     wrap.addEventListener('pointerup', () => { clearTimeout(pressTimer); });
@@ -1270,6 +1307,7 @@
     state.selectedMsgIds.clear();
     $('msgSelectBar').classList.add('hidden');
     $('emojiReactBar').classList.add('hidden');
+    hideWaEmojiPopup();
     document.querySelectorAll('.msg-wrap.msg-selected').forEach((el) => el.classList.remove('msg-selected'));
   }
 
@@ -1894,27 +1932,46 @@
           mediaHtml = `<div class="audio-track-title" style="margin-bottom:6px;">${escapeHtml(p.title)}</div>`;
         }
 
-        const rxMap = {};
-        (p.reactions || []).forEach((r) => { rxMap[r.emoji] = r; });
-        const quickEmojis = ['❤️', '👍', '🔥', '😮', '🙏'];
-        const reactsHtml = quickEmojis
-          .map((em) => {
-            const info = rxMap[em];
-            const cnt = info ? info.count : 0;
-            const mine = info && info.reacted_by_me ? 'mine' : '';
-            return `<button type="button" class="reaction-pill ${mine}" data-ch-rx="${p.id}" data-ch-em="${em}">${em}${cnt ? ` <span>${cnt}</span>` : ''}</button>`;
-          })
-          .join('');
+        const rxList = (p.reactions || []).filter((r) => r.count > 0);
+        const reactsHtml = rxList.length
+          ? `<div class="reactions-row">${rxList
+              .map(
+                (r) =>
+                  `<button type="button" class="reaction-pill ${r.reacted_by_me ? 'mine' : ''}" data-ch-rx="${p.id}" data-ch-em="${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} <span>${r.count}</span></button>`
+              )
+              .join('')}</div>`
+          : '';
 
         card.innerHTML = `
           ${mediaHtml}
           ${p.content ? `<div style="margin-top:6px;white-space:pre-wrap;">${escapeHtml(p.content)}</div>` : ''}
           <div class="msg-time" style="margin-top:6px;">${formatDateTime(p.created_at)}</div>
-          <div class="channel-quick-reacts">${reactsHtml}</div>
+          ${reactsHtml}
         `;
 
+        // WhatsApp-style Long-Press on any Channel Post to React with Emojis!
+        let chPress = null;
+        card.addEventListener('pointerdown', (e) => {
+          if (e.target && e.target.tagName === 'AUDIO') return;
+          chPress = setTimeout(() => {
+            chPress = null;
+            showWaEmojiPopup(card, async (emoji) => {
+              try {
+                await api(`/api/channels/${channelId}/posts/${p.id}/react`, {
+                  method: 'POST',
+                  body: JSON.stringify({ emoji }),
+                });
+                await loadChannelPosts(channelId);
+              } catch (err) { showToast(err.message); }
+            });
+          }, 420);
+        });
+        card.addEventListener('pointerup', () => clearTimeout(chPress));
+        card.addEventListener('pointerleave', () => clearTimeout(chPress));
+
         card.querySelectorAll('[data-ch-rx]').forEach((btn) => {
-          btn.onclick = async () => {
+          btn.onclick = async (e) => {
+            e.stopPropagation();
             try {
               await api(`/api/channels/${channelId}/posts/${btn.dataset.chRx}/react`, {
                 method: 'POST',
