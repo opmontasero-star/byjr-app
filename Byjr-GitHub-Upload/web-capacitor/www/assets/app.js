@@ -74,24 +74,26 @@
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun.relay.metered.ca:80' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      { urls: 'stun:openrelay.metered.ca:80' },
       {
-        urls: 'turn:standard.relay.metered.ca:80',
-        username: 'e8dd65b92aad12a028e8626e',
-        credential: 'uWdWNmkhvyqTWKjT',
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
       },
       {
-        urls: 'turn:standard.relay.metered.ca:443',
-        username: 'e8dd65b92aad12a028e8626e',
-        credential: 'uWdWNmkhvyqTWKjT',
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
       },
       {
-        urls: 'turns:standard.relay.metered.ca:443?transport=tcp',
-        username: 'e8dd65b92aad12a028e8626e',
-        credential: 'uWdWNmkhvyqTWKjT',
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
       },
     ],
-    iceCandidatePoolSize: 4,
+    iceCandidatePoolSize: 6,
   };
 
   const WALLPAPERS = [
@@ -927,6 +929,10 @@
 
         case 'webrtc_ice':
           await handleWebRTCIce(data);
+          break;
+
+        case 'ws_voice_chunk':
+          handleWsVoiceChunk(data);
           break;
       }
     };
@@ -3278,27 +3284,91 @@
   }
 
   // -------------------------------------------------------------------------
-  // REAL-TIME WEBRTC CALLING ENGINE (Audio, Video & Group Calls)
+  // REAL-TIME WEBRTC + ENCRYPTED WSS VOICE RELAY CALLING ENGINE
   // -------------------------------------------------------------------------
+  let callAudioCtx = null;
+  let callGainNode = null;
+  let callWsProcessor = null;
+  let callWsSource = null;
+  let callWsFallbackTimer = null;
+  let callWsFallbackActive = false;
+  let callNextPlayTime = 0;
+  let callSpeakerBoost = true;
+
+  function ensureCallAudioContext() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!callAudioCtx || callAudioCtx.state === 'closed') {
+        callAudioCtx = new Ctx();
+      }
+      if (callAudioCtx.state === 'suspended') {
+        callAudioCtx.resume().catch(() => {});
+      }
+      if (!callGainNode && callAudioCtx) {
+        callGainNode = callAudioCtx.createGain();
+        callGainNode.gain.value = callSpeakerBoost ? 1.8 : 1.0;
+        callGainNode.connect(callAudioCtx.destination);
+      }
+      return callAudioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  // Must be called synchronously inside user click/tap so mobile WebView unlocks audio!
+  function unlockCallAudio() {
+    ensureCallAudioContext();
+    try {
+      const remoteAudio = $('remoteAudio');
+      if (remoteAudio) {
+        remoteAudio.muted = false;
+        remoteAudio.volume = 1.0;
+        // Prime audio element on user gesture
+        if (!remoteAudio.srcObject) {
+          remoteAudio.play().catch(() => {});
+        }
+      }
+    } catch {}
+  }
+
+  function setCallQualityBadge(text) {
+    const el = $('callQualityBadge');
+    if (!el) return;
+    if (text) {
+      el.textContent = text;
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  }
+
   function showCallOverlay({ name, sub, color, status, incoming, isVideo }) {
     $('callOverlay').classList.remove('hidden');
     renderAvatar($('callAvatar'), { name, color });
     $('callPeerTitle').textContent = name;
     $('callPeerSub').textContent = sub || '';
     $('callStatusText').textContent = status;
+    setCallQualityBadge('');
     $('incomingCallControls').classList.toggle('hidden', !incoming);
     $('activeCallControls').classList.toggle('hidden', incoming);
-    $('toggleCamBtn').classList.toggle('hidden', !isVideo);
+    if ($('toggleCamWrap')) $('toggleCamWrap').classList.toggle('hidden', !isVideo);
+    else $('toggleCamBtn').classList.toggle('hidden', !isVideo);
   }
 
   async function startLocalMedia(isVideo) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast('المكالمات تتطلب صلاحية الميكروفون/الكاميرا عبر HTTPS أو localhost');
+      showToast('⚠️ المكالمات تتطلب صلاحية الميكروفون عبر HTTPS');
+      $('callStatusText').textContent = '⚠️ الميكروفون غير متاح في هذا المتصفح';
       return null;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
         video: isVideo ? { facingMode: 'user' } : false,
       });
       state.call.localStream = stream;
@@ -3308,9 +3378,123 @@
       }
       return stream;
     } catch {
-      showToast('تعذر الوصول إلى الميكروفون أو الكاميرا');
-      return null;
+      // Fallback to basic audio:true if advanced constraints fail on older phones
+      try {
+        const basicStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
+        state.call.localStream = basicStream;
+        if (isVideo) {
+          $('localVideo').srcObject = basicStream;
+          $('localVideo').classList.remove('hidden');
+        }
+        return basicStream;
+      } catch {
+        showToast('⚠️ يرجى السماح بصلاحية الميكروفون من إعدادات الهاتف لسماع صوتك');
+        $('callStatusText').textContent = '⚠️ لم يتم منح صلاحية الميكروفون';
+        return null;
+      }
     }
+  }
+
+  function startWsVoiceFallback() {
+    if (callWsFallbackActive || !state.call.active || !state.call.peerId || !state.call.localStream) return;
+    const ctx = ensureCallAudioContext();
+    if (!ctx) return;
+    callWsFallbackActive = true;
+    setCallQualityBadge('🛡️ صوت سحابي مشفّر وآمن');
+    if (!state.call.startedAtMs) startCallTimer();
+
+    try {
+      const targetRate = 16000;
+      const inRate = ctx.sampleRate || 48000;
+      const ratio = inRate / targetRate;
+      callWsSource = ctx.createMediaStreamSource(state.call.localStream);
+      callWsProcessor = ctx.createScriptProcessor(4096, 1, 1);
+      callWsProcessor.onaudioprocess = (ev) => {
+        if (!callWsFallbackActive || !state.call.active || state.call.muted || !state.call.peerId) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const outLen = Math.floor(input.length / ratio);
+        const pcm16 = new Int16Array(outLen);
+        let peak = 0;
+        for (let i = 0; i < outLen; i++) {
+          const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)] || 0));
+          const a = Math.abs(s);
+          if (a > peak) peak = a;
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+        // Skip dead silence to save bandwidth
+        if (peak < 0.008) return;
+        const bytes = new Uint8Array(pcm16.buffer);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        wsSend({
+          event: 'ws_voice_chunk',
+          target_user_id: state.call.peerId,
+          call_id: state.call.callId,
+          sr: targetRate,
+          pcm: btoa(bin),
+        });
+      };
+      // Connect to silent sink so onaudioprocess fires without local echo
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+      callWsSource.connect(callWsProcessor);
+      callWsProcessor.connect(silentGain);
+      silentGain.connect(ctx.destination);
+    } catch {}
+  }
+
+  function stopWsVoiceFallback() {
+    callWsFallbackActive = false;
+    clearTimeout(callWsFallbackTimer);
+    callWsFallbackTimer = null;
+    try { if (callWsProcessor) callWsProcessor.disconnect(); } catch {}
+    try { if (callWsSource) callWsSource.disconnect(); } catch {}
+    callWsProcessor = null;
+    callWsSource = null;
+    callNextPlayTime = 0;
+  }
+
+  function handleWsVoiceChunk(data) {
+    if (!state.call.active || !data.pcm) return;
+    // If peer switched to encrypted WSS voice relay, ensure we also send via WSS if WebRTC isn't connected
+    if (!callWsFallbackActive && (!state.call.pc || state.call.pc.connectionState !== 'connected')) {
+      startWsVoiceFallback();
+    }
+    const ctx = ensureCallAudioContext();
+    if (!ctx || !callGainNode) return;
+    try {
+      const sr = data.sr || 16000;
+      const bin = atob(data.pcm);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const pcm16 = new Int16Array(bytes.buffer);
+      const audioBuf = ctx.createBuffer(1, pcm16.length, sr);
+      const ch = audioBuf.getChannelData(0);
+      for (let i = 0; i < pcm16.length; i++) {
+        ch[i] = pcm16[i] / 32768;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(callGainNode);
+      const now = ctx.currentTime;
+      if (callNextPlayTime < now || callNextPlayTime > now + 0.6) {
+        callNextPlayTime = now + 0.04;
+      }
+      src.start(callNextPlayTime);
+      callNextPlayTime += audioBuf.duration;
+    } catch {}
+  }
+
+  function scheduleWsVoiceFallback() {
+    clearTimeout(callWsFallbackTimer);
+    callWsFallbackTimer = setTimeout(() => {
+      if (!state.call.active) return;
+      const st = state.call.pc ? state.call.pc.connectionState : 'none';
+      const iceSt = state.call.pc ? state.call.pc.iceConnectionState : 'none';
+      if (st !== 'connected' && iceSt !== 'connected' && iceSt !== 'completed') {
+        startWsVoiceFallback();
+      }
+    }, 3500);
   }
 
   function startRingtone() {
@@ -3370,11 +3554,17 @@
       const stream = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
       state.call.remoteStream = stream;
       const isVideo = state.call.callType === 'video' || state.call.callType === 'group_video';
-      // Always route remote audio to dedicated <audio> element and explicitly call play()!
+      // Always route remote audio to dedicated <audio> element (unmuted, full volume) and call play()!
       const remoteAudio = $('remoteAudio');
       if (remoteAudio) {
         remoteAudio.srcObject = stream;
-        remoteAudio.play().catch(() => {});
+        remoteAudio.muted = false;
+        remoteAudio.volume = 1.0;
+        remoteAudio.play().catch(() => {
+          // If autoplay blocked, ensure AudioContext is resumed
+          ensureCallAudioContext();
+          setTimeout(() => remoteAudio.play().catch(() => {}), 300);
+        });
       }
       if (isVideo) {
         $('remoteVideo').srcObject = stream;
@@ -3383,12 +3573,32 @@
       }
     };
 
+    const handleConnectedState = () => {
+      stopRingtone();
+      stopWsVoiceFallback();
+      setCallQualityBadge('🟢 اتصال مباشر مشفّر');
+      if (!state.call.startedAtMs) startCallTimer();
+    };
+
+    const handleFailedOrStalled = () => {
+      if (!state.call.active) return;
+      try { if (pc.restartIce) pc.restartIce(); } catch {}
+      startWsVoiceFallback();
+    };
+
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
-        stopRingtone();
-        if (!state.call.startedAtMs) startCallTimer();
-      } else if (pc.connectionState === 'failed') {
-        $('callStatusText').textContent = 'ضعف في الشبكة — جاري إعادة التوصيل...';
+        handleConnectedState();
+      } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        handleFailedOrStalled();
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        handleConnectedState();
+      } else if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+        handleFailedOrStalled();
       }
     };
 
@@ -3413,6 +3623,7 @@
   }
 
   async function initiateDirectCall(targetPayload, callType) {
+    unlockCallAudio();
     try {
       const res = await api('/api/calls/start', {
         method: 'POST',
@@ -3446,6 +3657,7 @@
   }
 
   async function initiateGroupCall(conversationId, groupTitle, callType) {
+    unlockCallAudio();
     try {
       const res = await api('/api/calls/start', {
         method: 'POST',
@@ -3520,7 +3732,8 @@
       sdp: offer,
       call_id: state.call.callId,
     });
-    $('callStatusText').textContent = 'جاري توصيل الصوت...';
+    $('callStatusText').textContent = 'جاري توصيل الصوت المشفّر...';
+    scheduleWsVoiceFallback();
     if (state.call.callId) {
       api(`/api/calls/${state.call.callId}/status`, {
         method: 'POST',
@@ -3545,6 +3758,7 @@
       sdp: answer,
       call_id: state.call.callId,
     });
+    scheduleWsVoiceFallback();
     startCallTimer();
   }
 
@@ -3552,6 +3766,7 @@
     if (state.call.pc && data.sdp) {
       await state.call.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
       await flushPendingIce(state.call.pc);
+      scheduleWsVoiceFallback();
       startCallTimer();
     }
   }
@@ -3568,6 +3783,7 @@
 
   function cleanupCall(finalStatus = 'ended') {
     stopRingtone();
+    stopWsVoiceFallback();
     clearInterval(state.call.timerInterval);
     const durationSec = state.call.startedAtMs ? Math.floor((Date.now() - state.call.startedAtMs) / 1000) : 0;
 
@@ -3618,16 +3834,19 @@
 
   function setupCallControls() {
     $('acceptCallBtn').onclick = async () => {
+      unlockCallAudio();
+      stopRingtone();
       const isVideo = state.call.callType === 'video' || state.call.callType === 'group_video';
       await startLocalMedia(isVideo);
       $('incomingCallControls').classList.add('hidden');
       $('activeCallControls').classList.remove('hidden');
-      $('callStatusText').textContent = 'جاري توصيل المكالمة...';
+      $('callStatusText').textContent = 'جاري توصيل الصوت المشفّر...';
       wsSend({
         event: 'call_accept',
         target_user_id: state.call.peerId,
         call_id: state.call.callId,
       });
+      scheduleWsVoiceFallback();
     };
 
     $('rejectCallBtn').onclick = () => {
@@ -3663,6 +3882,17 @@
       state.call.localStream.getVideoTracks().forEach((t) => (t.enabled = !state.call.camOff));
       $('toggleCamBtn').classList.toggle('muted-active', state.call.camOff);
     };
+
+    if ($('toggleSpeakerBtn')) {
+      $('toggleSpeakerBtn').onclick = () => {
+        callSpeakerBoost = !callSpeakerBoost;
+        $('toggleSpeakerBtn').classList.toggle('speaker-active', callSpeakerBoost);
+        const ra = $('remoteAudio');
+        if (ra) { ra.muted = false; ra.volume = callSpeakerBoost ? 1.0 : 0.6; }
+        if (callGainNode) callGainNode.gain.value = callSpeakerBoost ? 1.8 : 1.0;
+        showToast(callSpeakerBoost ? '🔊 تم تفعيل مكبر الصوت العالي' : '🔈 مستوى الصوت العادي');
+      };
+    }
   }
 
   // -------------------------------------------------------------------------

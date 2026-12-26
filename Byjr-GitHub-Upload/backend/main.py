@@ -2234,11 +2234,12 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
                     )
                 continue
 
-            # WebRTC Signaling Relay (direct & group calls)
+            # WebRTC Signaling & Encrypted Voice Relay (direct & group calls)
             if event in {
                 "webrtc_offer",
                 "webrtc_answer",
                 "webrtc_ice",
+                "ws_voice_chunk",
                 "call_accept",
                 "call_reject",
                 "call_end",

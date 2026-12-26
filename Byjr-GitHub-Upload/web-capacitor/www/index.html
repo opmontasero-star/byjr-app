@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=1.9.0" />
+  <link rel="stylesheet" href="assets/styles.css?v=1.9.1" />
 </head>
 <body>
   <!-- Offline / Reconnecting Banner -->
@@ -597,24 +597,52 @@
       <video id="localVideo" autoplay playsinline muted class="local-video hidden"></video>
     </div>
 
+    <div class="call-top-security">
+      <span class="call-e2e-badge">🔒 مكالمة مشفّرة وآمنة • بيجر</span>
+      <span id="callQualityBadge" class="call-quality-badge hidden">🟢 صوت عالي الجودة</span>
+    </div>
+
     <div class="call-info-layer">
-      <div id="callAvatar" class="avatar avatar-xl"></div>
+      <div class="call-avatar-halo">
+        <div class="call-pulse-ring"></div>
+        <div class="call-pulse-ring ring-2"></div>
+        <div id="callAvatar" class="avatar avatar-xl"></div>
+      </div>
       <h2 id="callPeerTitle">...</h2>
       <p id="callPeerSub" dir="ltr">...</p>
       <div id="callStatusText" class="call-status-pill">جاري الاتصال...</div>
     </div>
 
     <!-- Incoming Call Controls -->
-    <div id="incomingCallControls" class="call-controls hidden">
-      <button id="rejectCallBtn" class="call-btn danger" title="رفض">📵</button>
-      <button id="acceptCallBtn" class="call-btn accept" title="رد">📞</button>
+    <div id="incomingCallControls" class="call-controls call-dock hidden">
+      <div class="call-btn-wrap">
+        <button id="rejectCallBtn" class="call-btn danger" title="رفض">📵</button>
+        <span class="call-btn-label">رفض</span>
+      </div>
+      <div class="call-btn-wrap">
+        <button id="acceptCallBtn" class="call-btn accept" title="رد">📞</button>
+        <span class="call-btn-label">رد</span>
+      </div>
     </div>
 
     <!-- Active Call Controls -->
-    <div id="activeCallControls" class="call-controls hidden">
-      <button id="toggleMuteBtn" class="call-btn" title="كتم الصوت">🎤</button>
-      <button id="toggleCamBtn" class="call-btn" title="الكاميرا">📹</button>
-      <button id="endCallBtn" class="call-btn danger" title="إنهاء المكالمة">📵</button>
+    <div id="activeCallControls" class="call-controls call-dock hidden">
+      <div class="call-btn-wrap">
+        <button id="toggleMuteBtn" class="call-btn" title="كتم الصوت">🎤</button>
+        <span class="call-btn-label">الميكروفون</span>
+      </div>
+      <div class="call-btn-wrap">
+        <button id="toggleSpeakerBtn" class="call-btn speaker-active" title="مكبر الصوت">🔊</button>
+        <span class="call-btn-label">مكبر الصوت</span>
+      </div>
+      <div id="toggleCamWrap" class="call-btn-wrap">
+        <button id="toggleCamBtn" class="call-btn" title="الكاميرا">📹</button>
+        <span class="call-btn-label">الكاميرا</span>
+      </div>
+      <div class="call-btn-wrap">
+        <button id="endCallBtn" class="call-btn danger" title="إنهاء المكالمة">📵</button>
+        <span class="call-btn-label">إنهاء</span>
+      </div>
     </div>
   </div>
 
@@ -671,6 +699,6 @@
     <img id="lightboxImg" class="lightbox-img" alt="صورة" />
   </div>
 
-  <script src="assets/app.js?v=1.9.0"></script>
+  <script src="assets/app.js?v=1.9.1"></script>
 </body>
 </html>
