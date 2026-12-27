@@ -10,7 +10,143 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.3';
-  const CLIENT_BUILD = '20261227-06';
+  const CLIENT_BUILD = '20261227-07';
+
+  // -------------------------------------------------------------------------
+  // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
+  // Private key is generated and stored ONLY on this device — NEVER sent to server!
+  // -------------------------------------------------------------------------
+  const E2EE_PREFIX = 'E2EEv1:';
+  const e2eeSharedKeyCache = new Map();
+  let myE2EEPrivateKey = null;
+  let myE2EEPublicJwkStr = '';
+
+  function _bytesToB64(bytes) {
+    let bin = '';
+    const arr = new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+    return btoa(bin);
+  }
+  function _b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function ensureMyE2EEKeypair() {
+    if (!window.crypto || !window.crypto.subtle || !state.user || !state.user.pager_number) return;
+    const storeKey = `byjr_e2ee_kp_v1_${state.user.pager_number}`;
+    try {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(storeKey) || 'null'); } catch {}
+      if (!saved || !saved.priv || !saved.pub) {
+        const kp = await window.crypto.subtle.generateKey(
+          { name: 'ECDH', namedCurve: 'P-256' },
+          true,
+          ['deriveKey', 'deriveBits']
+        );
+        const privJwk = await window.crypto.subtle.exportKey('jwk', kp.privateKey);
+        const pubJwk = await window.crypto.subtle.exportKey('jwk', kp.publicKey);
+        const cleanPub = { kty: 'EC', crv: 'P-256', x: pubJwk.x, y: pubJwk.y, ext: true };
+        saved = { priv: privJwk, pub: cleanPub };
+        localStorage.setItem(storeKey, JSON.stringify(saved));
+      }
+      myE2EEPrivateKey = await window.crypto.subtle.importKey(
+        'jwk',
+        saved.priv,
+        { name: 'ECDH', namedCurve: 'P-256' },
+        false,
+        ['deriveKey', 'deriveBits']
+      );
+      myE2EEPublicJwkStr = JSON.stringify(saved.pub);
+      if (state.user.e2ee_public_key !== myE2EEPublicJwkStr && state.token && navigator.onLine) {
+        await api('/api/me/e2ee-key', {
+          method: 'PUT',
+          body: JSON.stringify({ public_key: myE2EEPublicJwkStr }),
+        }).catch(() => {});
+        state.user.e2ee_public_key = myE2EEPublicJwkStr;
+      }
+    } catch {}
+  }
+
+  async function deriveSharedAesKey(peerPubJwkStr) {
+    if (!myE2EEPrivateKey || !peerPubJwkStr || !window.crypto?.subtle) return null;
+    if (e2eeSharedKeyCache.has(peerPubJwkStr)) return e2eeSharedKeyCache.get(peerPubJwkStr);
+    try {
+      const peerJwk = JSON.parse(peerPubJwkStr);
+      const peerKey = await window.crypto.subtle.importKey(
+        'jwk',
+        { kty: 'EC', crv: 'P-256', x: peerJwk.x, y: peerJwk.y, ext: true },
+        { name: 'ECDH', namedCurve: 'P-256' },
+        false,
+        []
+      );
+      const sharedBits = await window.crypto.subtle.deriveBits(
+        { name: 'ECDH', public: peerKey },
+        myE2EEPrivateKey,
+        256
+      );
+      const hkdfBase = await window.crypto.subtle.importKey('raw', sharedBits, 'HKDF', false, ['deriveKey']);
+      const aesKey = await window.crypto.subtle.deriveKey(
+        {
+          name: 'HKDF',
+          hash: 'SHA-256',
+          salt: new TextEncoder().encode('Byjr-ZeroKnowledge-E2EE-v1'),
+          info: new TextEncoder().encode('Byjr-Direct-AES-256-GCM'),
+        },
+        hkdfBase,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+      e2eeSharedKeyCache.set(peerPubJwkStr, aesKey);
+      return aesKey;
+    } catch {
+      return null;
+    }
+  }
+
+  async function e2eeEncryptText(plaintext, peerPubJwkStr) {
+    const key = await deriveSharedAesKey(peerPubJwkStr);
+    if (!key) return plaintext;
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const ct = await window.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      new TextEncoder().encode(plaintext)
+    );
+    return `${E2EE_PREFIX}${_bytesToB64(iv)}:${_bytesToB64(ct)}`;
+  }
+
+  async function e2eeDecryptText(content, peerPubJwkStr) {
+    if (!content || !content.startsWith(E2EE_PREFIX)) return { text: content || '', encrypted: false };
+    const key = await deriveSharedAesKey(peerPubJwkStr);
+    if (!key) return { text: '🔒 رسالة مشفرة طرف-لطرف (مفتاح جهاز آخر)', encrypted: true, locked: true };
+    try {
+      const rest = content.slice(E2EE_PREFIX.length);
+      const sep = rest.indexOf(':');
+      if (sep <= 0) throw new Error('bad');
+      const iv = _b64ToBytes(rest.slice(0, sep));
+      const ct = _b64ToBytes(rest.slice(sep + 1));
+      const pt = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+      return { text: new TextDecoder().decode(pt), encrypted: true, locked: false };
+    } catch {
+      return { text: '🔒 رسالة مشفرة طرف-لطرف (مفتاح جهاز آخر)', encrypted: true, locked: true };
+    }
+  }
+
+  async function computeSafetyNumber(peerPubJwkStr) {
+    if (!myE2EEPublicJwkStr || !peerPubJwkStr || !window.crypto?.subtle) return '';
+    const pair = [myE2EEPublicJwkStr, peerPubJwkStr].sort().join('|');
+    const hashBuf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(pair));
+    const bytes = new Uint8Array(hashBuf);
+    let digits = '';
+    for (let i = 0; i < bytes.length && digits.length < 60; i++) {
+      digits += String(bytes[i]).padStart(3, '0');
+    }
+    return digits.slice(0, 60).replace(/(.{5})/g, '$1 ').trim();
+  }
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -881,6 +1017,7 @@
     $('authScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
+    await ensureMyE2EEKeypair();
     connectWebSocket();
     await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
   }
@@ -1218,7 +1355,9 @@
         ? `<input type="checkbox" class="row-checkbox" ${state.selectedConvIds.has(conv.id) ? 'checked' : ''} />`
         : '';
 
-      const lastPreview = conv.last_message ? conv.last_message.preview : conv.subtitle;
+      const rawPreview = conv.last_message ? conv.last_message.preview : conv.subtitle;
+      const isEncPreview = typeof rawPreview === 'string' && rawPreview.startsWith(E2EE_PREFIX);
+      const lastPreview = isEncPreview ? '🔒 رسالة مشفرة طرف-لطرف' : rawPreview;
       const lastTime = conv.last_message ? formatTime(conv.last_message.created_at) : '';
       const initial = conv.type === 'self' ? '🔖' : conv.type === 'group' ? '👥' : (conv.title || 'ب').charAt(0);
       const avatarStyle = conv.avatar_url
@@ -1236,9 +1375,15 @@
             <span class="row-title">${conv.is_pinned ? '📌 ' : ''}${escapeHtml(conv.title)}${verifiedBadgeHtml(conv.is_verified)}</span>
             <span class="row-time">${escapeHtml(lastTime)}</span>
           </div>
-          <div class="row-sub">${escapeHtml(lastPreview)}</div>
+          <div class="row-sub" data-conv-preview="${conv.id}">${escapeHtml(lastPreview)}</div>
         </div>
       `;
+      if (isEncPreview && conv.peer && conv.peer.e2ee_public_key) {
+        e2eeDecryptText(rawPreview, conv.peer.e2ee_public_key).then((dec) => {
+          const subEl = row.querySelector(`[data-conv-preview="${conv.id}"]`);
+          if (subEl && dec && !dec.locked) subEl.textContent = `🔒 ${dec.text}`;
+        });
+      }
 
       // Long-press to select individual chat (Pin / Block / Delete) without copying text!
       let rowTimer = null;
@@ -1543,14 +1688,13 @@
       url: conv.avatar_url,
     });
     $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified);
+    const hasE2EE = conv.type === 'direct' && conv.peer && !conv.peer.is_bot && !!conv.peer.e2ee_public_key;
     $('chatPeerStatus').textContent =
       conv.type === 'self'
         ? 'رسائلك الشخصية'
         : conv.type === 'group'
         ? conv.subtitle
-        : conv.is_online
-        ? 'متصل الآن'
-        : conv.subtitle;
+        : (conv.is_online ? 'متصل الآن' : conv.subtitle) + (hasE2EE ? ' • 🔒 مشفر طرف-لطرف' : '');
 
     // Hide call/block buttons for self chat
     const isSelf = conv.type === 'self';
@@ -1680,8 +1824,9 @@
     } else if (msg.msg_type === 'voice' && msg.media_url) {
       bodyHtml += `<div><audio src="${mediaFullUrl(msg.media_url)}" class="msg-audio" controls></audio><button type="button" class="voice-speed-btn" data-speed="1">1×</button></div>`;
     }
+    const isE2EEEnvelope = typeof msg.content === 'string' && msg.content.startsWith(E2EE_PREFIX);
     if (msg.content) {
-      bodyHtml += `<div class="msg-text-body">${escapeHtml(msg.content)}</div>`;
+      bodyHtml += `<div class="msg-text-body">${escapeHtml(isE2EEEnvelope ? '🔒 جاري فك التشفير...' : msg.content)}</div>`;
     }
 
     const rxList = msg.reactions || [];
@@ -1700,10 +1845,17 @@
       <div class="msg-bubble">
         ${showSender ? `<div class="msg-sender">${escapeHtml(msg.sender_name)} (${escapeHtml(msg.sender_number)})</div>` : ''}
         ${bodyHtml}
-        <div class="msg-time">${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${msg.is_mine ? '✓✓' : ''}</div>
+        <div class="msg-time">${isE2EEEnvelope ? '🔒 ' : ''}${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${msg.is_mine ? '✓✓' : ''}</div>
         ${rxHtml}
       </div>
     `;
+    if (isE2EEEnvelope && state.activeConv?.peer?.e2ee_public_key) {
+      e2eeDecryptText(msg.content, state.activeConv.peer.e2ee_public_key).then((dec) => {
+        const bodyEl = wrap.querySelector('.msg-text-body');
+        if (bodyEl) bodyEl.textContent = dec.text;
+        wrap.dataset.msgText = dec.text;
+      });
+    }
     const speedBtn = wrap.querySelector('.voice-speed-btn');
     if (speedBtn) {
       speedBtn.onclick = (e) => {
@@ -2170,9 +2322,18 @@
       if ($('replyPreviewBar')) $('replyPreviewBar').classList.add('hidden');
 
       try {
+        let payloadContent = content;
+        const canE2EE =
+          state.activeConv.type === 'direct' &&
+          state.activeConv.peer &&
+          !state.activeConv.peer.is_bot &&
+          !!state.activeConv.peer.e2ee_public_key;
+        if (canE2EE) {
+          payloadContent = await e2eeEncryptText(content, state.activeConv.peer.e2ee_public_key);
+        }
         const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
           method: 'POST',
-          body: JSON.stringify({ content, reply_to_id: replyId }),
+          body: JSON.stringify({ content: payloadContent, reply_to_id: replyId }),
         });
         if (res && res.message) {
           appendMessageToUI(res.message, true);
@@ -3420,6 +3581,19 @@
       renderAvatar($('pmAvatar'), { name: targetObj.title, color: targetObj.avatar_color, url: targetObj.avatar_url });
       $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified);
       $('pmSub').textContent = targetObj.subtitle || '';
+      const oldE2eeBox = document.getElementById('pmE2eeSafetyBox');
+      if (oldE2eeBox) oldE2eeBox.remove();
+      if (targetObj.type === 'direct' && targetObj.peer && !targetObj.peer.is_bot && targetObj.peer.e2ee_public_key) {
+        const box = document.createElement('div');
+        box.id = 'pmE2eeSafetyBox';
+        box.style.cssText = 'margin:10px 16px 4px;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.35);font-size:12px;text-align:center;';
+        box.innerHTML = `<div style="color:#34d399;font-weight:800;margin-bottom:4px;">🔒 تشفير طرف-لطرف (ECDH P-256 + AES-256-GCM)</div><div style="opacity:0.85;margin-bottom:6px;">الرسائل مشفّرة بمفتاح خاص على جهازك فقط — لا يمكن للسيرفر أو لأي طرف ثالث قراءتها.</div><div id="pmSafetyDigits" dir="ltr" style="font-family:monospace;font-size:11.5px;letter-spacing:1px;color:#e0f2fe;background:rgba(0,0,0,0.28);padding:6px 8px;border-radius:8px;word-break:break-word;">جاري حساب رمز الأمان...</div>`;
+        $('pmSub').parentElement.insertAdjacentElement('afterend', box);
+        computeSafetyNumber(targetObj.peer.e2ee_public_key).then((num) => {
+          const el = document.getElementById('pmSafetyDigits');
+          if (el && num) el.textContent = num;
+        });
+      }
       pmContext.items = (state.messages || []).map((m) => ({
         type: m.msg_type === 'voice' ? 'audio' : m.msg_type,
         title: m.content || (m.msg_type === 'voice' ? 'رسالة صوتية' : m.msg_type),

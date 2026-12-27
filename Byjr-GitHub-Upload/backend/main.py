@@ -72,6 +72,12 @@ async def no_cache_app_assets(request: Request, call_next):
         response.headers["Cache-Control"] = "no-cache, must-revalidate"
     if p == "/sw.js":
         response.headers["Service-Worker-Allowed"] = "/"
+    # Defense-in-depth security headers (HSTS, anti-sniff, clickjacking & location privacy)
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "geolocation=()"
     return response
 
 # Mount uploads directory
@@ -451,7 +457,7 @@ def serialize_conversation(
 
     members_rows = conn.execute(
         """
-        SELECT u.id, u.pager_number, u.display_name, u.avatar_color, u.avatar_url, u.last_seen, u.is_verified, cm.role
+        SELECT u.id, u.pager_number, u.display_name, u.avatar_color, u.avatar_url, u.last_seen, u.is_verified, u.is_bot, u.e2ee_public_key, cm.role
         FROM conversation_members cm
         JOIN users u ON u.id = cm.user_id
         WHERE cm.conversation_id = ?
@@ -468,6 +474,8 @@ def serialize_conversation(
             "avatar_color": m["avatar_color"],
             "avatar_url": m["avatar_url"],
             "is_verified": bool(m["is_verified"]),
+            "is_bot": bool(m["is_bot"]) if "is_bot" in m.keys() else False,
+            "e2ee_public_key": (m["e2ee_public_key"] or "") if "e2ee_public_key" in m.keys() else "",
             "is_online": m["id"] in online_ids,
             "last_seen": m["last_seen"],
             "role": m["role"],
@@ -602,7 +610,7 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-06"
+APP_BUILD = "20261227-07"
 
 
 @app.get("/api/health")
@@ -672,17 +680,65 @@ def register(req: RegisterReq):
         conn.close()
 
 
+_login_fail_buckets: dict[str, list[float]] = {}
+
+
+def _check_login_rate_limit(key: str) -> None:
+    now_ts = datetime.now(timezone.utc).timestamp()
+    arr = [t for t in _login_fail_buckets.get(key, []) if now_ts - t < 300]
+    _login_fail_buckets[key] = arr
+    if len(arr) >= 12:
+        raise HTTPException(status_code=429, detail="محاولات دخول متكررة جداً — يرجى الانتظار 5 دقائق لحماية الحساب")
+
+
+def _record_login_failure(key: str) -> None:
+    now_ts = datetime.now(timezone.utc).timestamp()
+    arr = [t for t in _login_fail_buckets.get(key, []) if now_ts - t < 300]
+    arr.append(now_ts)
+    _login_fail_buckets[key] = arr
+
+
+class E2EEKeyReq(BaseModel):
+    public_key: str = Field(..., min_length=20, max_length=2048)
+
+
+@app.put("/api/me/e2ee-key")
+def upload_e2ee_public_key(req: E2EEKeyReq, user: sqlite3.Row = Depends(current_user)):
+    """Store ONLY the user's ECDH P-256 public key (rejects any private key field 'd' for zero-knowledge safety)."""
+    try:
+        jwk = json.loads(req.public_key)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JWK public key")
+    if not isinstance(jwk, dict) or jwk.get("kty") != "EC" or jwk.get("crv") != "P-256" or not jwk.get("x") or not jwk.get("y"):
+        raise HTTPException(status_code=400, detail="Public key must be ECDH P-256 JWK")
+    if "d" in jwk:
+        raise HTTPException(status_code=400, detail="Private key must NEVER be uploaded to server")
+    clean_pub = json.dumps({"kty": "EC", "crv": "P-256", "x": jwk["x"], "y": jwk["y"], "ext": True}, separators=(",", ":"))
+    conn = get_conn()
+    try:
+        conn.execute("UPDATE users SET e2ee_public_key = ? WHERE id = ?", (clean_pub, user["id"]))
+        conn.commit()
+        return {"ok": True, "e2ee_public_key": clean_pub}
+    finally:
+        conn.close()
+
+
 @app.post("/api/auth/login")
-def login(req: LoginReq):
+def login(req: LoginReq, request: Request):
     num = clean_number(req.pager_number)
     if len(num) != 9:
         raise HTTPException(status_code=400, detail="يرجى إدخال رقم بيجر صحيح مكون من 9 أرقام")
+    client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+    rl_key = f"{client_ip}:{num}"
+    _check_login_rate_limit(rl_key)
 
     conn = get_conn()
     try:
         user_row = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
         if not user_row or not verify_password(req.password, user_row["password_hash"], user_row["salt"]):
+            _record_login_failure(rl_key)
             raise HTTPException(status_code=401, detail="رقم بيجر أو كلمة السر غير صحيحة")
+        _login_fail_buckets.pop(rl_key, None)
 
         now = utc_now()
         token = create_signed_token(user_row["pager_number"])

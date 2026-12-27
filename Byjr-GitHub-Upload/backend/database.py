@@ -388,6 +388,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0")
             if "username" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN username TEXT DEFAULT ''")
+            if "e2ee_public_key" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN e2ee_public_key TEXT DEFAULT ''")
 
             cv_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversations)").fetchall()}
             if "disappear_seconds" not in cv_cols:
@@ -420,6 +422,7 @@ def init_db() -> None:
         else:
             for ddl in (
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS e2ee_public_key TEXT DEFAULT ''",
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS disappear_seconds INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id INTEGER DEFAULT NULL",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TEXT DEFAULT NULL",
@@ -826,6 +829,7 @@ def user_to_public(row: sqlite3.Row, include_settings: bool = False, online_ids:
         "is_verified": bool(row["is_verified"]) if "is_verified" in row.keys() else False,
         "is_owner": bool(row["is_owner"]) if "is_owner" in row.keys() else False,
         "is_bot": bool(row["is_bot"]) if "is_bot" in row.keys() else False,
+        "e2ee_public_key": (row["e2ee_public_key"] or "") if "e2ee_public_key" in row.keys() else "",
         "last_seen": row["last_seen"],
         "is_online": is_online,
         "created_at": row["created_at"],
