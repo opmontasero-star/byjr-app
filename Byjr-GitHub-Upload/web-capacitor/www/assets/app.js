@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-18';
+  const CLIENT_BUILD = '20261227-19';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -882,8 +882,16 @@
     }
   }
 
-  function verifiedBadgeHtml(isVerified) {
-    return isVerified ? '<span class="verified-badge" title="حساب رسمي موثق">✓</span>' : '';
+  function verifiedBadgeHtml(isVerified, badgeType = '') {
+    if (!isVerified && !badgeType) return '';
+    const t = String(badgeType || '').toLowerCase();
+    if (t === 'gold') {
+      return '<span class="verified-badge gold" title="توثيق ذهبي VIP • أولوية التحديثات المبكرة">✓</span>';
+    }
+    if (t === 'green') {
+      return '<span class="verified-badge green" title="حساب موثّق بالشارة الخضراء">✓</span>';
+    }
+    return '<span class="verified-badge" title="حساب رسمي موثق">✓</span>';
   }
 
   async function shareMyNumber() {
@@ -1035,6 +1043,12 @@
     await ensureMyE2EEKeypair();
     if ('Notification' in window && Notification.permission === 'default') {
       try { Notification.requestPermission().catch(() => {}); } catch {}
+    }
+    if (state.user && state.user.early_access && !window.__byjrGoldEarlyTimer) {
+      // Gold VIP Early-Access: checks for new updates every 10s so Gold users get updates before everyone else!
+      window.__byjrGoldEarlyTimer = setInterval(() => {
+        if (navigator.onLine) checkForLiveUpdate();
+      }, 10000);
     }
     connectWebSocket();
     await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
@@ -1530,7 +1544,7 @@
         </div>
         <div class="row-content">
           <div class="row-top">
-            <span class="row-title">${conv.is_pinned ? '📌 ' : ''}${escapeHtml(conv.title)}${verifiedBadgeHtml(conv.is_verified)}</span>
+            <span class="row-title">${conv.is_pinned ? '📌 ' : ''}${escapeHtml(conv.title)}${verifiedBadgeHtml(conv.is_verified, conv.verified_badge)}</span>
             <span class="row-time" ${unreadNum > 0 ? 'style="color:#22c55e;font-weight:700;"' : ''}>${escapeHtml(lastTime)}</span>
           </div>
           <div class="row-bottom-line">
@@ -1848,7 +1862,7 @@
       color: conv.avatar_color,
       url: conv.avatar_url,
     });
-    $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified);
+    $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified, conv.verified_badge);
     $('chatPeerStatus').textContent =
       conv.type === 'self'
         ? 'رسائلك الشخصية'
@@ -2854,7 +2868,7 @@
         </div>
         <div class="row-content">
           <div class="row-top">
-            <span class="row-title">${c.is_pinned ? '📌 ' : ''}${escapeHtml(c.saved_name)}${verifiedBadgeHtml(c.is_verified)}${srcBadge}${c.is_blocked ? ' <small class="muted">(محظور)</small>' : ''}</span>
+            <span class="row-title">${c.is_pinned ? '📌 ' : ''}${escapeHtml(c.saved_name)}${verifiedBadgeHtml(c.is_verified, c.verified_badge)}${srcBadge}${c.is_blocked ? ' <small class="muted">(محظور)</small>' : ''}</span>
           </div>
           <div class="row-sub" dir="ltr" style="text-align:right">${escapeHtml(formatNumberDisplay(c.pager_number))}</div>
         </div>
@@ -3742,7 +3756,7 @@
     if (mode === 'chat') {
       $('profileMediaHeaderTitle').textContent = 'الملف الشخصي والوسائط المشتركة';
       renderAvatar($('pmAvatar'), { name: targetObj.title, color: targetObj.avatar_color, url: targetObj.avatar_url });
-      $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified);
+      $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified, targetObj.verified_badge);
       $('pmSub').textContent = targetObj.subtitle || '';
       const oldE2eeBox = document.getElementById('pmE2eeSafetyBox');
       if (oldE2eeBox) oldE2eeBox.remove();
@@ -3766,7 +3780,7 @@
     } else {
       $('profileMediaHeaderTitle').textContent = 'معلومات القناة والملفات';
       renderAvatar($('pmAvatar'), { name: '📢', color: targetObj.avatar_color, url: targetObj.avatar_url });
-      $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified);
+      $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified, targetObj.verified_badge);
       $('pmSub').textContent = `${targetObj.description || ''} • ${targetObj.subscribers_count} مشترك`;
       pmContext.items = (state.channelPosts || []).map((p) => ({
         type: p.post_type,
@@ -3935,7 +3949,7 @@
       color: state.user.avatar_color,
       url: state.user.avatar_url,
     });
-    $('settingsDisplayName').innerHTML = escapeHtml(state.user.display_name) + verifiedBadgeHtml(state.user.is_verified);
+    $('settingsDisplayName').innerHTML = escapeHtml(state.user.display_name) + verifiedBadgeHtml(state.user.is_verified, state.user.verified_badge);
     $('settingsBio').textContent = state.user.bio || 'متاح على تطبيق بيجر';
     $('settingsPagerNumber').textContent = formatNumberDisplay(state.user.pager_number);
     const ownerBtn = $('ownerApkSettingBtn');
@@ -6187,7 +6201,13 @@
       } else {
         renderConversations();
         if (state.token) {
-          connectWebSocket();
+          if (state.user && state.user.early_access && !window.__byjrGoldEarlyTimer) {
+      // Gold VIP Early-Access: checks for new updates every 10s so Gold users get updates before everyone else!
+      window.__byjrGoldEarlyTimer = setInterval(() => {
+        if (navigator.onLine) checkForLiveUpdate();
+      }, 10000);
+    }
+    connectWebSocket();
           if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
         }
       }
@@ -6287,7 +6307,13 @@
           handleLogout(false);
         } else {
           showToast(state.lang === 'en' ? 'Reconnecting to Byjr server...' : 'جاري إعادة الاتصال بخادم بيجر...');
-          connectWebSocket();
+          if (state.user && state.user.early_access && !window.__byjrGoldEarlyTimer) {
+      // Gold VIP Early-Access: checks for new updates every 10s so Gold users get updates before everyone else!
+      window.__byjrGoldEarlyTimer = setInterval(() => {
+        if (navigator.onLine) checkForLiveUpdate();
+      }, 10000);
+    }
+    connectWebSocket();
         }
       }
     }

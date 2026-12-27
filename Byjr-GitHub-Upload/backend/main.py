@@ -481,7 +481,7 @@ def serialize_conversation(
 
     members_rows = conn.execute(
         """
-        SELECT u.id, u.pager_number, u.display_name, u.avatar_color, u.avatar_url, u.last_seen, u.is_verified, u.is_bot, u.e2ee_public_key, cm.role
+        SELECT u.id, u.pager_number, u.display_name, u.avatar_color, u.avatar_url, u.last_seen, u.is_verified, u.verified_badge, u.is_bot, u.e2ee_public_key, cm.role
         FROM conversation_members cm
         JOIN users u ON u.id = cm.user_id
         WHERE cm.conversation_id = ?
@@ -498,6 +498,7 @@ def serialize_conversation(
             "avatar_color": m["avatar_color"],
             "avatar_url": m["avatar_url"],
             "is_verified": bool(m["is_verified"]),
+            "verified_badge": (m["verified_badge"] or ("blue" if m["is_verified"] else "")) if "verified_badge" in m.keys() else "",
             "is_bot": bool(m["is_bot"]) if "is_bot" in m.keys() else False,
             "e2ee_public_key": (m["e2ee_public_key"] or "") if "e2ee_public_key" in m.keys() else "",
             "is_online": m["id"] in online_ids,
@@ -584,6 +585,7 @@ def serialize_conversation(
         "avatar_color": avatar_color,
         "avatar_url": avatar_url,
         "is_verified": bool(peer and peer.get("is_verified")),
+        "verified_badge": (peer.get("verified_badge") or "") if peer else "",
         "is_pinned": is_pinned,
         "is_online": is_online,
         "is_blocked": is_blocked,
@@ -656,7 +658,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-18"
+APP_BUILD = "20261227-19"
 
 
 @app.get("/api/health")
@@ -1039,7 +1041,7 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
         rows = conn.execute(
             """
             SELECT c.id AS contact_id, c.saved_name, c.is_pinned, COALESCE(c.is_favorite, 0) AS is_favorite, c.created_at AS saved_at,
-                   u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.last_seen
+                   u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.verified_badge, u.last_seen
             FROM contacts c
             JOIN users u ON u.id = c.contact_user_id
             WHERE c.owner_id = ?
@@ -1067,6 +1069,7 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
                     "avatar_color": r["avatar_color"],
                     "avatar_url": r["avatar_url"] or "",
                     "is_verified": bool(r["is_verified"]),
+                    "verified_badge": (r["verified_badge"] or ("blue" if r["is_verified"] else "")) if "verified_badge" in r.keys() else "",
                     "is_pinned": bool(r["is_pinned"]),
                     "is_favorite": bool(r["is_favorite"]),
                     "is_auto_chat": False,
@@ -1079,7 +1082,7 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
         # Auto-include all direct-chat partners (even if user didn't manually add them yet!)
         chat_peers = conn.execute(
             """
-            SELECT DISTINCT u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.last_seen
+            SELECT DISTINCT u.id, u.pager_number, u.display_name, u.bio, u.avatar_color, u.avatar_url, u.is_verified, u.verified_badge, u.last_seen
             FROM conversations cv
             JOIN conversation_members m1 ON m1.conversation_id = cv.id AND m1.user_id = ?
             JOIN conversation_members m2 ON m2.conversation_id = cv.id AND m2.user_id != ?
@@ -1104,6 +1107,7 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
                     "avatar_color": cp["avatar_color"],
                     "avatar_url": cp["avatar_url"] or "",
                     "is_verified": bool(cp["is_verified"]),
+                    "verified_badge": (cp["verified_badge"] or ("blue" if cp["is_verified"] else "")) if "verified_badge" in cp.keys() else "",
                     "is_pinned": False,
                     "is_favorite": False,
                     "is_auto_chat": True,

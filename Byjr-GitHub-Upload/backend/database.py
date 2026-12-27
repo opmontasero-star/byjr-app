@@ -418,6 +418,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE users ADD COLUMN username TEXT DEFAULT ''")
             if "e2ee_public_key" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN e2ee_public_key TEXT DEFAULT ''")
+            if "verified_badge" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN verified_badge TEXT DEFAULT ''")
 
             cv_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversations)").fetchall()}
             if "disappear_seconds" not in cv_cols:
@@ -455,6 +457,7 @@ def init_db() -> None:
             for ddl in (
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT DEFAULT ''",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS e2ee_public_key TEXT DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_badge TEXT DEFAULT ''",
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS disappear_seconds INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_read_msg_id INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_delivered_msg_id INTEGER NOT NULL DEFAULT 0",
@@ -723,8 +726,9 @@ def init_db() -> None:
                     ("/assets/channel-masirah-live.jpg", ch_masirah_live["id"]),
                 )
 
-            # Owner-authorized verified accounts
-            conn.execute("UPDATE users SET is_verified = 1 WHERE pager_number = ?", ("286507072",))
+            # Owner-authorized verified accounts (Gold VIP early-access + Green verified)
+            conn.execute("UPDATE users SET is_verified = 1, verified_badge = 'gold' WHERE pager_number = ?", ("286507072",))
+            conn.execute("UPDATE users SET is_verified = 1, verified_badge = 'green' WHERE pager_number = ?", ("539437962",))
 
             # Ensure official verified channel "برنامج رجال الله" exists (auto-synced audio lessons from @Hassen_Al_hadi)
             ch_rijal = conn.execute(
@@ -864,6 +868,8 @@ def user_to_public(row: sqlite3.Row, include_settings: bool = False, online_ids:
         "avatar_url": row["avatar_url"] or "",
         "avatar_color": row["avatar_color"] or "#0ea5ff",
         "is_verified": bool(row["is_verified"]) if "is_verified" in row.keys() else False,
+        "verified_badge": (row["verified_badge"] or ("blue" if row["is_verified"] else "")) if "verified_badge" in row.keys() else ("blue" if ("is_verified" in row.keys() and row["is_verified"]) else ""),
+        "early_access": ((row["verified_badge"] or "") == "gold") if "verified_badge" in row.keys() else False,
         "is_owner": bool(row["is_owner"]) if "is_owner" in row.keys() else False,
         "is_bot": bool(row["is_bot"]) if "is_bot" in row.keys() else False,
         "e2ee_public_key": (row["e2ee_public_key"] or "") if "e2ee_public_key" in row.keys() else "",
