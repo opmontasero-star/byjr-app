@@ -744,7 +744,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-21"
+APP_BUILD = "20261227-22"
 
 
 @app.get("/api/health")
@@ -2565,9 +2565,9 @@ async def send_media_message(
         raise HTTPException(status_code=400, detail="نوع الملف غير مدعوم")
 
     data = await file.read()
-    max_bytes = 50 * 1024 * 1024  # 50 MB
+    max_bytes = 150 * 1024 * 1024  # 150 MB
     if len(data) > max_bytes:
-        raise HTTPException(status_code=400, detail="حجم الملف يتجاوز الحد المسموح (50 ميجابايت)")
+        raise HTTPException(status_code=400, detail="حجم الملف يتجاوز الحد المسموح (150 ميجابايت)")
 
     ext = Path(file.filename or "").suffix.lower()
     if not ext:
@@ -3578,8 +3578,8 @@ async def create_media_story(
     user: sqlite3.Row = Depends(current_user),
 ):
     raw = await file.read()
-    if len(raw) > 50 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="الحد الأقصى لحجم الحالة 50 ميجابايت")
+    if len(raw) > 150 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="الحد الأقصى لحجم الحالة 150 ميجابايت")
     orig_name = file.filename or "story.jpg"
     ext = Path(orig_name).suffix.lower()
     ctype = (file.content_type or "").lower()

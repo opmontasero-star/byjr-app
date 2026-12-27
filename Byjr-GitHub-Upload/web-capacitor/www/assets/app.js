@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-21';
+  const CLIENT_BUILD = '20261227-22';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -3361,14 +3361,18 @@
         const hls = new HlsLib({
           enableWorker: true,
           lowLatencyMode: false,
-          maxBufferLength: 26,
-          maxMaxBufferLength: 50,
+          startLevel: 0,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
           backBufferLength: 180,
           liveSyncDurationCount: 4,
-          liveMaxLatencyDurationCount: 10,
+          liveMaxLatencyDurationCount: 12,
           startFragPrefetch: true,
-          fragLoadingMaxRetry: 8,
-          manifestLoadingMaxRetry: 5,
+          fragLoadingTimeOut: 20000,
+          manifestLoadingTimeOut: 15000,
+          fragLoadingMaxRetry: 10,
+          manifestLoadingMaxRetry: 8,
+          nudgeMaxRetry: 12,
           capLevelToPlayerSize: true,
         });
         activeLiveHls = hls;
@@ -3419,12 +3423,36 @@
           video.muted = false;
           video.play().catch(() => {});
         });
+        let netRetries = 0;
         hls.on(HlsLib.Events.ERROR, (_, data) => {
-          if (data && data.fatal) {
-            if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR) tryNext();
-            else hls.recoverMediaError();
+          if (!liveStreamActive || !data || !data.fatal) return;
+          if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR) {
+            netRetries++;
+            if (statusEl) statusEl.textContent = `🔄 جاري تثبيت البث تلقائياً...`;
+            setTimeout(() => {
+              if (!liveStreamActive || activeLiveHls !== hls) return;
+              if (netRetries <= 5) {
+                try { hls.startLoad(); } catch {}
+              } else {
+                netRetries = 0;
+                idx = idx % urls.length;
+                tryNext();
+              }
+            }, 1200);
+          } else if (data.type === HlsLib.ErrorTypes.MEDIA_ERROR) {
+            try { hls.recoverMediaError(); } catch {}
+          } else {
+            setTimeout(() => {
+              if (!liveStreamActive || activeLiveHls !== hls) return;
+              idx = idx % urls.length;
+              tryNext();
+            }, 1500);
           }
         });
+        video.onplaying = () => {
+          netRetries = 0;
+          if (statusEl) statusEl.textContent = `🔴 مباشر الآن • ${label}`;
+        };
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = u;
         video.onerror = () => tryNext();
@@ -5691,7 +5719,7 @@
 
   let liveUpdateInProgress = false;
   async function checkForLiveUpdate() {
-    if (liveUpdateInProgress || !navigator.onLine) return;
+    if (liveUpdateInProgress || !navigator.onLine || liveStreamActive) return;
     try {
       const resp = await fetch(`${apiBase()}/api/health?t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) return;
