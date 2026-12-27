@@ -412,6 +412,27 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
         conn.close()
 
 
+def get_user_vip_tier(user_row) -> str:
+    keys = user_row.keys() if hasattr(user_row, "keys") else []
+    if "is_owner" in keys and user_row["is_owner"]:
+        return "gold"
+    b = (user_row["verified_badge"] or "").lower() if "verified_badge" in keys else ""
+    if b in {"gold", "green", "red"}:
+        return b
+    return "standard"
+
+
+def get_tier_limits(user_row) -> dict[str, Any]:
+    tier = get_user_vip_tier(user_row)
+    if tier == "gold":
+        return {"tier": "gold", "max_upload_mb": 300, "max_pins": 999, "story_viewers": True, "stealth": True, "auto_reply": True, "early_access": True}
+    if tier == "green":
+        return {"tier": "green", "max_upload_mb": 200, "max_pins": 999, "story_viewers": True, "stealth": True, "auto_reply": True, "early_access": False}
+    if tier == "red":
+        return {"tier": "red", "max_upload_mb": 150, "max_pins": 5, "story_viewers": True, "stealth": False, "auto_reply": False, "early_access": False}
+    return {"tier": "standard", "max_upload_mb": 100, "max_pins": 2, "story_viewers": False, "stealth": False, "auto_reply": False, "early_access": False}
+
+
 def current_user(authorization: Optional[str] = Header(default=None)) -> sqlite3.Row:
     if not authorization:
         raise HTTPException(status_code=401, detail="يرجى تسجيل الدخول أولاً")
@@ -567,7 +588,7 @@ def serialize_conversation(
 
     members_rows = conn.execute(
         """
-        SELECT u.id, u.pager_number, u.display_name, u.avatar_color, u.avatar_url, u.last_seen, u.is_verified, u.verified_badge, u.is_bot, u.e2ee_public_key, cm.role
+        SELECT u.id, u.pager_number, u.display_name, u.avatar_color, u.avatar_url, u.last_seen, u.is_verified, u.verified_badge, u.is_bot, u.e2ee_public_key, u.settings_json, cm.role
         FROM conversation_members cm
         JOIN users u ON u.id = cm.user_id
         WHERE cm.conversation_id = ?
@@ -575,24 +596,28 @@ def serialize_conversation(
         (conv_id,),
     ).fetchall()
 
-    members = [
-        {
-            "id": m["id"],
-            "pager_number": m["pager_number"],
-            "display_name": contact_map.get(m["id"], m["display_name"]),
-            "original_name": m["display_name"],
-            "avatar_color": m["avatar_color"],
-            "avatar_url": m["avatar_url"],
-            "is_verified": bool(m["is_verified"]),
-            "verified_badge": (m["verified_badge"] or ("blue" if m["is_verified"] else "")) if "verified_badge" in m.keys() else "",
-            "is_bot": bool(m["is_bot"]) if "is_bot" in m.keys() else False,
-            "e2ee_public_key": (m["e2ee_public_key"] or "") if "e2ee_public_key" in m.keys() else "",
-            "is_online": m["id"] in online_ids,
-            "last_seen": m["last_seen"],
-            "role": m["role"],
-        }
-        for m in members_rows
-    ]
+    members = []
+    for m in members_rows:
+        m_badge = (m["verified_badge"] or ("blue" if m["is_verified"] else "")) if "verified_badge" in m.keys() else ""
+        m_set = parse_settings(m["settings_json"]) if "settings_json" in m.keys() else {}
+        hide_on = bool(m_set.get("hide_online")) and (m_badge in {"green", "gold"})
+        members.append(
+            {
+                "id": m["id"],
+                "pager_number": m["pager_number"],
+                "display_name": contact_map.get(m["id"], m["display_name"]),
+                "original_name": m["display_name"],
+                "avatar_color": m["avatar_color"],
+                "avatar_url": m["avatar_url"],
+                "is_verified": bool(m["is_verified"]),
+                "verified_badge": m_badge,
+                "is_bot": bool(m["is_bot"]) if "is_bot" in m.keys() else False,
+                "e2ee_public_key": (m["e2ee_public_key"] or "") if "e2ee_public_key" in m.keys() else "",
+                "is_online": False if hide_on else (m["id"] in online_ids),
+                "last_seen": "" if hide_on else m["last_seen"],
+                "role": m["role"],
+            }
+        )
 
     last_msg_row = conn.execute(
         "SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1", (conv_id,)
@@ -744,7 +769,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-22"
+APP_BUILD = "20261227-23"
 
 
 @app.get("/api/health")
@@ -1307,6 +1332,17 @@ def toggle_pin_contact(contact_user_id: int, user: sqlite3.Row = Depends(current
         if not row:
             raise HTTPException(status_code=404, detail="جهة الاتصال غير موجودة")
         new_val = 0 if row["is_pinned"] else 1
+        if new_val == 1:
+            lim = get_tier_limits(user)
+            cur_pinned = conn.execute(
+                "SELECT COUNT(*) AS c FROM conversation_members WHERE user_id = ? AND is_pinned = 1 AND deleted_at IS NULL",
+                (user["id"],),
+            ).fetchone()["c"]
+            if int(cur_pinned or 0) >= lim["max_pins"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"الحد الأقصى للمحادثات المثبتة لحسابك هو {lim['max_pins']} محادثات (يزداد الحد مع التوثيق)",
+                )
         conn.execute(
             "UPDATE contacts SET is_pinned = ? WHERE owner_id = ? AND contact_user_id = ?",
             (new_val, user["id"], contact_user_id),
@@ -1586,6 +1622,17 @@ def toggle_pin_conversation(conversation_id: int, user: sqlite3.Row = Depends(cu
         if not row:
             raise HTTPException(status_code=404, detail="المحادثة غير موجودة")
         new_val = 0 if row["is_pinned"] else 1
+        if new_val == 1:
+            lim = get_tier_limits(user)
+            cur_pinned = conn.execute(
+                "SELECT COUNT(*) AS c FROM conversation_members WHERE user_id = ? AND is_pinned = 1 AND deleted_at IS NULL",
+                (user["id"],),
+            ).fetchone()["c"]
+            if int(cur_pinned or 0) >= lim["max_pins"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"الحد الأقصى للمحادثات المثبتة لحسابك هو {lim['max_pins']} محادثات (يزداد الحد مع التوثيق)",
+                )
         conn.execute(
             "UPDATE conversation_members SET is_pinned = ? WHERE conversation_id = ? AND user_id = ?",
             (new_val, conversation_id, user["id"]),
@@ -1680,28 +1727,42 @@ async def get_messages(
             ).fetchall()
         if rows:
             max_id = max(int(r["id"]) for r in rows)
-            conn.execute(
-                """
-                UPDATE conversation_members
-                SET last_read_msg_id = CASE WHEN last_read_msg_id < ? THEN ? ELSE last_read_msg_id END,
-                    last_delivered_msg_id = CASE WHEN last_delivered_msg_id < ? THEN ? ELSE last_delivered_msg_id END
-                WHERE conversation_id = ? AND user_id = ?
-                """,
-                (max_id, max_id, max_id, max_id, conversation_id, user["id"]),
-            )
-            conn.commit()
-            others = [
-                m["user_id"]
-                for m in conn.execute(
-                    "SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?",
-                    (conversation_id, user["id"]),
-                ).fetchall()
-            ]
-            if others:
-                await manager.send_to_users(
-                    others,
-                    {"event": "receipt_update", "conversation_id": conversation_id, "read_up_to": max_id},
+            u_set = parse_settings(user["settings_json"])
+            u_lim = get_tier_limits(user)
+            hide_read = bool(u_set.get("hide_read_receipts")) and u_lim["stealth"]
+            if hide_read:
+                conn.execute(
+                    """
+                    UPDATE conversation_members
+                    SET last_delivered_msg_id = CASE WHEN last_delivered_msg_id < ? THEN ? ELSE last_delivered_msg_id END
+                    WHERE conversation_id = ? AND user_id = ?
+                    """,
+                    (max_id, max_id, conversation_id, user["id"]),
                 )
+                conn.commit()
+            else:
+                conn.execute(
+                    """
+                    UPDATE conversation_members
+                    SET last_read_msg_id = CASE WHEN last_read_msg_id < ? THEN ? ELSE last_read_msg_id END,
+                        last_delivered_msg_id = CASE WHEN last_delivered_msg_id < ? THEN ? ELSE last_delivered_msg_id END
+                    WHERE conversation_id = ? AND user_id = ?
+                    """,
+                    (max_id, max_id, max_id, max_id, conversation_id, user["id"]),
+                )
+                conn.commit()
+                others = [
+                    m["user_id"]
+                    for m in conn.execute(
+                        "SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?",
+                        (conversation_id, user["id"]),
+                    ).fetchall()
+                ]
+                if others:
+                    await manager.send_to_users(
+                        others,
+                        {"event": "receipt_update", "conversation_id": conversation_id, "read_up_to": max_id},
+                    )
         return {"messages": [serialize_message(conn, r, user["id"]) for r in rows]}
     finally:
         conn.close()
@@ -1821,6 +1882,35 @@ async def _validate_and_broadcast_message(
                         "message": b_msg,
                     },
                 )
+
+    # Green & Gold VIP Auto-Reply when Busy (rate-limited once per 3 minutes per conversation)
+    if conv["type"] == "direct" and not (sender["is_bot"] if "is_bot" in sender.keys() else False):
+        other_id = next((uid for uid in member_ids if uid != sender["id"]), None)
+        if other_id:
+            peer_u = conn.execute("SELECT * FROM users WHERE id = ?", (other_id,)).fetchone()
+            if peer_u and not peer_u["is_bot"] and get_tier_limits(peer_u)["auto_reply"]:
+                p_set = parse_settings(peer_u["settings_json"])
+                ar_text = (p_set.get("auto_reply_text") or "").strip()
+                if p_set.get("auto_reply_enabled") and ar_text:
+                    recent_cutoff = (datetime.now(timezone.utc) - timedelta(minutes=3)).isoformat()
+                    recent_ar = conn.execute(
+                        "SELECT id FROM messages WHERE conversation_id = ? AND sender_id = ? AND created_at >= ? LIMIT 1",
+                        (conversation_id, other_id, recent_cutoff),
+                    ).fetchone()
+                    if not recent_ar:
+                        ar_now = utc_now()
+                        ar_cur = conn.execute(
+                            "INSERT INTO messages (conversation_id, sender_id, msg_type, content, created_at) VALUES (?, ?, 'text', ?, ?)",
+                            (conversation_id, other_id, encrypt_db_text(f"🤖 رد تلقائي: {ar_text}"), ar_now),
+                        )
+                        conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (ar_now, conversation_id))
+                        conn.commit()
+                        ar_row = conn.execute("SELECT * FROM messages WHERE id = ?", (ar_cur.lastrowid,)).fetchone()
+                        for uid in member_ids:
+                            await manager.send_to_user(
+                                uid,
+                                {"event": "new_message", "conversation_id": conversation_id, "message": serialize_message(conn, ar_row, uid)},
+                            )
 
     return serialize_message(conn, msg_row, sender["id"])
 
@@ -2565,9 +2655,10 @@ async def send_media_message(
         raise HTTPException(status_code=400, detail="نوع الملف غير مدعوم")
 
     data = await file.read()
-    max_bytes = 150 * 1024 * 1024  # 150 MB
+    lim_mb = get_tier_limits(user)["max_upload_mb"]
+    max_bytes = lim_mb * 1024 * 1024
     if len(data) > max_bytes:
-        raise HTTPException(status_code=400, detail="حجم الملف يتجاوز الحد المسموح (150 ميجابايت)")
+        raise HTTPException(status_code=400, detail=f"حجم الملف يتجاوز الحد المسموح لحسابك ({lim_mb} ميجابايت)")
 
     ext = Path(file.filename or "").suffix.lower()
     if not ext:
@@ -3518,6 +3609,18 @@ def list_stories(user: sqlite3.Row = Depends(current_user)):
                     "SELECT 1 FROM story_views WHERE story_id = ? AND viewer_id = ?", (r["id"], user["id"])
                 ).fetchone()
             )
+            viewers_names = None
+            if uid == user["id"] and get_tier_limits(user)["story_viewers"]:
+                v_rows = conn.execute(
+                    """
+                    SELECT u.display_name FROM story_views sv
+                    JOIN users u ON u.id = sv.viewer_id
+                    WHERE sv.story_id = ?
+                    ORDER BY sv.viewed_at DESC LIMIT 50
+                    """,
+                    (r["id"],),
+                ).fetchall()
+                viewers_names = [vr["display_name"] for vr in v_rows]
             item = {
                 "id": r["id"],
                 "media_type": r["media_type"],
@@ -3527,6 +3630,7 @@ def list_stories(user: sqlite3.Row = Depends(current_user)):
                 "created_at": r["created_at"],
                 "expires_at": r["expires_at"],
                 "views_count": views_cnt if uid == user["id"] else None,
+                "viewers": viewers_names,
                 "viewed_by_me": viewed_by_me,
                 "is_mine": uid == user["id"],
             }
@@ -3578,8 +3682,9 @@ async def create_media_story(
     user: sqlite3.Row = Depends(current_user),
 ):
     raw = await file.read()
-    if len(raw) > 150 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="الحد الأقصى لحجم الحالة 150 ميجابايت")
+    lim_mb = get_tier_limits(user)["max_upload_mb"]
+    if len(raw) > lim_mb * 1024 * 1024:
+        raise HTTPException(status_code=400, detail=f"الحد الأقصى لحجم الحالة لحسابك هو {lim_mb} ميجابايت")
     orig_name = file.filename or "story.jpg"
     ext = Path(orig_name).suffix.lower()
     ctype = (file.content_type or "").lower()

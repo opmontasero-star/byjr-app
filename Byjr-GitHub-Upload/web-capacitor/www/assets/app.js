@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-22';
+  const CLIENT_BUILD = '20261227-23';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1543,9 +1543,17 @@
         ? `<span class="unread-badge-green">${unreadNum > 99 ? '99+' : unreadNum}</span>`
         : '';
 
+      const vipAvatarCls = conv.verified_badge === 'gold'
+        ? ' avatar-vip-gold'
+        : conv.verified_badge === 'green'
+        ? ' avatar-vip-green'
+        : conv.verified_badge === 'red'
+        ? ' avatar-vip-red'
+        : '';
+
       row.innerHTML = `
         ${checkHtml}
-        <div class="avatar" style="${avatarStyle}">
+        <div class="avatar${vipAvatarCls}" style="${avatarStyle}">
           ${conv.avatar_url ? '' : escapeHtml(initial)}
           ${conv.is_online && conv.type === 'direct' ? '<span class="online-badge"></span>' : ''}
         </div>
@@ -3995,6 +4003,108 @@
     if (ownerBtn) ownerBtn.classList.toggle('hidden', !state.user.is_owner);
     const bcBtn = $('ownerBroadcastSettingBtn');
     if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
+
+    // VIP Tier Glowing Avatar & Exclusive Perks Control Card (Red / Green / Gold)
+    const sa = $('settingsAvatar');
+    if (sa) {
+      sa.classList.remove('avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
+      const vb = String(state.user.verified_badge || '').toLowerCase();
+      if (vb === 'gold' || state.user.is_owner) sa.classList.add('avatar-vip-gold');
+      else if (vb === 'green') sa.classList.add('avatar-vip-green');
+      else if (vb === 'red') sa.classList.add('avatar-vip-red');
+    }
+    const oldVip = document.getElementById('vipPerksBannerCard');
+    if (oldVip) oldVip.remove();
+    const tier = state.user.is_owner ? 'gold' : String(state.user.verified_badge || '').toLowerCase();
+    if (tier === 'gold' || tier === 'green' || tier === 'red') {
+      const tierLabel = tier === 'gold' ? '👑 التوثيق الذهبي VIP (300 MB)' : tier === 'green' ? '💚 التوثيق الأخضر (200 MB)' : '❤️ التوثيق الأحمر (150 MB)';
+      const tierSub = tier === 'gold'
+        ? 'تحديثات مبكرة قبل الجميع + تخفّي + رد تلقائي + ثيمات VIP'
+        : tier === 'green'
+        ? 'التخفّي الذكي + الرد التلقائي + ثيمات VIP + تثبيت غير محدود'
+        : 'أسماء مشاهدي الحالة + تثبيت 5 محادثات + إرسال حتى 150 MB';
+      const card = document.createElement('div');
+      card.id = 'vipPerksBannerCard';
+      card.className = `vip-perks-card ${tier}`;
+      card.innerHTML = `<div><div style="font-weight:800;font-size:13.5px;">${tierLabel}</div><div style="font-size:11.5px;opacity:.85;margin-top:2px;">${tierSub}</div></div><span style="font-size:18px;">⚙️</span>`;
+      card.onclick = () => openVipPerksModal(tier);
+      const profileCard = $('settingsPagerNumber')?.closest('.settings-profile-card') || $('settingsPagerNumber')?.parentElement;
+      if (profileCard) profileCard.insertAdjacentElement('afterend', card);
+    }
+  }
+
+  function openVipPerksModal(tier) {
+    const s = state.user?.settings || {};
+    const canAdv = tier === 'gold' || tier === 'green';
+    const maxMb = tier === 'gold' ? 300 : tier === 'green' ? 200 : 150;
+    const maxPins = canAdv ? 'غير محدود' : '5 محادثات';
+    const title = tier === 'gold' ? '👑 مميزات التوثيق الذهبي VIP' : tier === 'green' ? '💚 مميزات التوثيق الأخضر' : '❤️ مميزات التوثيق الأحمر';
+    openModal(
+      title,
+      `
+      <div style="font-size:13px;line-height:1.8;margin-bottom:14px;">
+        <div>• 📦 الحد الأقصى لإرسال الملفات والحالات: <strong>${maxMb} MB</strong></div>
+        <div>• 📌 تثبيت المحادثات: <strong>${maxPins}</strong></div>
+        <div>• 👁️ معرفة <strong>أسماء من شاهدوا حالتك</strong> مباشرة</div>
+        ${tier === 'gold' ? '<div>• ⚡ <strong>أولوية وصول التحديثات قبل الجميع (Early Access)</strong> مفعّلة تلقائياً</div>' : ''}
+      </div>
+      ${canAdv ? `
+      <div class="toggle-row" style="margin-bottom:10px;">
+        <span>🕶️ إخفاء «متصل الآن» وآخر ظهور</span>
+        <input id="vipHideOnlineChk" type="checkbox" ${s.hide_online ? 'checked' : ''} />
+      </div>
+      <div class="toggle-row" style="margin-bottom:10px;">
+        <span>✓✓ إخفاء علامتي الصح الزرقاء عند القراءة</span>
+        <input id="vipHideReadChk" type="checkbox" ${s.hide_read_receipts ? 'checked' : ''} />
+      </div>
+      <div class="toggle-row" style="margin-bottom:8px;">
+        <span>🤖 تفعيل الرد التلقائي عند الانشغال</span>
+        <input id="vipAutoReplyChk" type="checkbox" ${s.auto_reply_enabled ? 'checked' : ''} />
+      </div>
+      <div class="form-group" style="margin-bottom:12px;">
+        <input id="vipAutoReplyInput" type="text" placeholder="مثال: أنا مشغول حالياً، سأرد عليك قريباً" value="${escapeHtml(s.auto_reply_text || '')}" />
+      </div>
+      <div class="form-group" style="margin-bottom:14px;">
+        <label>🎨 لون الثيم الحصري (VIP Accent)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+          <button type="button" class="btn btn-secondary btn-sm vip-accent-btn" data-acc="#0ea5ff">💙 كلاسيكي</button>
+          <button type="button" class="btn btn-secondary btn-sm vip-accent-btn" data-acc="#22c55e">💚 زمردي VIP</button>
+          <button type="button" class="btn btn-secondary btn-sm vip-accent-btn" data-acc="#f59e0b">💛 ذهبي ملكي</button>
+          <button type="button" class="btn btn-secondary btn-sm vip-accent-btn" data-acc="#a855f7">💜 بنفسجي فاخر</button>
+        </div>
+      </div>
+      <button id="vipSaveSettingsBtn" type="button" class="btn btn-primary btn-block">حفظ إعدادات التوثيق ✓</button>
+      ` : '<div style="font-size:12px;opacity:.8;text-align:center;">جميع مميزات التوثيق الأحمر مفعّلة تلقائياً على حسابك ✨</div>'}
+      `
+    );
+    if (canAdv) {
+      let chosenAccent = s.accent || '#0ea5ff';
+      document.querySelectorAll('.vip-accent-btn').forEach((b) => {
+        b.onclick = () => {
+          chosenAccent = b.dataset.acc;
+          document.documentElement.style.setProperty('--primary', chosenAccent);
+          showToast('تم اختيار لون الثيم ✨');
+        };
+      });
+      $('vipSaveSettingsBtn').onclick = async () => {
+        const nextSettings = {
+          hide_online: $('vipHideOnlineChk').checked,
+          hide_read_receipts: $('vipHideReadChk').checked,
+          auto_reply_enabled: $('vipAutoReplyChk').checked,
+          auto_reply_text: $('vipAutoReplyInput').value.trim(),
+          accent: chosenAccent,
+        };
+        try {
+          const res = await api('/api/me', { method: 'PUT', body: JSON.stringify({ settings: nextSettings }) });
+          if (res && res.user) {
+            state.user = res.user;
+            applyUserSettings(res.user.settings);
+          }
+          closeModal();
+          showToast('تم حفظ مميزات التوثيق بنجاح ✓');
+        } catch (err) { showToast(err.message); }
+      };
+    }
   }
 
   function setupSettingsTab() {
@@ -5873,7 +5983,10 @@
       }
       const reactDock = $('storyReactDock');
       if (st.is_mine && st.views_count !== null) {
-        $('storyViewsFooter').textContent = `👁️ عدد المشاهدات: ${st.views_count}`;
+        const viewersArr = Array.isArray(st.viewers) ? st.viewers : null;
+        $('storyViewsFooter').textContent = viewersArr && viewersArr.length
+          ? `👁️ المشاهدات (${st.views_count}): ${viewersArr.slice(0, 6).join('، ')}${viewersArr.length > 6 ? '...' : ''}`
+          : `👁️ عدد المشاهدات: ${st.views_count}`;
         $('storyViewsFooter').classList.remove('hidden');
         if (reactDock) reactDock.classList.add('hidden');
       } else {
