@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-27';
+  const CLIENT_BUILD = '20261227-28';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1282,48 +1282,59 @@
   // -------------------------------------------------------------------------
   // Tabs Navigation
   // -------------------------------------------------------------------------
+  function activateTab(tab) {
+    state.activeTab = tab;
+    exitSelectMode();
+    closeAllDropdowns();
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.rail-item[data-rail-tab]').forEach((b) => b.classList.toggle('active', b.dataset.railTab === tab));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    const panelMap = {
+      chats: 'tabChats',
+      x: 'tabX',
+      channels: 'tabChannels',
+      calls: 'tabCalls',
+      contacts: 'tabContacts',
+      settings: 'tabSettings',
+    };
+    if (panelMap[tab] && $(panelMap[tab])) $(panelMap[tab]).classList.add('active');
+    const titleMap = {
+      chats: 'Byjr',
+      x: 'بيجر 𝕏 • المنشورات',
+      channels: t('headerChannels'),
+      calls: t('headerCalls'),
+      contacts: t('headerContacts'),
+      settings: t('headerSettings'),
+    };
+    $('headerTitle').textContent = titleMap[tab] || 'Byjr';
+    $('chatsMenuBtn').classList.toggle('hidden', tab !== 'chats');
+
+    if (tab === 'chats') {
+      state.unreadCount = 0;
+      const badge = $('chatsUnreadBadge');
+      if (badge) badge.classList.add('hidden');
+      loadConversations();
+    }
+    if (tab === 'x') loadXFeed(true);
+    if (tab === 'channels') loadChannels();
+    if (tab === 'calls') loadCalls();
+    if (tab === 'contacts') loadContacts();
+    if (tab === 'settings') renderSettingsProfileHeader();
+  }
+
   function setupTabs() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.onclick = () => {
-        const tab = btn.dataset.tab;
-        state.activeTab = tab;
-        exitSelectMode();
-        closeAllDropdowns();
-        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-        const panelMap = {
-          chats: 'tabChats',
-          x: 'tabX',
-          channels: 'tabChannels',
-          calls: 'tabCalls',
-          contacts: 'tabContacts',
-          settings: 'tabSettings',
-        };
-        $(panelMap[tab]).classList.add('active');
-        const titleMap = {
-          chats: t('headerChats'),
-          x: 'بيجر 𝕏 • المنشورات',
-          channels: t('headerChannels'),
-          calls: t('headerCalls'),
-          contacts: t('headerContacts'),
-          settings: t('headerSettings'),
-        };
-        $('headerTitle').textContent = titleMap[tab] || 'Byjr';
-        $('chatsMenuBtn').classList.toggle('hidden', tab !== 'chats');
-
-        if (tab === 'chats') {
-          state.unreadCount = 0;
-          const badge = $('chatsUnreadBadge');
-          if (badge) badge.classList.add('hidden');
-          loadConversations();
-        }
-        if (tab === 'x') loadXFeed(true);
-        if (tab === 'channels') loadChannels();
-        if (tab === 'calls') loadCalls();
-        if (tab === 'contacts') loadContacts();
-        if (tab === 'settings') renderSettingsProfileHeader();
-      };
+      btn.onclick = () => activateTab(btn.dataset.tab);
     });
+    document.querySelectorAll('.rail-item[data-rail-tab]').forEach((btn) => {
+      btn.onclick = () => activateTab(btn.dataset.railTab);
+    });
+    document.querySelectorAll('.rail-item[data-rail-action="notifications"]').forEach((btn) => {
+      btn.onclick = () => openNotificationsModal();
+    });
+    if ($('railProfileBtn')) $('railProfileBtn').onclick = () => activateTab('settings');
+    if ($('headerQuickCallsBtn')) $('headerQuickCallsBtn').onclick = () => activateTab('calls');
+    if ($('welcomeStartChatBtn')) $('welcomeStartChatBtn').onclick = () => openNewDirectChatModal();
   }
 
   function hideWaEmojiPopup() {
@@ -1478,6 +1489,11 @@
   function renderConversations() {
     const q = ($('chatsSearchInput').value || '').trim().toLowerCase();
     const list = $('chatsList');
+    const bannerCnt = $('chatsBannerCount');
+    if (bannerCnt) {
+      const totalUnread = state.conversations.reduce((acc, c) => acc + (c.unread_count || 0), 0);
+      bannerCnt.textContent = String(totalUnread > 0 ? totalUnread : state.conversations.length);
+    }
     const filtered = state.conversations
       .filter(
         (c) =>
@@ -4079,6 +4095,14 @@
       color: state.user.avatar_color,
       url: state.user.avatar_url,
     });
+    if ($('railUserAvatar')) {
+      renderAvatar($('railUserAvatar'), {
+        name: state.user.display_name,
+        color: state.user.avatar_color,
+        url: state.user.avatar_url,
+      });
+    }
+    if ($('desktopNavRail')) $('desktopNavRail').classList.remove('hidden');
     $('settingsDisplayName').innerHTML = escapeHtml(state.user.display_name) + verifiedBadgeHtml(state.user.is_verified, state.user.verified_badge);
     $('settingsBio').textContent = state.user.bio || 'متاح على تطبيق بيجر';
     $('settingsPagerNumber').textContent = formatNumberDisplay(state.user.pager_number);
@@ -4229,6 +4253,7 @@
       btn.onclick = async () => {
         const s = btn.dataset.setting;
         if (s === 'profile') openProfileModal();
+        if (s === 'open-calls') activateTab('calls');
         if (s === 'saved-messages') {
           try {
             const res = await api('/api/conversations/self', { method: 'POST' });

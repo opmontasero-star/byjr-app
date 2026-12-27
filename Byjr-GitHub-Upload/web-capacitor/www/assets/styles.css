@@ -2975,3 +2975,442 @@ html.byjr-logged-in #appShell.hidden {
   cursor: pointer;
 }
 .x-trend-item:hover { border-color: #0ea5ff; }
+
+/* ==========================================================================
+   BYJR 2.4.0 — OFFICIAL COSMIC NEON-BLUE UI (DESKTOP + MOBILE)
+   ========================================================================== */
+:root {
+  --bg: #02091e;
+  --surface: rgba(7, 20, 52, 0.78);
+  --surface-2: rgba(11, 29, 72, 0.72);
+  --border: rgba(56, 189, 248, 0.22);
+  --primary: #0ea5ff;
+  --neon-glow: 0 0 18px rgba(14, 165, 255, 0.55), inset 0 0 12px rgba(56, 189, 248, 0.18);
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(0, 140, 255, 0.24) 0%, transparent 48%),
+    radial-gradient(ellipse at 85% 82%, rgba(0, 110, 255, 0.22) 0%, transparent 52%),
+    linear-gradient(160deg, #02081c 0%, #041130 50%, #02081c 100%) !important;
+}
+
+.ui-svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.app-header {
+  background: rgba(4, 14, 40, 0.88) !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22) !important;
+  backdrop-filter: blur(18px);
+}
+.header-logo {
+  border-radius: 10px;
+  box-shadow: 0 0 14px rgba(14, 165, 255, 0.55);
+}
+
+/* Search Input Neon Pill */
+.search-input {
+  background: rgba(6, 20, 54, 0.78) !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  border-radius: 999px !important;
+  color: #f0f9ff !important;
+}
+.search-input:focus {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 14px rgba(14, 165, 255, 0.35) !important;
+}
+
+/* Glowing Add Story Ring */
+.story-ring.add-ring {
+  background: radial-gradient(circle at 35% 30%, #38bdf8, #0284c7) !important;
+  box-shadow: 0 0 18px rgba(14, 165, 255, 0.65) !important;
+  border: 2px solid #7dd3fc !important;
+  color: #fff !important;
+}
+.story-ring {
+  border-color: #0ea5ff !important;
+  box-shadow: 0 0 10px rgba(14, 165, 255, 0.35);
+}
+
+/* Glowing Neon «المحادثات» Banner (Image 2) */
+.neon-chats-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 12px 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(14, 165, 255, 0.26), rgba(3, 105, 161, 0.34));
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  box-shadow: 0 0 20px rgba(14, 165, 255, 0.38), inset 0 0 14px rgba(56, 189, 248, 0.16);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 14.5px;
+}
+.neon-chats-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.neon-chats-count {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #29b6ff, #0284c7);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 12px rgba(14, 165, 255, 0.65);
+}
+
+/* Chat List Item Hover & Active Neon Glow */
+.list-item {
+  border-radius: 14px;
+  margin: 2px 8px;
+  border: 1px solid transparent;
+  transition: all 0.16s ease;
+}
+.list-item:hover {
+  background: rgba(14, 165, 255, 0.1);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+.list-item.active-chat-row {
+  background: linear-gradient(135deg, rgba(14, 165, 255, 0.22), rgba(2, 132, 199, 0.16)) !important;
+  border: 1.5px solid #38bdf8 !important;
+  box-shadow: 0 0 16px rgba(14, 165, 255, 0.42), inset 0 0 10px rgba(56, 189, 248, 0.15) !important;
+}
+
+/* Mobile Bottom Nav (Exact Neon Aura Pill — Image 2) */
+.bottom-nav {
+  background: rgba(4, 13, 38, 0.94) !important;
+  border-top: 1px solid rgba(56, 189, 248, 0.26) !important;
+  backdrop-filter: blur(20px);
+  padding: 4px 6px 6px !important;
+}
+.bottom-nav .nav-btn {
+  border-radius: 14px;
+  padding: 6px 4px !important;
+  color: rgba(203, 224, 255, 0.72);
+  transition: all 0.18s ease;
+}
+.bottom-nav .nav-btn.active {
+  color: #ffffff !important;
+  background: linear-gradient(180deg, rgba(14, 165, 255, 0.34), rgba(2, 132, 199, 0.18)) !important;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 18px rgba(14, 165, 255, 0.45), inset 0 0 10px rgba(56, 189, 248, 0.2);
+}
+.bottom-nav .nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Chat Composer & Glowing Paper-Plane Send Button (Image 1 & 2) */
+.chat-composer {
+  background: rgba(4, 14, 40, 0.92) !important;
+  border-top: 1px solid rgba(56, 189, 248, 0.24) !important;
+  padding: 9px 12px !important;
+}
+#messageInput {
+  background: rgba(8, 24, 62, 0.84) !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  border-radius: 22px !important;
+}
+.neon-send-btn {
+  background: radial-gradient(circle at 30% 30%, #38bdf8, #0077e6) !important;
+  box-shadow: 0 0 18px rgba(14, 165, 255, 0.7), inset 0 0 8px rgba(255, 255, 255, 0.35) !important;
+  border: 1.5px solid #7dd3fc !important;
+  color: #fff !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Settings Brand Hero & Glass Card (Phone 3 — Image 2) */
+.settings-brand-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 14px 12px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(14, 165, 255, 0.28), transparent 65%);
+}
+.settings-hero-ring {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  padding: 4px;
+  background: linear-gradient(135deg, #38bdf8, #0066dd);
+  box-shadow: 0 0 28px rgba(14, 165, 255, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.settings-hero-ring img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.settings-hero-title {
+  margin-top: 10px;
+  font-size: 22px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 0 16px rgba(56, 189, 248, 0.5);
+}
+.settings-hero-sub {
+  font-size: 12px;
+  color: #93c5fd;
+  letter-spacing: 0.8px;
+  margin-top: 2px;
+}
+.settings-list {
+  margin: 0 12px;
+  border-radius: 20px;
+  background: rgba(6, 18, 48, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+.settings-item.danger {
+  margin: 12px;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.55), rgba(153, 27, 27, 0.32)) !important;
+  border: 1px solid rgba(248, 113, 113, 0.45) !important;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   DESKTOP 3-COLUMN NEON LAYOUT (>= 900px — Exact Match Image 1)
+   ========================================================================== */
+.desktop-nav-rail { display: none; }
+
+@media (min-width: 900px) {
+  .mobile-only-btn { display: none !important; }
+  .neon-chats-banner { display: none !important; }
+
+  .desktop-nav-rail {
+    display: flex !important;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 210px;
+    background:
+      radial-gradient(circle at 50% 10%, rgba(14, 165, 255, 0.22), transparent 50%),
+      linear-gradient(180deg, #030c26 0%, #041338 55%, #020a20 100%);
+    border-right: 1px solid rgba(56, 189, 248, 0.28);
+    box-shadow: 4px 0 28px rgba(0, 140, 255, 0.14);
+    z-index: 120;
+    padding: 18px 12px 14px;
+  }
+  body:has(#authScreen:not(.hidden)) .desktop-nav-rail {
+    display: none !important;
+  }
+
+  .rail-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 18px;
+  }
+  .rail-logo-wrap {
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    padding: 3px;
+    background: linear-gradient(135deg, #38bdf8, #0066dd);
+    box-shadow: 0 0 24px rgba(14, 165, 255, 0.65);
+  }
+  .rail-logo-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 15px;
+    object-fit: cover;
+  }
+  .rail-brand-text {
+    font-size: 20px;
+    font-weight: 900;
+    color: #fff;
+    letter-spacing: 0.5px;
+    text-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+  }
+
+  .rail-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .rail-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: 14px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(219, 234, 254, 0.82);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.16s ease;
+    text-align: right;
+  }
+  .rail-item:hover {
+    background: rgba(14, 165, 255, 0.12);
+    color: #fff;
+  }
+  .rail-item.active {
+    background: linear-gradient(135deg, rgba(14, 165, 255, 0.34), rgba(2, 132, 199, 0.24));
+    border: 1.5px solid #38bdf8;
+    color: #ffffff;
+    box-shadow: 0 0 20px rgba(14, 165, 255, 0.5), inset 0 0 12px rgba(56, 189, 248, 0.22);
+  }
+
+  .rail-profile-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 16px;
+    background: rgba(14, 165, 255, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    cursor: pointer;
+    color: #fff;
+  }
+  .rail-online-dot {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #22c55e;
+    border: 2px solid #041338;
+  }
+  .rail-chevron { font-size: 20px; color: #7dd3fc; }
+
+  /* Middle column (.app-shell) sits beside Left Neon Rail */
+  .app-shell,
+  html[dir="ltr"] .app-shell {
+    left: 210px !important;
+    right: auto !important;
+    width: 360px !important;
+    max-width: 360px !important;
+    border-right: 1px solid rgba(56, 189, 248, 0.25) !important;
+    border-left: none !important;
+    background: rgba(4, 13, 38, 0.9) !important;
+  }
+  .app-shell .bottom-nav {
+    display: none !important;
+  }
+
+  /* Main Welcome Canvas & Active Chat Pane fill right side (left: 570px -> right: 0) */
+  .desktop-welcome-pane,
+  html[dir="ltr"] .desktop-welcome-pane {
+    left: 570px !important;
+    right: 0 !important;
+    background:
+      radial-gradient(ellipse at 50% 42%, rgba(0, 145, 255, 0.32) 0%, rgba(4, 18, 52, 0.72) 48%, #02091e 100%) !important;
+    overflow: hidden;
+  }
+  .fullscreen-view,
+  html[dir="ltr"] .fullscreen-view {
+    left: 570px !important;
+    right: 0 !important;
+  }
+
+  .welcome-glow-orb {
+    position: absolute;
+    width: 440px;
+    height: 440px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(14, 165, 255, 0.28), transparent 70%);
+    filter: blur(24px);
+    pointer-events: none;
+  }
+  .welcome-logo-ring {
+    width: 120px;
+    height: 120px;
+    border-radius: 30px;
+    padding: 5px;
+    background: linear-gradient(135deg, #38bdf8, #0066dd);
+    box-shadow: 0 0 42px rgba(14, 165, 255, 0.72);
+    z-index: 2;
+  }
+  .welcome-logo-ring .brand-logo {
+    width: 100%;
+    height: 100%;
+    border-radius: 25px;
+    object-fit: cover;
+  }
+  .welcome-brand-title {
+    font-size: 42px;
+    font-weight: 900;
+    color: #fff;
+    margin: 6px 0 2px;
+    text-shadow: 0 0 24px rgba(56, 189, 248, 0.65);
+    z-index: 2;
+  }
+  .welcome-divider-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    z-index: 2;
+  }
+  .welcome-line {
+    width: 56px;
+    height: 1.5px;
+    background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+  }
+  .welcome-divider-row h2 {
+    font-size: 20px;
+    font-weight: 800;
+    color: #f0f9ff;
+    margin: 0;
+  }
+  .welcome-tagline {
+    color: #bae6fd;
+    font-size: 14.5px;
+    margin: 2px 0 14px;
+    z-index: 2;
+  }
+  .welcome-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 28px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(14, 165, 255, 0.26), rgba(2, 132, 199, 0.34));
+    border: 1.5px solid #38bdf8;
+    box-shadow: 0 0 24px rgba(14, 165, 255, 0.45);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+    z-index: 2;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  .welcome-cta-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 32px rgba(56, 189, 248, 0.72);
+  }
+}
