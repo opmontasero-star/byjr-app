@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-31';
+  const CLIENT_BUILD = '20261227-32';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -164,7 +164,7 @@
     channels: [],
     activeChannel: null,
     channelPosts: [],
-    channelRenderLimit: 25,
+    channelRenderLimit: 10,
     contacts: [],
     contactsFilter: 'byjr', // 'byjr' | 'favorites' | 'phone'
     phoneContacts: [],
@@ -1297,10 +1297,23 @@
     }
   }
 
+  function closeAllRoomViews(exceptId = '') {
+    ['chatRoomView', 'channelRoomView', 'dialerView', 'profileMediaView'].forEach((id) => {
+      if (id === exceptId) return;
+      const el = $(id);
+      if (el) el.classList.add('hidden');
+    });
+    if (exceptId !== 'chatRoomView') state.activeConv = null;
+    if (exceptId !== 'channelRoomView') state.activeChannel = null;
+  }
+
   function activateTab(tab) {
     if (tab === 'x' && !isCurrentUserVerified()) {
       showToast('تبويب المنشورات 𝕏 مخصص للحسابات الموثقة فقط');
       return;
+    }
+    if (window.innerWidth < 900) {
+      closeAllRoomViews('');
     }
     state.activeTab = tab;
     exitSelectMode();
@@ -1908,6 +1921,7 @@
   // CHAT ROOM (Text, Voice Notes, Images, Videos, Calls, Block, Wallpaper)
   // -------------------------------------------------------------------------
   async function openChatRoom(conv) {
+    closeAllRoomViews('chatRoomView');
     state.activeConv = conv;
     $('chatRoomView').classList.remove('hidden');
     renderAvatar($('chatPeerAvatar'), {
@@ -3610,6 +3624,7 @@
   }
 
   async function openChannelRoom(ch) {
+    closeAllRoomViews('channelRoomView');
     state.activeChannel = ch;
     $('channelRoomView').classList.remove('hidden');
     const title = ch.title || '';
@@ -3712,7 +3727,7 @@
   async function loadChannelPosts(channelId) {
     const box = $('channelPostsContainer');
     box.innerHTML = '<div class="empty-state"><p>جاري تحميل منشورات القناة...</p></div>';
-    state.channelRenderLimit = 25;
+    state.channelRenderLimit = 10;
     if ($('channelSearchInput')) $('channelSearchInput').value = '';
     try {
       const res = await api(`/api/channels/${channelId}/posts`);
@@ -3787,8 +3802,13 @@
       } else if (p.post_type === 'video' && p.media_url) {
         const fullV = mediaFullUrl(p.media_url);
         const vidName = `${(p.title || 'Byjr-Video-' + p.id).replace(/[\\/:*?"<>|]+/g, '').trim()}.mp4`;
+        const szLabel = _fmtBytesMB(p.media_size) || 'فيديو HD';
         mediaHtml = `
-          <video data-lazy-src="${escapeHtml(fullV)}#t=0.5" class="msg-media-video" controls playsinline preload="none" style="background:#030b1e;min-height:190px;"></video>
+          <div class="ch-video-poster" data-play-vid-src="${escapeHtml(fullV)}">
+            <div class="ch-video-play-circle">▶</div>
+            <div style="font-weight:700;font-size:13px;color:#e0f2fe;">اضغط لتشغيل الفيديو فوراً</div>
+            <div style="font-size:11.5px;color:#93c5fd;">${escapeHtml(szLabel)}</div>
+          </div>
           <div>${buildTgDownloadBtnHtml(fullV, vidName, 'تنزيل الفيديو', p.media_size)}</div>
         `;
       } else if (p.title) {
@@ -3839,31 +3859,22 @@
         });
       });
 
-      // Lazy-load channel video first frame ONLY when scrolled into view (prevents 20x 18MB freeze!)
-      const lazyVid = card.querySelector('video[data-lazy-src]');
-      if (lazyVid) {
-        const activateVid = () => {
-          if (lazyVid.dataset.loaded) return;
-          lazyVid.dataset.loaded = '1';
-          lazyVid.preload = 'metadata';
-          lazyVid.src = lazyVid.dataset.lazySrc;
+      // On-demand instant video mount (ZERO heavy background buffering until user taps Play!)
+      const poster = card.querySelector('.ch-video-poster');
+      if (poster) {
+        poster.onclick = (e) => {
+          e.stopPropagation();
+          const vSrc = poster.dataset.playVidSrc;
+          const vEl = document.createElement('video');
+          vEl.src = vSrc;
+          vEl.className = 'msg-media-video';
+          vEl.controls = true;
+          vEl.playsInline = true;
+          vEl.autoplay = true;
+          vEl.preload = 'auto';
+          poster.replaceWith(vEl);
+          vEl.play().catch(() => {});
         };
-        if (typeof IntersectionObserver !== 'undefined') {
-          if (!window._chVidObs) {
-            window._chVidObs = new IntersectionObserver((entries) => {
-              entries.forEach((en) => {
-                if (en.isIntersecting && en.target._activateVid) {
-                  en.target._activateVid();
-                  window._chVidObs.unobserve(en.target);
-                }
-              });
-            }, { rootMargin: '250px 0px' });
-          }
-          lazyVid._activateVid = activateVid;
-          window._chVidObs.observe(lazyVid);
-        } else {
-          activateVid();
-        }
       }
 
       card.querySelectorAll('.ch-media-dl-btn').forEach((dlBtn) => {
@@ -6224,6 +6235,11 @@
   let liveUpdateInProgress = false;
   async function checkForLiveUpdate() {
     if (liveUpdateInProgress || !navigator.onLine || liveStreamActive) return;
+    // Never interrupt user while inside a chat, channel, call, story, or typing!
+    const busyInRoom = !!(state.activeConv || state.activeChannel || state.call?.active);
+    const storyOpen = $('storyViewerModal') && !$('storyViewerModal').classList.contains('hidden');
+    const typingNow = document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA');
+    if (busyInRoom || storyOpen || typingNow) return;
     try {
       const resp = await fetch(`${apiBase()}/api/health?t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) return;
@@ -6375,15 +6391,27 @@
           loadStories();
         } catch (err) { showToast(err.message); }
       };
+      const capHtml = st.content ? `<div class="story-caption-overlay">${escapeHtml(st.content)}</div>` : '';
       if (st.media_type === 'image' && st.media_url) {
         stage.style.background = '#020817';
-        stage.innerHTML = `<img src="${mediaFullUrl(st.media_url)}" alt="" />`;
+        stage.innerHTML = `<img src="${mediaFullUrl(st.media_url)}" alt="" />${capHtml}`;
       } else if (st.media_type === 'video' && st.media_url) {
         stage.style.background = '#020817';
-        stage.innerHTML = `<video id="storyActiveVideo" src="${mediaFullUrl(st.media_url)}" autoplay playsinline controls style="max-width:100%;max-height:100%;border-radius:10px;"></video>`;
+        stage.innerHTML = `<video id="storyActiveVideo" src="${mediaFullUrl(st.media_url)}" autoplay playsinline controls preload="auto"></video>${capHtml}`;
+        const vEl = $('storyActiveVideo');
+        if (vEl) {
+          vEl.play().catch(() => {
+            vEl.muted = true;
+            vEl.play().catch(() => {});
+          });
+          vEl.onended = () => {
+            idx += 1;
+            showIndex();
+          };
+        }
       } else {
         stage.style.background = st.bg_color || '#0ea5ff';
-        stage.innerHTML = `<div>${escapeHtml(st.content)}</div>`;
+        stage.innerHTML = `<div style="padding:28px;font-size:22px;font-weight:800;text-align:center;line-height:1.6;">${escapeHtml(st.content)}</div>`;
       }
       const reactDock = $('storyReactDock');
       if (st.is_mine && st.views_count !== null) {
@@ -6863,6 +6891,11 @@
     setupContactsTab();
     setupSettingsTab();
     setupXTab();
+    // Native app feel: block browser right-click context menu on UI chrome
+    document.addEventListener('contextmenu', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+    });
     setupCallControls();
 
     // If booted offline, open full Byjr UI immediately with cached data — AND auto-escape to cloud if Render is actually reachable!

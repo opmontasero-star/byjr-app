@@ -775,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-31"
+APP_BUILD = "20261227-32"
 
 
 @app.get("/api/health")
@@ -3658,23 +3658,12 @@ def list_stories(user: sqlite3.Row = Depends(current_user)):
     conn = get_conn()
     try:
         now_iso = utc_now()
-        # Show stories from self + mutual saved contacts + direct chat partners!
-        allowed_ids = {user["id"]}
-        for r in conn.execute("SELECT contact_user_id FROM contacts WHERE owner_id = ?", (user["id"],)).fetchall():
-            allowed_ids.add(r["contact_user_id"])
-        for r in conn.execute("SELECT owner_id FROM contacts WHERE contact_user_id = ?", (user["id"],)).fetchall():
-            allowed_ids.add(r["owner_id"])
-        for r in conn.execute(
-            """
-            SELECT DISTINCT m2.user_id
-            FROM conversations cv
-            JOIN conversation_members m1 ON m1.conversation_id = cv.id AND m1.user_id = ?
-            JOIN conversation_members m2 ON m2.conversation_id = cv.id AND m2.user_id != ?
-            WHERE cv.type = 'direct'
-            """,
-            (user["id"], user["id"]),
-        ).fetchall():
-            allowed_ids.add(r["user_id"])
+        # Show stories from self + all non-blocked contacts, direct/group chat partners, and active Byjr users!
+        blocked_ids = set()
+        for r in conn.execute("SELECT blocked_id FROM blocks WHERE blocker_id = ?", (user["id"],)).fetchall():
+            blocked_ids.add(r["blocked_id"])
+        for r in conn.execute("SELECT blocker_id FROM blocks WHERE blocked_id = ?", (user["id"],)).fetchall():
+            blocked_ids.add(r["blocker_id"])
 
         rows = conn.execute(
             """
@@ -3689,7 +3678,7 @@ def list_stories(user: sqlite3.Row = Depends(current_user)):
         grouped: dict[int, dict[str, Any]] = {}
         for r in rows:
             uid = r["user_id"]
-            if uid not in allowed_ids:
+            if uid in blocked_ids:
                 continue
             views_cnt = conn.execute(
                 "SELECT COUNT(*) AS c FROM story_views WHERE story_id = ?", (r["id"],)
