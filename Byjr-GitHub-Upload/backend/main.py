@@ -224,8 +224,10 @@ class ResolveTicketReq(BaseModel):
 
 
 class OwnerBroadcastReq(BaseModel):
-    content: str = Field(..., min_length=2, max_length=4000)
+    content: str = Field(..., min_length=1, max_length=4000)
     include_download_link: bool = False
+    msg_type: str = Field(default="text", max_length=20)
+    media_url: str = Field(default="", max_length=1000)
 
 
 class TextMessageReq(BaseModel):
@@ -532,10 +534,22 @@ def serialize_conversation(
         subtitle = f"{len(members)} أعضاء"
 
     my_mem = conn.execute(
-        "SELECT is_pinned FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+        "SELECT is_pinned, last_read_msg_id FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
         (conv_id, viewer_id),
     ).fetchone()
     is_pinned = bool(my_mem["is_pinned"]) if my_mem and "is_pinned" in my_mem.keys() else False
+    last_read_id = int(my_mem["last_read_msg_id"] or 0) if my_mem and "last_read_msg_id" in my_mem.keys() else 0
+    unread_count = 0
+    if ctype != "self":
+        ur = conn.execute(
+            """
+            SELECT COUNT(*) AS cnt FROM messages m
+            WHERE m.conversation_id = ? AND m.id > ? AND m.sender_id != ?
+              AND m.id NOT IN (SELECT message_id FROM message_deletions WHERE user_id = ?)
+            """,
+            (conv_id, last_read_id, viewer_id, viewer_id),
+        ).fetchone()
+        unread_count = int(ur["cnt"] or 0) if ur else 0
 
     return {
         "id": conv_id,
@@ -548,6 +562,7 @@ def serialize_conversation(
         "is_pinned": is_pinned,
         "is_online": is_online,
         "is_blocked": is_blocked,
+        "unread_count": unread_count,
         "peer": peer,
         "members": members,
         "last_message": last_msg,
@@ -555,7 +570,13 @@ def serialize_conversation(
     }
 
 
-def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, content: str) -> tuple[int, dict[str, Any]] | None:
+def send_admin_bot_message_sync(
+    conn: sqlite3.Connection,
+    target_user_id: int,
+    content: str,
+    msg_type: str = "text",
+    media_url: str = "",
+) -> tuple[int, dict[str, Any]] | None:
     bot = conn.execute("SELECT * FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1", (BOT_PAGER_NUMBER,)).fetchone()
     if not bot or bot["id"] == target_user_id:
         return None
@@ -595,10 +616,10 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 
     cur_m = conn.execute(
         """
-        INSERT INTO messages (conversation_id, sender_id, msg_type, content, created_at)
-        VALUES (?, ?, 'text', ?, ?)
+        INSERT INTO messages (conversation_id, sender_id, msg_type, content, media_url, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (conv_id, bot["id"], content, now),
+        (conv_id, bot["id"], msg_type or "text", content, media_url or "", now),
     )
     msg_id = cur_m.lastrowid
     conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conv_id))
@@ -610,7 +631,7 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-07"
+APP_BUILD = "20261227-08"
 
 
 @app.get("/api/health")
@@ -1494,6 +1515,13 @@ def get_messages(
                 """,
                 (user["id"], conversation_id, now_iso, limit),
             ).fetchall()
+        if rows:
+            max_id = max(int(r["id"]) for r in rows)
+            conn.execute(
+                "UPDATE conversation_members SET last_read_msg_id = CASE WHEN last_read_msg_id < ? THEN ? ELSE last_read_msg_id END WHERE conversation_id = ? AND user_id = ?",
+                (max_id, max_id, conversation_id, user["id"]),
+            )
+            conn.commit()
         return {"messages": [serialize_message(conn, r, user["id"]) for r in rows]}
     finally:
         conn.close()
@@ -2316,7 +2344,13 @@ async def owner_broadcast(req: OwnerBroadcastReq, user: sqlite3.Row = Depends(cu
         sent_count = 0
         for row in targets:
             uid = row["id"]
-            res = send_admin_bot_message_sync(conn, uid, content)
+            res = send_admin_bot_message_sync(
+                conn,
+                uid,
+                content,
+                msg_type=req.msg_type or "text",
+                media_url=req.media_url or "",
+            )
             if res:
                 conv_id, payload_msg = res
                 sent_count += 1

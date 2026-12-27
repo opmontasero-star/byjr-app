@@ -9,8 +9,8 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.3.3';
-  const CLIENT_BUILD = '20261227-07';
+  const CLIENT_VERSION = '2.3.4';
+  const CLIENT_BUILD = '20261227-08';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -768,9 +768,15 @@
     if (navigator.vibrate) {
       try { navigator.vibrate([220, 80, 220, 80, 300]); } catch {}
     }
-    // Trigger Native Android Notification + Vibration if running inside updated Byjr APK
-    if (window.ByjrNative && typeof window.ByjrNative.notify === 'function') {
-      try { window.ByjrNative.notify(senderName || 'بيجر • Byjr', previewText || 'رسالة جديدة'); } catch {}
+    // Trigger Native Android Notification (with Byjr app icon + high-priority banner + sound/vibration!)
+    if (window.ByjrNative) {
+      try {
+        if (typeof window.ByjrNative.notify === 'function') {
+          window.ByjrNative.notify(senderName || 'بيجر • Byjr', previewText || 'رسالة جديدة');
+        } else if (typeof window.ByjrNative.showNotification === 'function') {
+          window.ByjrNative.showNotification(senderName || 'بيجر • Byjr', previewText || 'رسالة جديدة');
+        }
+      } catch {}
     }
 
     state.unreadCount += 1;
@@ -1020,6 +1026,11 @@
     await ensureMyE2EEKeypair();
     connectWebSocket();
     await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
+    if (!window.__byjrConvPollTimer) {
+      window.__byjrConvPollTimer = setInterval(() => {
+        if (state.token && navigator.onLine && !state.isOfflineShell) loadConversations().catch(() => {});
+      }, 12000);
+    }
   }
 
   async function handleLogout(callApi = true) {
@@ -1090,7 +1101,7 @@
             appendMessageToUI(data.message);
           }
           if (data.message && !data.message.is_mine && (document.hidden || !state.activeConv || state.activeConv.id !== data.conversation_id)) {
-            const preview =
+            let preview =
               data.message.msg_type === 'voice'
                 ? '🎤 رسالة صوتية'
                 : data.message.msg_type === 'image'
@@ -1098,6 +1109,15 @@
                 : data.message.msg_type === 'video'
                 ? '🎬 فيديو'
                 : data.message.content || 'رسالة جديدة';
+            if (typeof preview === 'string' && preview.startsWith(E2EE_PREFIX)) {
+              const targetConv = state.conversations.find((c) => c.id === data.conversation_id);
+              if (targetConv?.peer?.e2ee_public_key) {
+                const dec = await e2eeDecryptText(preview, targetConv.peer.e2ee_public_key);
+                preview = dec && !dec.locked ? dec.text : '🔒 رسالة مشفرة جديدة';
+              } else {
+                preview = '🔒 رسالة مشفرة جديدة';
+              }
+            }
             triggerMessageNotification(data.conversation_id, data.message.sender_name, preview);
           }
           break;
@@ -1291,9 +1311,35 @@
   // -------------------------------------------------------------------------
   async function loadConversations() {
     try {
+      const prevMap = new Map((state.conversations || []).map((c) => [c.id, c.last_message ? c.last_message.id : 0]));
+      const hadInitialConvs = state.conversations && state.conversations.length > 0;
       const res = await api('/api/conversations');
       state.conversations = res.conversations || [];
       try { localStorage.setItem('byjr_cache_convs', JSON.stringify(state.conversations)); } catch {}
+      // Update bottom tab total green unread badge accurately from server counts
+      const totalUnread = state.conversations.reduce((acc, c) => acc + (Number(c.unread_count) || 0), 0);
+      state.unreadCount = totalUnread;
+      const tabBadge = $('chatsUnreadBadge');
+      if (tabBadge) {
+        if (totalUnread > 0) {
+          tabBadge.textContent = totalUnread > 99 ? '99+' : String(totalUnread);
+          tabBadge.classList.remove('hidden');
+        } else {
+          tabBadge.classList.add('hidden');
+        }
+      }
+      // Fallback notification if a new message arrived while WS was reconnecting
+      if (hadInitialConvs) {
+        for (const c of state.conversations) {
+          const prevLastId = prevMap.get(c.id) || 0;
+          const lm = c.last_message;
+          if (lm && lm.id > prevLastId && lm.sender_id !== state.user?.id && (!state.activeConv || state.activeConv.id !== c.id || document.hidden)) {
+            let pv = lm.preview || 'رسالة جديدة';
+            if (typeof pv === 'string' && pv.startsWith(E2EE_PREFIX)) pv = '🔒 رسالة مشفرة جديدة';
+            triggerMessageNotification(c.id, c.title, pv);
+          }
+        }
+      }
       renderConversations();
     } catch {
       if (!state.conversations.length) {
@@ -1364,6 +1410,11 @@
         ? `background-image:url('${mediaFullUrl(conv.avatar_url)}');background-color:${conv.avatar_color}`
         : `background-color:${conv.avatar_color}`;
 
+      const unreadNum = Number(conv.unread_count) || 0;
+      const unreadBadgeHtml = unreadNum > 0
+        ? `<span class="unread-badge-green">${unreadNum > 99 ? '99+' : unreadNum}</span>`
+        : '';
+
       row.innerHTML = `
         ${checkHtml}
         <div class="avatar" style="${avatarStyle}">
@@ -1373,9 +1424,12 @@
         <div class="row-content">
           <div class="row-top">
             <span class="row-title">${conv.is_pinned ? '📌 ' : ''}${escapeHtml(conv.title)}${verifiedBadgeHtml(conv.is_verified)}</span>
-            <span class="row-time">${escapeHtml(lastTime)}</span>
+            <span class="row-time" ${unreadNum > 0 ? 'style="color:#22c55e;font-weight:700;"' : ''}>${escapeHtml(lastTime)}</span>
           </div>
-          <div class="row-sub" data-conv-preview="${conv.id}">${escapeHtml(lastPreview)}</div>
+          <div class="row-bottom-line">
+            <div class="row-sub" data-conv-preview="${conv.id}">${escapeHtml(lastPreview)}</div>
+            ${unreadBadgeHtml}
+          </div>
         </div>
       `;
       if (isEncPreview && conv.peer && conv.peer.e2ee_public_key) {
@@ -1707,6 +1761,8 @@
 
     applyUserSettings(state.user?.settings);
     await loadMessages(conv.id);
+    // Refresh conversations list so the green unread badge clears immediately after reading!
+    loadConversations().catch(() => {});
     // Lightweight incremental sync every 3s while chat is open (only appends new msgs, zero refresh!)
     clearInterval(state.chatSyncInterval);
     state.chatSyncInterval = setInterval(syncNewMessagesIncremental, 3000);

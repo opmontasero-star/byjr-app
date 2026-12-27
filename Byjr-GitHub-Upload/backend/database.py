@@ -44,12 +44,12 @@ OWNER_DEFAULT_NAME = os.environ.get("PAGER_OWNER_NAME", "Byjr • بيجر ال�
 BOT_PAGER_NUMBER = os.environ.get("PAGER_BOT_NUMBER", "100000000")
 BOT_DEFAULT_NAME = "Admin Bot"
 
-APP_VERSION = "2.3.3"
+APP_VERSION = "2.3.4"
 APP_CHANGELOG = (
-    "✨ تحديث بيجر (الإصدار 2.3.0)!\n\n"
-    "• 👥 حفظ أرقام المحادثات تلقائياً في جهات الاتصال + إضافة التثبيت 📌 والمفضلة ⭐.\n"
-    "• 📱 التعرّف على جهات اتصال الهاتف ودعوتهم لتحميل بيجر بضغطة واحدة (مع التمييز الواضح بين جهات اتصال بيجر وجهات اتصال جهازك).\n"
-    "• ⭕ حالات جهات الاتصال فقط مع تسجيل المشاهدة والتفاعل بالإيموجي وإرسال رسالة إعجاب أو رد مباشر لصاحب الحالة 💙"
+    "🚀 تحديث بيجر الكبير (الإصدار 2.3.4)!\n\n"
+    "• 🔒 تشفير طرف-لطرف صفري المعرفة (ECDH P-256 + AES-256-GCM): رسائلك مشفّرة بمفتاح خاص على جهازك فقط — لا يمكن لأحد حتى الشركة أو السيرفر قراءتها، مع رمز أمان 60 رقماً للتحقق.\n"
+    "• 🔔 إشعارات فورية على الهاتف بأيقونة بيجر + شارة دائرية خضراء بعدد الرسائل الجديدة غير المقروءة على كل محادثة.\n"
+    "• ⬇️ تنزيل بأسلوب تليجرام مع حلقة تحميل دائرية + تزامن لحظي 24/7 مع قنوات المسيرة وبرنامج رجال الله وزوامل عيسى الليث."
 )
 
 DB_PATH = DATA_DIR / "pager.db"
@@ -398,6 +398,8 @@ def init_db() -> None:
             cm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversation_members)").fetchall()}
             if "is_pinned" not in cm_cols:
                 conn.execute("ALTER TABLE conversation_members ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+            if "last_read_msg_id" not in cm_cols:
+                conn.execute("ALTER TABLE conversation_members ADD COLUMN last_read_msg_id INTEGER NOT NULL DEFAULT 0")
 
             m_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
             if "is_pinned" not in m_cols:
@@ -424,6 +426,7 @@ def init_db() -> None:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT DEFAULT ''",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS e2ee_public_key TEXT DEFAULT ''",
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS disappear_seconds INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_read_msg_id INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id INTEGER DEFAULT NULL",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TEXT DEFAULT NULL",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_forwarded INTEGER NOT NULL DEFAULT 0",
