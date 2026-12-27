@@ -376,6 +376,14 @@ def init_db() -> None:
                 PRIMARY KEY (story_id, viewer_id)
             );
 
+            CREATE TABLE IF NOT EXISTS media_blobs (
+                filename TEXT PRIMARY KEY,
+                mime_type TEXT NOT NULL,
+                data_b64 TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS scheduled_messages (
                 id {pk},
                 conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -726,9 +734,24 @@ def init_db() -> None:
                     ("/assets/channel-masirah-live.jpg", ch_masirah_live["id"]),
                 )
 
-            # Owner-authorized verified accounts (Gold VIP early-access + Green verified)
-            conn.execute("UPDATE users SET is_verified = 1, verified_badge = 'gold' WHERE pager_number = ?", ("286507072",))
-            conn.execute("UPDATE users SET is_verified = 1, verified_badge = 'green' WHERE pager_number = ?", ("539437962",))
+            # Owner-authorized verified accounts + VIP numbers (Gold VIP / Green / Red)
+            vip_upgrades = [
+                ("286507072", "777000777", "gold"),   # abas
+                ("539437962", "555000555", "green"),  # شهاري
+                ("728465798", "888000888", "red"),    # حيدر
+            ]
+            for old_num, vip_num, badge_color in vip_upgrades:
+                has_vip = conn.execute("SELECT id FROM users WHERE pager_number = ?", (vip_num,)).fetchone()
+                if not has_vip:
+                    conn.execute(
+                        "UPDATE users SET pager_number = ?, is_verified = 1, verified_badge = ? WHERE pager_number = ?",
+                        (vip_num, badge_color, old_num),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE users SET is_verified = 1, verified_badge = ? WHERE pager_number = ?",
+                        (badge_color, vip_num),
+                    )
 
             # Ensure official verified channel "برنامج رجال الله" exists (auto-synced audio lessons from @Hassen_Al_hadi)
             ch_rijal = conn.execute(

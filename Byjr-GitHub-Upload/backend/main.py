@@ -83,8 +83,92 @@ async def no_cache_app_assets(request: Request, call_next):
     response.headers["Permissions-Policy"] = "geolocation=()"
     return response
 
-# Mount uploads directory
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+def _persist_upload_blob(fname: str, raw: bytes, content_type: str = "") -> None:
+    """Save uploaded media to both local disk AND PostgreSQL media_blobs (up to 18 MB) so media survives Render restarts!"""
+    (UPLOAD_DIR / fname).write_bytes(raw)
+    if len(raw) > 18 * 1024 * 1024:
+        return
+    import base64
+    mime = (content_type or mimetypes.guess_type(fname)[0] or "application/octet-stream").split(";")[0].strip()
+    conn = get_conn()
+    try:
+        conn.execute(
+            """
+            INSERT INTO media_blobs (filename, mime_type, data_b64, size_bytes, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(filename) DO UPDATE SET mime_type = excluded.mime_type, data_b64 = excluded.data_b64, size_bytes = excluded.size_bytes
+            """,
+            (fname, mime, base64.b64encode(raw).decode("ascii"), len(raw), utc_now()),
+        )
+        conn.commit()
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+
+@app.get("/uploads/{fname}")
+def serve_uploaded_media(fname: str, request: Request):
+    """Serve uploaded photos/videos/voice notes with proper MIME type + HTTP 206 Range seeking + PostgreSQL persistence."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", fname):
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    fpath = UPLOAD_DIR / fname
+    raw: bytes | None = None
+    mime = (mimetypes.guess_type(fname)[0] or "application/octet-stream")
+    if fname.lower().endswith(".mp4"):
+        mime = "video/mp4"
+    elif fname.lower().endswith(".webm"):
+        mime = "audio/webm" if fname.startswith("voice_") else "video/webm"
+    elif fname.lower().endswith(".ogg"):
+        mime = "audio/ogg"
+    elif fname.lower().endswith(".mp3"):
+        mime = "audio/mpeg"
+    elif fname.lower().endswith((".jpg", ".jpeg")):
+        mime = "image/jpeg"
+    elif fname.lower().endswith(".png"):
+        mime = "image/png"
+
+    if fpath.exists():
+        raw = fpath.read_bytes()
+    else:
+        import base64
+        conn = get_conn()
+        try:
+            row = conn.execute("SELECT mime_type, data_b64 FROM media_blobs WHERE filename = ?", (fname,)).fetchone()
+            if row and row["data_b64"]:
+                raw = base64.b64decode(row["data_b64"])
+                if row["mime_type"]:
+                    mime = row["mime_type"]
+                try:
+                    fpath.write_bytes(raw)
+                except Exception:
+                    pass
+        finally:
+            conn.close()
+
+    if raw is None:
+        raise HTTPException(status_code=404, detail="الملف غير موجود")
+
+    total = len(raw)
+    range_hdr = request.headers.get("range", "")
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=86400",
+    }
+    if range_hdr.startswith("bytes=") and total > 0:
+        parts = range_hdr[6:].split("-", 1)
+        start = int(parts[0]) if parts[0].isdigit() else 0
+        end = min(int(parts[1]), total - 1) if (len(parts) > 1 and parts[1].isdigit()) else total - 1
+        if start > end or start >= total:
+            start, end = 0, total - 1
+        chunk = raw[start : end + 1]
+        headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+        headers["Content-Length"] = str(len(chunk))
+        return StreamingResponse(iter([chunk]), status_code=206, media_type=mime, headers=headers)
+
+    headers["Content-Length"] = str(total)
+    return StreamingResponse(iter([raw]), status_code=200, media_type=mime, headers=headers)
+
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web-capacitor" / "www"
 
@@ -310,10 +394,12 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
         if row:
             return row
 
-        # 2. Fallback to persistent HMAC-signed token (survives Render restarts/updates!)
+        # 2. Fallback to persistent HMAC-signed token (survives Render restarts/updates & VIP number upgrades!)
         pager_number = verify_signed_token(token)
         if pager_number:
-            user = conn.execute("SELECT * FROM users WHERE pager_number = ?", (pager_number,)).fetchone()
+            vip_alias = {"286507072": "777000777", "539437962": "555000555", "728465798": "888000888"}
+            lookup_num = vip_alias.get(pager_number, pager_number)
+            user = conn.execute("SELECT * FROM users WHERE pager_number = ? OR pager_number = ?", (lookup_num, pager_number)).fetchone()
             if user:
                 conn.execute(
                     "INSERT OR IGNORE INTO sessions (token, user_id, device_name, created_at) VALUES (?, ?, 'Persistent Device', ?)",
@@ -658,7 +744,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-20"
+APP_BUILD = "20261227-21"
 
 
 @app.get("/api/health")
@@ -2489,7 +2575,7 @@ async def send_media_message(
         ext = guessed or (".webm" if msg_type == "voice" else ".bin")
 
     safe_name = f"{msg_type}_{conversation_id}_{secrets.token_hex(8)}{ext}"
-    (UPLOAD_DIR / safe_name).write_bytes(data)
+    _persist_upload_blob(safe_name, data, file.content_type or "")
     media_url = f"/uploads/{safe_name}"
 
     conn = get_conn()
@@ -3391,10 +3477,12 @@ def list_stories(user: sqlite3.Row = Depends(current_user)):
     conn = get_conn()
     try:
         now_iso = utc_now()
-        # Only show stories from self + saved contacts + direct chat partners!
+        # Show stories from self + mutual saved contacts + direct chat partners!
         allowed_ids = {user["id"]}
         for r in conn.execute("SELECT contact_user_id FROM contacts WHERE owner_id = ?", (user["id"],)).fetchall():
             allowed_ids.add(r["contact_user_id"])
+        for r in conn.execute("SELECT owner_id FROM contacts WHERE contact_user_id = ?", (user["id"],)).fetchall():
+            allowed_ids.add(r["owner_id"])
         for r in conn.execute(
             """
             SELECT DISTINCT m2.user_id
@@ -3499,7 +3587,7 @@ async def create_media_story(
     if not ext:
         ext = ".mp4" if is_vid else ".jpg"
     fname = f"story_{user['id']}_{secrets.token_hex(6)}{ext}"
-    (UPLOAD_DIR / fname).write_bytes(raw)
+    _persist_upload_blob(fname, raw, file.content_type or ("video/mp4" if is_vid else "image/jpeg"))
     mtype = "video" if is_vid else "image"
     conn = get_conn()
     try:

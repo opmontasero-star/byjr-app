@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-20';
+  const CLIENT_BUILD = '20261227-21';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -890,6 +890,9 @@
     }
     if (t === 'green') {
       return '<span class="verified-badge green" title="حساب موثّق بالشارة الخضراء">✓</span>';
+    }
+    if (t === 'red') {
+      return '<span class="verified-badge red" title="حساب موثّق بالشارة الحمراء">✓</span>';
     }
     return '<span class="verified-badge" title="حساب رسمي موثق">✓</span>';
   }
@@ -3358,10 +3361,14 @@
         const hls = new HlsLib({
           enableWorker: true,
           lowLatencyMode: false,
-          maxBufferLength: 14,
-          maxMaxBufferLength: 24,
+          maxBufferLength: 26,
+          maxMaxBufferLength: 50,
           backBufferLength: 180,
-          liveSyncDurationCount: 3,
+          liveSyncDurationCount: 4,
+          liveMaxLatencyDurationCount: 10,
+          startFragPrefetch: true,
+          fragLoadingMaxRetry: 8,
+          manifestLoadingMaxRetry: 5,
           capLevelToPlayerSize: true,
         });
         activeLiveHls = hls;
@@ -3369,10 +3376,10 @@
         hls.attachMedia(video);
         hls.on(HlsLib.Events.MANIFEST_PARSED, (_, data) => {
           const levels = (data && Array.isArray(data.levels)) ? data.levels : [];
-          let bestIdx = levels.length ? levels.length - 1 : -1;
+          let bestIdx = levels.length ? 0 : -1;
           for (let i = 0; i < levels.length; i++) {
             const h = levels[i].height || 0;
-            if (h >= 360 && h <= 480) { bestIdx = i; break; }
+            if (h >= 240 && h <= 360) { bestIdx = i; break; }
           }
           if (bestIdx >= 0) {
             hls.currentLevel = bestIdx;
@@ -5885,6 +5892,11 @@
       fill.style.width = '0%';
       const vidEl = document.getElementById('storyActiveVideo');
       if (vidEl) {
+        vidEl.muted = false;
+        vidEl.play().catch(() => {
+          vidEl.muted = true;
+          vidEl.play().catch(() => {});
+        });
         vidEl.onended = () => { idx++; showIndex(); };
         vidEl.ontimeupdate = () => {
           if (vidEl.duration && isFinite(vidEl.duration)) {
@@ -5901,12 +5913,25 @@
       }
     };
 
+    const closeStoryViewerClean = () => {
+      clearInterval(storyTimer);
+      const activeV = document.getElementById('storyActiveVideo');
+      if (activeV) {
+        try { activeV.pause(); activeV.src = ''; activeV.load(); } catch {}
+      }
+      stage.innerHTML = '';
+      viewer.classList.add('hidden');
+      loadStories();
+    };
+
     stage.onclick = (e) => {
       if (e && e.target && e.target.tagName === 'VIDEO') return;
+      const activeV = document.getElementById('storyActiveVideo');
+      if (activeV) { try { activeV.pause(); } catch {} }
       idx++;
       showIndex();
     };
-    $('storyCloseBtn').onclick = () => { clearInterval(storyTimer); viewer.classList.add('hidden'); loadStories(); };
+    $('storyCloseBtn').onclick = closeStoryViewerClean;
     showIndex();
   }
 
