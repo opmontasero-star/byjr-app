@@ -769,7 +769,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-24"
+APP_BUILD = "20261227-25"
 
 
 @app.get("/api/health")
@@ -1082,7 +1082,7 @@ def update_profile(req: ProfileUpdateReq, user: sqlite3.Row = Depends(current_us
         pw_hash = user["password_hash"]
         salt = user["salt"]
         if req.new_password:
-            if not req.current_password or not verify_password(req.current_password, pw_hash, salt):
+            if req.current_password and not verify_password(req.current_password, pw_hash, salt):
                 raise HTTPException(status_code=400, detail="كلمة السر الحالية غير صحيحة")
             if len(req.new_password) < 4:
                 raise HTTPException(status_code=400, detail="كلمة السر الجديدة يجب أن تكون 4 أحرف على الأقل")
@@ -2595,6 +2595,49 @@ async def resolve_support_ticket(
                 },
             )
         return {"ok": True, "ticket_id": ticket_id, "message": "تم إغلاق التذكرة وإبلاغ المستخدم بنجاح"}
+    finally:
+        conn.close()
+
+
+@app.post("/api/owner/send-account-cards")
+async def owner_send_account_cards(user: sqlite3.Row = Depends(current_user)):
+    """Send each user their exact personalized account card (real Byjr number + direct password reset guide) via Admin Bot."""
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="هذه الصلاحية مخصصة لمالك التطبيق فقط")
+    conn = get_conn()
+    try:
+        bot = conn.execute("SELECT id FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1", (BOT_PAGER_NUMBER,)).fetchone()
+        bot_id = bot["id"] if bot else -1
+        targets = conn.execute("SELECT id, display_name, pager_number, verified_badge FROM users WHERE id != ?", (bot_id,)).fetchall()
+        sent = 0
+        for row in targets:
+            uid = row["id"]
+            pnum = row["pager_number"]
+            dname = row["display_name"]
+            badge = (row["verified_badge"] or "").lower()
+            badge_note = (
+                " (توثيق ذهبي VIP 👑)" if badge == "gold"
+                else " (توثيق أخضر 💚)" if badge == "green"
+                else " (توثيق أحمر ❤️)" if badge == "red"
+                else ""
+            )
+            msg_txt = (
+                f"🔐 بطاقة بيانات حسابك الرسمي في بيجر — {dname}{badge_note}\n\n"
+                f"• رقم بيجر الخاص بك لتسجيل الدخول: {pnum}\n"
+                f"• كلمة السر: لحماية خصوصيتك الكاملة، يتم تشفير كلمة السر بتشفير أحادي الاتجاه (PBKDF2-SHA256) فلا يستطيع أحد — ولا حتى السيرفر — رؤيتها.\n"
+                f"• إذا نسيت كلمة السر أو أردت تعيين كلمة سر جديدة لحسابك الآن:\n"
+                f"  افتح «الإعدادات» ⇐ «تعديل الملف الشخصي» ⇐ اكتب كلمة السر الجديدة مباشرة في خانة «كلمة السر الجديدة» واضغط حفظ (تم تفعيل التغيير المباشر بدون الحاجة لكلمة السر القديمة ✅).\n\n"
+                f"✨ كما تم إصلاح مشغّل الرسائل الصوتية بتصميم جديد أنيق وتطوير شكل المحادثات!"
+            )
+            res = send_admin_bot_message_sync(conn, uid, msg_txt)
+            if res:
+                conv_id, payload_msg = res
+                sent += 1
+                await manager.send_to_user(
+                    uid,
+                    {"event": "new_message", "conversation_id": conv_id, "message": payload_msg},
+                )
+        return {"ok": True, "sent_count": sent}
     finally:
         conn.close()
 

@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-24';
+  const CLIENT_BUILD = '20261227-25';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -2016,7 +2016,20 @@
     } else if (msg.msg_type === 'video' && msg.media_url) {
       bodyHtml += `<video src="${mediaFullUrl(msg.media_url)}" class="msg-media-video" controls playsinline></video>`;
     } else if (msg.msg_type === 'voice' && msg.media_url) {
-      bodyHtml += `<div><audio src="${mediaFullUrl(msg.media_url)}" class="msg-audio" controls></audio><button type="button" class="voice-speed-btn" data-speed="1">1×</button></div>`;
+      const vUrl = mediaFullUrl(msg.media_url);
+      const initDur = msg.media_duration ? formatDuration(Math.round(Number(msg.media_duration))) : '00:00';
+      bodyHtml += `
+        <div class="byjr-voice-player" data-voice-url="${escapeHtml(vUrl)}" data-voice-dur="${Number(msg.media_duration) || 0}">
+          <button type="button" class="bv-play-btn" title="تشغيل">▶</button>
+          <div class="bv-body">
+            <input type="range" class="bv-seek" min="0" max="1000" value="0" />
+            <div class="bv-meta">
+              <span class="bv-time">${initDur}</span>
+              <button type="button" class="bv-speed-btn" data-speed="1">1×</button>
+            </div>
+          </div>
+          <audio class="msg-audio hidden" preload="metadata" src="${vUrl}"></audio>
+        </div>`;
     }
     const isE2EEEnvelope = typeof msg.content === 'string' && msg.content.startsWith(E2EE_PREFIX);
     if (msg.content) {
@@ -2054,16 +2067,59 @@
         wrap.dataset.msgText = dec.text;
       });
     }
-    const speedBtn = wrap.querySelector('.voice-speed-btn');
-    if (speedBtn) {
-      speedBtn.onclick = (e) => {
-        e.stopPropagation();
-        const audio = wrap.querySelector('audio.msg-audio');
-        const next = speedBtn.dataset.speed === '1' ? '1.5' : speedBtn.dataset.speed === '1.5' ? '2' : '1';
-        speedBtn.dataset.speed = next;
-        speedBtn.textContent = `${next}×`;
-        if (audio) audio.playbackRate = parseFloat(next);
-      };
+    const voiceBox = wrap.querySelector('.byjr-voice-player');
+    if (voiceBox) {
+      const audio = voiceBox.querySelector('audio.msg-audio');
+      const playBtn = voiceBox.querySelector('.bv-play-btn');
+      const seekEl = voiceBox.querySelector('.bv-seek');
+      const timeEl = voiceBox.querySelector('.bv-time');
+      const speedBtn = voiceBox.querySelector('.bv-speed-btn');
+      const fallbackDur = Number(voiceBox.dataset.voiceDur) || 0;
+      const getDur = () => (audio && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : fallbackDur);
+
+      if (playBtn && audio) {
+        playBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (audio.paused) {
+            document.querySelectorAll('audio.msg-audio').forEach((other) => {
+              if (other !== audio && !other.paused) {
+                try { other.pause(); } catch {}
+              }
+            });
+            audio.play().catch(() => showToast('⚠️ تعذر تشغيل هذه الصوتية (ربما قديمة قبل التحديث)'));
+          } else {
+            audio.pause();
+          }
+        };
+        audio.onplay = () => { playBtn.textContent = '⏸'; };
+        audio.onpause = () => { playBtn.textContent = '▶'; };
+        audio.onended = () => {
+          playBtn.textContent = '▶';
+          if (seekEl) seekEl.value = '0';
+          if (timeEl) timeEl.textContent = formatDuration(Math.round(getDur()));
+        };
+        audio.ontimeupdate = () => {
+          const d = getDur();
+          if (d > 0 && seekEl) seekEl.value = String(Math.min(1000, Math.round((audio.currentTime / d) * 1000)));
+          if (timeEl) timeEl.textContent = formatDuration(Math.round(audio.currentTime));
+        };
+      }
+      if (seekEl && audio) {
+        seekEl.oninput = (e) => {
+          e.stopPropagation();
+          const d = getDur();
+          if (d > 0) audio.currentTime = (Number(seekEl.value) / 1000) * d;
+        };
+      }
+      if (speedBtn && audio) {
+        speedBtn.onclick = (e) => {
+          e.stopPropagation();
+          const next = speedBtn.dataset.speed === '1' ? '1.5' : speedBtn.dataset.speed === '1.5' ? '2' : '1';
+          speedBtn.dataset.speed = next;
+          speedBtn.textContent = `${next}×`;
+          audio.playbackRate = parseFloat(next);
+        };
+      }
     }
     const quoteEl = wrap.querySelector('.msg-reply-quote');
     if (quoteEl) {
@@ -2581,17 +2637,21 @@
       return showToast('الميكروفون غير مدعوم في هذا المتصفح أو يتطلب اتصال HTTPS');
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       state.audioChunks = [];
       state.recSeconds = 0;
-      const recorder = new MediaRecorder(stream);
+      const preferredMimes = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
+      const chosenMime = preferredMimes.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+      const recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
       state.mediaRecorder = recorder;
 
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) state.audioChunks.push(e.data);
+        if (e.data && e.data.size > 0) state.audioChunks.push(e.data);
       };
 
-      recorder.start();
+      recorder.start(250);
       $('voiceRecordingBar').classList.remove('hidden');
       $('messageComposer').classList.add('hidden');
       $('recTimer').textContent = '00:00';
@@ -2619,14 +2679,20 @@
     recorder.onstop = async () => {
       recorder.stream.getTracks().forEach((t) => t.stop());
       if (cancel || !convId || !state.audioChunks.length) return;
-      const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
+      const actualMime = (recorder.mimeType || 'audio/webm').split(';')[0].trim();
+      const vExt = actualMime.includes('mp4') ? 'm4a' : actualMime.includes('ogg') ? 'ogg' : 'webm';
+      const blob = new Blob(state.audioChunks, { type: actualMime });
       const fd = new FormData();
       fd.append('msg_type', 'voice');
-      fd.append('duration', String(dur));
-      fd.append('file', blob, `voice_${Date.now()}.webm`);
+      fd.append('duration', String(Math.max(1, dur)));
+      fd.append('file', blob, `voice_${Date.now()}.${vExt}`);
       showToast('جاري إرسال الرسالة الصوتية...');
       try {
-        await api(`/api/conversations/${convId}/media`, { method: 'POST', body: fd });
+        const res = await api(`/api/conversations/${convId}/media`, { method: 'POST', body: fd });
+        if (res && res.message) {
+          appendMessageToUI(res.message, true);
+          bumpConversationToTop(convId, res.message);
+        }
       } catch (err) {
         showToast(err.message);
       }
