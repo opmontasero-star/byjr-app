@@ -425,6 +425,23 @@ def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id:
                 "snippet": r_txt[:90],
             }
 
+    is_mine = msg_row["sender_id"] == viewer_id
+    receipt_status = "sent"
+    if is_mine:
+        try:
+            peers_m = conn.execute(
+                "SELECT user_id, last_delivered_msg_id, last_read_msg_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?",
+                (msg_row["conversation_id"], viewer_id),
+            ).fetchall()
+            online_now = manager.online_user_ids()
+            mid_int = int(msg_row["id"])
+            if any(int(pm["last_read_msg_id"] or 0) >= mid_int for pm in peers_m):
+                receipt_status = "read"
+            elif any(int(pm["last_delivered_msg_id"] or 0) >= mid_int or int(pm["user_id"]) in online_now for pm in peers_m):
+                receipt_status = "delivered"
+        except Exception:
+            receipt_status = "sent"
+
     return {
         "id": msg_row["id"],
         "conversation_id": msg_row["conversation_id"],
@@ -446,7 +463,8 @@ def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id:
         "expires_at": msg_row["expires_at"] if "expires_at" in msg_row.keys() else None,
         "reactions": list(rx_map.values()),
         "created_at": msg_row["created_at"],
-        "is_mine": msg_row["sender_id"] == viewer_id,
+        "is_mine": is_mine,
+        "receipt_status": receipt_status,
     }
 
 
@@ -634,7 +652,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-13"
+APP_BUILD = "20261227-14"
 
 
 @app.get("/api/health")
@@ -1269,7 +1287,7 @@ def unblock_user(target_user_id: int, user: sqlite3.Row = Depends(current_user))
 # Conversations & Messages
 # ---------------------------------------------------------------------------
 @app.get("/api/conversations")
-def list_conversations(user: sqlite3.Row = Depends(current_user)):
+async def list_conversations(user: sqlite3.Row = Depends(current_user)):
     conn = get_conn()
     try:
         contact_map = get_contact_name_map(conn, user["id"])
@@ -1283,6 +1301,39 @@ def list_conversations(user: sqlite3.Row = Depends(current_user)):
             """,
             (user["id"],),
         ).fetchall()
+        # Mark all fetched conversations as delivered to this online user & notify senders (✓ -> ✓✓ gray)
+        delivered_notifs: list[tuple[int, int, list[int]]] = []
+        for r in rows:
+            cid = r["id"]
+            lm = conn.execute("SELECT MAX(id) AS mx FROM messages WHERE conversation_id = ?", (cid,)).fetchone()
+            mx = int(lm["mx"] or 0) if lm else 0
+            if mx > 0:
+                cur_m = conn.execute(
+                    "SELECT last_delivered_msg_id FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+                    (cid, user["id"]),
+                ).fetchone()
+                prev_d = int(cur_m["last_delivered_msg_id"] or 0) if cur_m else 0
+                if mx > prev_d:
+                    conn.execute(
+                        "UPDATE conversation_members SET last_delivered_msg_id = ? WHERE conversation_id = ? AND user_id = ?",
+                        (mx, cid, user["id"]),
+                    )
+                    others = [
+                        m["user_id"]
+                        for m in conn.execute(
+                            "SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?",
+                            (cid, user["id"]),
+                        ).fetchall()
+                    ]
+                    if others:
+                        delivered_notifs.append((cid, mx, others))
+        if delivered_notifs:
+            conn.commit()
+            for cid, mx, others in delivered_notifs:
+                await manager.send_to_users(
+                    others,
+                    {"event": "receipt_update", "conversation_id": cid, "delivered_up_to": mx},
+                )
         return {
             "conversations": [serialize_conversation(conn, r, user["id"], contact_map) for r in rows]
         }
@@ -1488,7 +1539,7 @@ def bulk_delete_conversations(req: BulkDeleteChatsReq, user: sqlite3.Row = Depen
 
 
 @app.get("/api/conversations/{conversation_id}/messages")
-def get_messages(
+async def get_messages(
     conversation_id: int,
     limit: int = Query(default=100, ge=1, le=500),
     after_id: int = Query(default=0, ge=0),
@@ -1536,10 +1587,27 @@ def get_messages(
         if rows:
             max_id = max(int(r["id"]) for r in rows)
             conn.execute(
-                "UPDATE conversation_members SET last_read_msg_id = CASE WHEN last_read_msg_id < ? THEN ? ELSE last_read_msg_id END WHERE conversation_id = ? AND user_id = ?",
-                (max_id, max_id, conversation_id, user["id"]),
+                """
+                UPDATE conversation_members
+                SET last_read_msg_id = CASE WHEN last_read_msg_id < ? THEN ? ELSE last_read_msg_id END,
+                    last_delivered_msg_id = CASE WHEN last_delivered_msg_id < ? THEN ? ELSE last_delivered_msg_id END
+                WHERE conversation_id = ? AND user_id = ?
+                """,
+                (max_id, max_id, max_id, max_id, conversation_id, user["id"]),
             )
             conn.commit()
+            others = [
+                m["user_id"]
+                for m in conn.execute(
+                    "SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?",
+                    (conversation_id, user["id"]),
+                ).fetchall()
+            ]
+            if others:
+                await manager.send_to_users(
+                    others,
+                    {"event": "receipt_update", "conversation_id": conversation_id, "read_up_to": max_id},
+                )
         return {"messages": [serialize_message(conn, r, user["id"]) for r in rows]}
     finally:
         conn.close()
@@ -2435,6 +2503,43 @@ async def send_media_message(
 # ---------------------------------------------------------------------------
 # Calls & Call History
 # ---------------------------------------------------------------------------
+@app.get("/api/calls/pending")
+def get_pending_incoming_call(user: sqlite3.Row = Depends(current_user)):
+    """Returns any active ringing incoming call for this user from the last 50s so calls ring even after background reconnect."""
+    conn = get_conn()
+    try:
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=50)).isoformat()
+        row = conn.execute(
+            """
+            SELECT cl.*, u.display_name, u.pager_number, u.avatar_color, u.avatar_url
+            FROM call_logs cl
+            JOIN users u ON u.id = cl.caller_id
+            WHERE cl.callee_id = ? AND cl.status = 'ringing' AND cl.started_at >= ?
+            ORDER BY cl.id DESC LIMIT 1
+            """,
+            (user["id"], cutoff),
+        ).fetchone()
+        if not row:
+            return {"call": None}
+        return {
+            "call": {
+                "event": "incoming_call",
+                "call_id": row["id"],
+                "call_type": row["call_type"],
+                "conversation_id": row["conversation_id"],
+                "from_user": {
+                    "id": row["caller_id"],
+                    "display_name": row["display_name"],
+                    "pager_number": row["pager_number"],
+                    "avatar_color": row["avatar_color"],
+                    "avatar_url": row["avatar_url"],
+                },
+            }
+        }
+    finally:
+        conn.close()
+
+
 @app.get("/api/calls")
 def list_calls(user: sqlite3.Row = Depends(current_user)):
     conn = get_conn()

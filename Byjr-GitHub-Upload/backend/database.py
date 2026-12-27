@@ -400,6 +400,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE conversation_members ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
             if "last_read_msg_id" not in cm_cols:
                 conn.execute("ALTER TABLE conversation_members ADD COLUMN last_read_msg_id INTEGER NOT NULL DEFAULT 0")
+            if "last_delivered_msg_id" not in cm_cols:
+                conn.execute("ALTER TABLE conversation_members ADD COLUMN last_delivered_msg_id INTEGER NOT NULL DEFAULT 0")
 
             m_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
             if "is_pinned" not in m_cols:
@@ -427,6 +429,7 @@ def init_db() -> None:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS e2ee_public_key TEXT DEFAULT ''",
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS disappear_seconds INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_read_msg_id INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_delivered_msg_id INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id INTEGER DEFAULT NULL",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TEXT DEFAULT NULL",
                 "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_forwarded INTEGER NOT NULL DEFAULT 0",

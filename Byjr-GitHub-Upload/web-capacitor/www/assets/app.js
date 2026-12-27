@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-13';
+  const CLIENT_BUILD = '20261227-14';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1036,9 +1036,26 @@
     connectWebSocket();
     await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
     if (!window.__byjrConvPollTimer) {
-      window.__byjrConvPollTimer = setInterval(() => {
-        if (state.token && navigator.onLine && !state.isOfflineShell) loadConversations().catch(() => {});
-      }, 12000);
+      window.__byjrConvPollTimer = setInterval(async () => {
+        if (!state.token || !navigator.onLine || state.isOfflineShell) return;
+        loadConversations().catch(() => {});
+        try {
+          if (!state.call || !state.call.active) {
+            const pc = await api('/api/calls/pending');
+            if (pc && pc.call && pc.call.call_id && window.__lastRungCallId !== pc.call.call_id) {
+              window.__lastRungCallId = pc.call.call_id;
+              handleIncomingCallEvent(pc.call);
+              if (window.ByjrNative && typeof window.ByjrNative.notifyWithCount === 'function') {
+                window.ByjrNative.notifyWithCount(
+                  '📞 مكالمة واردة • بيجر',
+                  `${pc.call.from_user?.display_name || 'مستخدم بيجر'} يتصل بك الآن...`,
+                  1
+                );
+              }
+            }
+          }
+        } catch {}
+      }, 6000);
     }
   }
 
@@ -1152,6 +1169,23 @@
 
         case 'conversation_updated':
           await loadConversations();
+          break;
+
+        case 'receipt_update':
+          if (state.activeConv && Number(state.activeConv.id) === Number(data.conversation_id)) {
+            const readUp = Number(data.read_up_to) || 0;
+            const delivUp = Number(data.delivered_up_to) || 0;
+            document.querySelectorAll('.msg-receipt[data-receipt-msg]').forEach((el) => {
+              const mid = Number(el.dataset.receiptMsg) || 0;
+              if (readUp > 0 && mid <= readUp) {
+                el.className = 'msg-receipt read';
+                el.textContent = '✓✓';
+              } else if (delivUp > 0 && mid <= delivUp && !el.classList.contains('read')) {
+                el.className = 'msg-receipt delivered';
+                el.textContent = '✓✓';
+              }
+            });
+          }
           break;
 
         case 'channel_updated':
@@ -1966,12 +2000,16 @@
       : '';
 
     const editedTag = msg.edited_at ? `<span class="msg-edited-tag">(تم التعديل)</span>` : '';
+    const rStatus = msg.receipt_status || 'sent';
+    const receiptHtml = msg.is_mine
+      ? `<span class="msg-receipt ${escapeHtml(rStatus)}" data-receipt-msg="${msg.id}">${rStatus === 'sent' ? '✓' : '✓✓'}</span>`
+      : '';
 
     wrap.innerHTML = `
       <div class="msg-bubble">
         ${showSender ? `<div class="msg-sender">${escapeHtml(msg.sender_name)} (${escapeHtml(msg.sender_number)})</div>` : ''}
         ${bodyHtml}
-        <div class="msg-time">${isE2EEEnvelope ? '🔒 ' : ''}${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${msg.is_mine ? '✓✓' : ''}</div>
+        <div class="msg-time">${isE2EEEnvelope ? '🔒 ' : ''}${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${receiptHtml}</div>
         ${rxHtml}
       </div>
     `;
