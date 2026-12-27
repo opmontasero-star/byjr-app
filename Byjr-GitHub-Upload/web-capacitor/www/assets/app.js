@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-28';
+  const CLIENT_BUILD = '20261227-29';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1282,7 +1282,26 @@
   // -------------------------------------------------------------------------
   // Tabs Navigation
   // -------------------------------------------------------------------------
+  function isCurrentUserVerified() {
+    if (!state.user) return false;
+    return !!(state.user.is_verified || state.user.is_owner || String(state.user.verified_badge || '').trim());
+  }
+
+  function updateXTabVisibility() {
+    const canSeeX = isCurrentUserVerified();
+    document.querySelectorAll('.nav-btn[data-tab="x"], .rail-item[data-rail-tab="x"]').forEach((el) => {
+      el.classList.toggle('hidden', !canSeeX);
+    });
+    if (!canSeeX && state.activeTab === 'x') {
+      activateTab('chats');
+    }
+  }
+
   function activateTab(tab) {
+    if (tab === 'x' && !isCurrentUserVerified()) {
+      showToast('تبويب المنشورات 𝕏 مخصص للحسابات الموثقة فقط');
+      return;
+    }
     state.activeTab = tab;
     exitSelectMode();
     closeAllDropdowns();
@@ -4103,6 +4122,7 @@
       });
     }
     if ($('desktopNavRail')) $('desktopNavRail').classList.remove('hidden');
+    updateXTabVisibility();
     $('settingsDisplayName').innerHTML = escapeHtml(state.user.display_name) + verifiedBadgeHtml(state.user.is_verified, state.user.verified_badge);
     $('settingsBio').textContent = state.user.bio || 'متاح على تطبيق بيجر';
     $('settingsPagerNumber').textContent = formatNumberDisplay(state.user.pager_number);
@@ -7119,6 +7139,31 @@
     if (moreBtn) moreBtn.classList.toggle('hidden', !xState.hasMore);
 
     list.innerHTML = '';
+    if (window._xDwellObserver) {
+      try { window._xDwellObserver.disconnect(); } catch {}
+    }
+    const _seenDwell = (window._xSeenDwell = window._xSeenDwell || new Set());
+    const _dwellTimers = new Map();
+    if (typeof IntersectionObserver !== 'undefined') {
+      window._xDwellObserver = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          const pid = Number(en.target.dataset.xPostId || 0);
+          if (!pid || _seenDwell.has(pid)) return;
+          if (en.isIntersecting) {
+            if (!_dwellTimers.has(pid)) {
+              _dwellTimers.set(pid, setTimeout(() => {
+                _seenDwell.add(pid);
+                _dwellTimers.delete(pid);
+                api('/api/x/engage', { method: 'POST', body: JSON.stringify({ post_id: pid, action: 'dwell' }) }).catch(() => {});
+              }, 2500));
+            }
+          } else if (_dwellTimers.has(pid)) {
+            clearTimeout(_dwellTimers.get(pid));
+            _dwellTimers.delete(pid);
+          }
+        });
+      }, { threshold: 0.65 });
+    }
     xState.posts.forEach((rawPost) => {
       const isRepost = !!rawPost.repost_of;
       const post = isRepost ? rawPost.repost_of : rawPost;
@@ -7128,6 +7173,7 @@
 
       const card = document.createElement('article');
       card.className = 'x-card';
+      card.dataset.xPostId = String(post.id);
       const mediaUrl = post.media_url ? (post.media_url.startsWith('http') ? post.media_url : `${API_BASE}${post.media_url}`) : '';
 
       card.innerHTML = `
@@ -7266,6 +7312,22 @@
         const shareTxt = `${a.display_name} (${a.handle}):\n${post.content || ''}\n— عبر تطبيق بيجر 𝕏`;
         copyText(shareTxt, 'تم نسخ المنشور للمشاركة ✓');
       };
+
+      // Full HD Lightbox for photos + engagement signal
+      const imgEl = card.querySelector('.x-card-media img');
+      if (imgEl) {
+        imgEl.onclick = () => {
+          api('/api/x/engage', { method: 'POST', body: JSON.stringify({ post_id: post.id, action: 'media_open' }) }).catch(() => {});
+          openModal(
+            a.display_name || 'معاينة الصورة (HD)',
+            `<div style="text-align:center;"><img src="${escapeHtml(mediaUrl)}" style="max-width:100%;max-height:75vh;border-radius:12px;object-fit:contain;" /></div>`
+          );
+        };
+      }
+
+      if (window._xDwellObserver) {
+        try { window._xDwellObserver.observe(card); } catch {}
+      }
 
       list.appendChild(card);
     });

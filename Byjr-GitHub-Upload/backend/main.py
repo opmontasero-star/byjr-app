@@ -769,7 +769,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-28"
+APP_BUILD = "20261227-29"
 
 
 @app.get("/api/health")
@@ -3285,6 +3285,7 @@ async def _scheduled_messages_loop():
 TELEGRAM_SYNC_CHANNELS = [
     ("قناة المسيرة الفضائية", "almasirah2"),
     ("قناة المسيرة الفضائية - البث المباشر", "ALMASIRAH_LIVE_YE"),
+    ("الإعلام الحربي", "MilitaryMediaY"),
 ]
 
 
@@ -3387,6 +3388,7 @@ TELEGRAM_MEDIA_CHANNELS = [
     # (Byjr channel title, Telegram username, allowed media kinds, initial/recent audio-video count)
     ("برنامج رجال الله", "Hassen_Al_hadi", {"audio"}, 10),
     ("زوامل عيسى الليث", "zwamlAllaitth", {"audio", "video"}, 15),
+    ("الإعلام الحربي", "MilitaryMediaY", {"video", "audio"}, 12),
 ]
 _tg_client = None
 _tg_client_lock = asyncio.Lock()
@@ -4227,18 +4229,82 @@ import hashlib as _hashlib
 import xml.etree.ElementTree as _ET
 from email.utils import parsedate_to_datetime as _parsedate_to_dt
 
+import random as _random
 _X_RSS_SOURCES = [
     ("aljazeera", "الجزيرة عاجل", "@AJArabic", "news", "#0ea5ff", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
     ("bbc_ar", "BBC عربي", "@BBCArabic", "news", "#dc2626", "https://feeds.bbci.co.uk/arabic/rss.xml"),
     ("skynews_ar", "سكاي نيوز عربية", "@skynewsarabia", "news", "#0284c7", "https://www.skynewsarabia.com/rss"),
     ("rt_ar", "RT عربي", "@RTarabic", "news", "#16a34a", "https://arabic.rt.com/rss/"),
+    ("france24_ar", "فرانس 24", "@France24_ar", "news", "#00a7e1", "https://www.france24.com/ar/rss"),
     ("aitnews", "البوابة التقنية", "@aitnews", "tech", "#7c3aed", "https://aitnews.com/feed/"),
     ("techwd", "عالم التقنية", "@techwd", "tech", "#2563eb", "https://www.tech-wd.com/wd/feed/"),
+    ("arabhardware", "عرب هاردوير", "@Arabhardware", "tech", "#0891b2", "https://arabhardware.net/feed/"),
     ("sna_sports", "سكاي نيوز رياضة", "@SNASports", "sports", "#ea580c", "https://www.skynewsarabia.com/rss/sport"),
-    ("sna_variety", "سكاي نيوز منوعات", "@SNA_Variety", "general", "#db2777", "https://www.skynewsarabia.com/rss/varieties"),
+    ("sna_business", "اقتصاد وأعمال", "@SNABusiness", "economy", "#059669", "https://www.skynewsarabia.com/rss/business"),
+    ("sna_science", "علوم وفضاء", "@SNAScience", "science", "#6366f1", "https://www.skynewsarabia.com/rss/science"),
+    ("sna_variety", "ثقافة ومنوعات", "@SNA_Variety", "general", "#db2777", "https://www.skynewsarabia.com/rss/varieties"),
 ]
-_X_CAT_TAG = {"news": "#أخبار", "tech": "#تقنية", "sports": "#رياضة", "general": "#منوعات"}
+_X_CAT_TAG = {
+    "news": "#أخبار",
+    "tech": "#تقنية",
+    "sports": "#رياضة",
+    "economy": "#اقتصاد",
+    "science": "#علوم",
+    "general": "#منوعات",
+}
 _last_x_sync_ts = 0.0
+
+
+def _require_verified_for_x(user: sqlite3.Row) -> None:
+    is_v = bool(user["is_verified"]) or bool(user["is_owner"]) or bool((user["verified_badge"] or "").strip())
+    if not is_v:
+        raise HTTPException(status_code=403, detail="تبويب المنشورات 𝕏 مخصص للحسابات الموثقة فقط")
+
+
+def _extract_x_keywords(text: str) -> list[str]:
+    if not text:
+        return []
+    words = re.findall(r"[#]?[\w\u0600-\u06FF]{3,28}", text.lower())
+    stop = {"على", "من", "في", "إلى", "عن", "مع", "هذا", "هذه", "التي", "الذي", "بعد", "قبل", "حول", "خلال", "بين", "اليوم", "أخبار", "منوعات", "the", "and", "for", "with"}
+    out = []
+    seen = set()
+    for w in words:
+        w2 = w.lstrip("#")
+        if w2 in stop or len(w2) < 3 or w2.isdigit() or w2 in seen:
+            continue
+        seen.add(w2)
+        out.append(w2)
+        if len(out) >= 8:
+            break
+    return out
+
+
+def _record_x_interest(conn, user_id: int, category: str = "", text: str = "", weight: float = 1.0) -> None:
+    now = utc_now()
+    pairs: list[tuple[str, str, float]] = []
+    if category and category != "all":
+        pairs.append(("cat", category, weight * 1.4))
+    for kw in _extract_x_keywords(text):
+        pairs.append(("kw", kw, weight))
+    for ktype, kval, w in pairs:
+        try:
+            row = conn.execute(
+                "SELECT score FROM x_user_interests WHERE user_id = ? AND key_type = ? AND key_value = ?",
+                (user_id, ktype, kval),
+            ).fetchone()
+            if row:
+                new_score = min(100.0, float(row["score"]) + w)
+                conn.execute(
+                    "UPDATE x_user_interests SET score = ?, updated_at = ? WHERE user_id = ? AND key_type = ? AND key_value = ?",
+                    (new_score, now, user_id, ktype, kval),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO x_user_interests (user_id, key_type, key_value, score, updated_at) VALUES (?, ?, ?, ?, ?)",
+                    (user_id, ktype, kval, w, now),
+                )
+        except Exception:
+            pass
 
 
 def _strip_html_clean(raw: str) -> str:
@@ -4442,10 +4508,21 @@ def get_x_feed(
     offset: int = 0,
     user: sqlite3.Row = Depends(current_user),
 ):
+    _require_verified_for_x(user)
     limit = max(1, min(limit, 60))
     offset = max(0, offset)
     conn = get_conn()
     try:
+        if q.strip():
+            _record_x_interest(conn, user["id"], category if category != "all" else "", q.strip(), 3.0)
+            conn.commit()
+        if hashtag.strip():
+            _record_x_interest(conn, user["id"], "", hashtag.strip(), 2.5)
+            conn.commit()
+        if category in {"news", "tech", "sports", "economy", "science", "general"}:
+            _record_x_interest(conn, user["id"], category, "", 0.8)
+            conn.commit()
+
         where = ["reply_to_id IS NULL"]
         params: list = []
 
@@ -4464,7 +4541,7 @@ def get_x_feed(
             params.append(author_id)
         elif category == "users":
             where.append("author_id > 0")
-        elif category in {"news", "tech", "sports", "general"}:
+        elif category in {"news", "tech", "sports", "economy", "science", "general"}:
             where.append("ext_category = ?")
             params.append(category)
 
@@ -4480,9 +4557,52 @@ def get_x_feed(
             where.append("(LOWER(content) LIKE ? OR LOWER(ext_author_name) LIKE ? OR LOWER(ext_author_handle) LIKE ?)")
             params.extend([ql, ql, ql])
 
-        sql = f"SELECT * FROM x_posts WHERE {' AND '.join(where)} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-        rows = conn.execute(sql, tuple(params)).fetchall()
+        is_smart_for_you = (
+            tab == "for_you"
+            and category == "all"
+            and not q.strip()
+            and not hashtag.strip()
+            and author_id == 0
+            and offset == 0
+        )
+
+        if is_smart_for_you:
+            pool_sql = f"SELECT * FROM x_posts WHERE {' AND '.join(where)} ORDER BY created_at DESC, id DESC LIMIT 160"
+            pool_rows = conn.execute(pool_sql, tuple(params)).fetchall()
+            int_rows = conn.execute(
+                "SELECT key_type, key_value, score FROM x_user_interests WHERE user_id = ?",
+                (user["id"],),
+            ).fetchall()
+            cat_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "cat"}
+            kw_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "kw"}
+
+            scored = []
+            for idx, r in enumerate(pool_rows):
+                score = max(0.0, 18.0 - idx * 0.1)
+                cat = r["ext_category"] or "general"
+                score += min(28.0, cat_scores.get(cat, 0.0) * 1.6)
+                txt_low = (r["content"] or "").lower()
+                kw_hit = 0.0
+                for kw, sc in kw_scores.items():
+                    if kw in txt_low:
+                        kw_hit += min(12.0, sc * 1.4)
+                score += min(32.0, kw_hit)
+                if r["author_id"] and r["author_id"] > 0:
+                    score += 6.0  # Slight boost for Byjr community posts
+                if r["media_url"]:
+                    score += 3.0  # Visual HD posts
+                # Controlled random discovery jitter so every refresh feels fresh & diverse
+                score += _random.uniform(0.0, 16.0)
+                scored.append((score, r))
+
+            scored.sort(key=lambda x: x[0], reverse=True)
+            rows = [r for _, r in scored[:limit]]
+            has_more = len(pool_rows) > limit
+        else:
+            sql = f"SELECT * FROM x_posts WHERE {' AND '.join(where)} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+            params.extend([limit, offset])
+            rows = conn.execute(sql, tuple(params)).fetchall()
+            has_more = len(rows) == limit
 
         posts = [_serialize_x_post(conn, r, user["id"]) for r in rows]
         if rows:
@@ -4493,13 +4613,35 @@ def get_x_feed(
                 conn.commit()
             except Exception:
                 pass
-        return {"posts": posts, "has_more": len(rows) == limit}
+        return {"posts": posts, "has_more": has_more}
+    finally:
+        conn.close()
+
+
+class XEngageReq(BaseModel):
+    post_id: int
+    action: str = "dwell"
+
+
+@app.post("/api/x/engage")
+def record_x_engage(req: XEngageReq, user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
+    weights = {"dwell": 1.2, "media_open": 2.0, "click": 1.5}
+    w = weights.get(req.action, 1.0)
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT ext_category, content FROM x_posts WHERE id = ?", (req.post_id,)).fetchone()
+        if row:
+            _record_x_interest(conn, user["id"], row["ext_category"] or "", row["content"] or "", w)
+            conn.commit()
+        return {"ok": True}
     finally:
         conn.close()
 
 
 @app.get("/api/x/trending")
 def get_x_trending(user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
     conn = get_conn()
     try:
         rows = conn.execute("SELECT content FROM x_posts WHERE reply_to_id IS NULL ORDER BY created_at DESC LIMIT 250").fetchall()
@@ -4515,6 +4657,7 @@ def get_x_trending(user: sqlite3.Row = Depends(current_user)):
 
 @app.post("/api/x/sync")
 async def trigger_x_sync(user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
     if time.time() - _last_x_sync_ts < 45:
         return {"ok": True, "inserted": 0, "cached": True}
     inserted = await asyncio.to_thread(_sync_x_external_feeds_once)
@@ -4529,6 +4672,7 @@ async def create_x_post(
     file: Optional[UploadFile] = File(None),
     user: sqlite3.Row = Depends(current_user),
 ):
+    _require_verified_for_x(user)
     text = (content or "").strip()
     media_url = ""
     media_type = ""
@@ -4595,6 +4739,7 @@ def delete_x_post(post_id: int, user: sqlite3.Row = Depends(current_user)):
 
 @app.post("/api/x/posts/{post_id}/like")
 def toggle_x_like(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
     conn = get_conn()
     try:
         exists = conn.execute("SELECT 1 FROM x_likes WHERE post_id = ? AND user_id = ?", (post_id, user["id"])).fetchone()
@@ -4603,6 +4748,9 @@ def toggle_x_like(post_id: int, user: sqlite3.Row = Depends(current_user)):
             liked = False
         else:
             conn.execute("INSERT INTO x_likes (post_id, user_id, created_at) VALUES (?, ?, ?)", (post_id, user["id"], utc_now()))
+            p_row = conn.execute("SELECT ext_category, content FROM x_posts WHERE id = ?", (post_id,)).fetchone()
+            if p_row:
+                _record_x_interest(conn, user["id"], p_row["ext_category"] or "", p_row["content"] or "", 2.5)
             liked = True
         conn.commit()
         cnt = conn.execute("SELECT COUNT(*) AS c FROM x_likes WHERE post_id = ?", (post_id,)).fetchone()["c"]
@@ -4613,6 +4761,7 @@ def toggle_x_like(post_id: int, user: sqlite3.Row = Depends(current_user)):
 
 @app.post("/api/x/posts/{post_id}/repost")
 def toggle_x_repost(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
     conn = get_conn()
     try:
         orig = conn.execute("SELECT * FROM x_posts WHERE id = ?", (post_id,)).fetchone()
@@ -4645,6 +4794,7 @@ def toggle_x_repost(post_id: int, user: sqlite3.Row = Depends(current_user)):
 
 @app.post("/api/x/posts/{post_id}/bookmark")
 def toggle_x_bookmark(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
     conn = get_conn()
     try:
         exists = conn.execute("SELECT 1 FROM x_bookmarks WHERE post_id = ? AND user_id = ?", (post_id, user["id"])).fetchone()
@@ -4662,6 +4812,7 @@ def toggle_x_bookmark(post_id: int, user: sqlite3.Row = Depends(current_user)):
 
 @app.get("/api/x/posts/{post_id}/replies")
 def get_x_replies(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
     conn = get_conn()
     try:
         rows = conn.execute("SELECT * FROM x_posts WHERE reply_to_id = ? ORDER BY created_at ASC, id ASC LIMIT 100", (post_id,)).fetchall()
@@ -4672,6 +4823,7 @@ def get_x_replies(post_id: int, user: sqlite3.Row = Depends(current_user)):
 
 @app.post("/api/x/follow/{target_user_id}")
 def toggle_x_follow(target_user_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_verified_for_x(user)
     if target_user_id == user["id"]:
         raise HTTPException(status_code=400, detail="لا يمكنك متابعة نفسك")
     conn = get_conn()

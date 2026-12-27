@@ -445,6 +445,15 @@ def init_db() -> None:
                 PRIMARY KEY (follower_id, following_id)
             );
 
+            CREATE TABLE IF NOT EXISTS x_user_interests (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                key_type TEXT NOT NULL,
+                key_value TEXT NOT NULL,
+                score REAL NOT NULL DEFAULT 1.0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, key_type, key_value)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_users_pager_number ON users(pager_number);
             CREATE INDEX IF NOT EXISTS idx_messages_conv_id ON messages(conversation_id, id);
             CREATE INDEX IF NOT EXISTS idx_calls_caller ON call_logs(caller_id, started_at);
@@ -824,6 +833,36 @@ def init_db() -> None:
                 conn.execute(
                     "UPDATE channels SET is_verified = 1, avatar_url = ? WHERE id = ?",
                     ("/assets/channel-rijal-allah.jpg", ch_rijal["id"]),
+                )
+
+            # Ensure official verified channel "الإعلام الحربي" exists (auto-synced with @MilitaryMediaY on Telegram)
+            ch_mil = conn.execute(
+                "SELECT id FROM channels WHERE title = ?", ("الإعلام الحربي",)
+            ).fetchone()
+            if not ch_mil:
+                cur_cm = conn.execute(
+                    """
+                    INSERT INTO channels (title, description, avatar_url, avatar_color, owner_id, is_verified, created_at)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        "الإعلام الحربي",
+                        "القناة الرسمية للإعلام الحربي اليمني — متابعة فورية ومباشرة للأخبار والبيانات والمرئيات (@MilitaryMediaY)",
+                        "/assets/channel-military-media.jpg",
+                        "#1f2937",
+                        owner_row["id"],
+                        now,
+                    ),
+                )
+                cm_id = cur_cm.lastrowid
+                conn.execute(
+                    "INSERT OR IGNORE INTO channel_subscribers (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+                    (cm_id, owner_row["id"], now),
+                )
+            else:
+                conn.execute(
+                    "UPDATE channels SET is_verified = 1, avatar_url = ? WHERE id = ?",
+                    ("/assets/channel-military-media.jpg", ch_mil["id"]),
                 )
 
         # Automatic Admin Bot Changelog Broadcast whenever APP_VERSION changes
