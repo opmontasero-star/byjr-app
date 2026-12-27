@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-11';
+  const CLIENT_BUILD = '20261227-12';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1354,6 +1354,41 @@
     }
   }
 
+  function bumpConversationToTop(convId, msgObj) {
+    const cid = Number(convId);
+    if (!cid || !msgObj) return;
+    const nowIso = msgObj.created_at || new Date().toISOString();
+    const preview =
+      msgObj.msg_type === 'voice'
+        ? '🎤 رسالة صوتية'
+        : msgObj.msg_type === 'image'
+        ? '📷 صورة'
+        : msgObj.msg_type === 'video'
+        ? '🎬 فيديو'
+        : msgObj.content || '';
+    const lastMsg = {
+      id: msgObj.id,
+      msg_type: msgObj.msg_type || 'text',
+      preview,
+      created_at: nowIso,
+      sender_id: msgObj.sender_id,
+    };
+    let found = state.conversations.find((c) => Number(c.id) === cid);
+    if (!found && state.activeConv && Number(state.activeConv.id) === cid) {
+      found = { ...state.activeConv };
+      state.conversations.unshift(found);
+    }
+    if (found) {
+      found.last_message = lastMsg;
+      found.updated_at = nowIso;
+      if (state.activeConv && Number(state.activeConv.id) === cid) {
+        found.unread_count = 0;
+      }
+      renderConversations();
+    }
+    loadConversations().catch(() => {});
+  }
+
   function renderConversations() {
     const q = ($('chatsSearchInput').value || '').trim().toLowerCase();
     const list = $('chatsList');
@@ -2386,7 +2421,7 @@
       $('messageInput').value = '';
 
       const peerPager = getConvPeerPager(state.activeConv);
-      const isOfflineNow = !navigator.onLine || state.isOfflineShell || !state.ws || state.ws.readyState !== WebSocket.OPEN;
+      const isOfflineNow = !navigator.onLine || state.isOfflineShell;
 
       if (state.activeConv.is_nearby || isOfflineNow) {
         sendNearbyTextMessage(peerPager || String(state.activeConv.id), content, state.activeConv.id);
@@ -2413,10 +2448,10 @@
         });
         if (res && res.message) {
           appendMessageToUI(res.message, true);
+          bumpConversationToTop(state.activeConv.id, res.message);
         }
-      } catch {
-        // If internet dropped mid-send, seamlessly deliver via Nearby P2P without showing an error!
-        sendNearbyTextMessage(peerPager || String(state.activeConv.id), content, state.activeConv.id);
+      } catch (err) {
+        showToast(err?.message || 'تعذر إرسال الرسالة، تأكد من الاتصال بالإنترنت');
       }
     };
 
@@ -2433,7 +2468,10 @@
       showToast(msgType === 'video' ? 'جاري رفع الفيديو...' : 'جاري رفع الصورة...');
       try {
         const res = await api(`/api/conversations/${state.activeConv.id}/media`, { method: 'POST', body: fd });
-        if (res && res.message) appendMessageToUI(res.message, true);
+        if (res && res.message) {
+          appendMessageToUI(res.message, true);
+          bumpConversationToTop(state.activeConv.id, res.message);
+        }
       } catch (err) {
         showToast(err.message);
       }
