@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-08';
+  const CLIENT_BUILD = '20261227-09';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1024,6 +1024,9 @@
     $('appShell').classList.remove('hidden');
     renderSettingsProfileHeader();
     await ensureMyE2EEKeypair();
+    if ('Notification' in window && Notification.permission === 'default') {
+      try { Notification.requestPermission().catch(() => {}); } catch {}
+    }
     connectWebSocket();
     await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
     if (!window.__byjrConvPollTimer) {
@@ -1354,11 +1357,18 @@
   function renderConversations() {
     const q = ($('chatsSearchInput').value || '').trim().toLowerCase();
     const list = $('chatsList');
-    const filtered = state.conversations.filter(
-      (c) =>
-        (c.title || '').toLowerCase().includes(q) ||
-        (c.subtitle || '').toLowerCase().includes(q)
-    );
+    const filtered = state.conversations
+      .filter(
+        (c) =>
+          (c.title || '').toLowerCase().includes(q) ||
+          (c.subtitle || '').toLowerCase().includes(q)
+      )
+      .sort((a, b) => {
+        if (!!a.is_pinned !== !!b.is_pinned) return a.is_pinned ? -1 : 1;
+        const ta = (a.last_message && a.last_message.created_at) || a.updated_at || '';
+        const tb = (b.last_message && b.last_message.created_at) || b.updated_at || '';
+        return tb.localeCompare(ta);
+      });
 
     const isOfflineNow = !navigator.onLine || state.isOfflineShell;
     const nearbyMatches = isOfflineNow
@@ -1804,6 +1814,16 @@
         if (!state.messages.some((m) => m.id === nm.id)) state.messages.push(nm);
       });
       container.innerHTML = '';
+      if (state.activeConv && state.activeConv.type === 'direct' && state.activeConv.peer && !state.activeConv.peer.is_bot) {
+        const hasKey = !!state.activeConv.peer.e2ee_public_key;
+        const e2eeNote = document.createElement('div');
+        e2eeNote.className = 'msg-wrap system';
+        e2eeNote.style.cssText = 'background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;padding:8px 12px;border-radius:12px;margin:6px auto 10px;max-width:92%;font-size:12px;line-height:1.5;cursor:pointer;';
+        e2eeNote.textContent = hasKey
+          ? '🔒 الرسائل في هذه المحادثة مشفّرة طرف-لطرف (AES-256-GCM). لا يمكن لأحد خارج هذه المحادثة، ولا حتى بيجر، قراءتها.'
+          : '🔒 بيجر محمي بالتشفير طرف-لطرف (ECDH P-256 + AES-256-GCM). سيتفعّل القفل تلقائياً فور فتح الطرف الآخر للتطبيق.';
+        container.appendChild(e2eeNote);
+      }
       state.messages.forEach((m) => appendMessageToUI(m, false));
       updatePinnedMsgBanner();
       container.scrollTop = container.scrollHeight;

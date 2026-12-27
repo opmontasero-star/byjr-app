@@ -541,15 +541,18 @@ def serialize_conversation(
     last_read_id = int(my_mem["last_read_msg_id"] or 0) if my_mem and "last_read_msg_id" in my_mem.keys() else 0
     unread_count = 0
     if ctype != "self":
-        ur = conn.execute(
-            """
-            SELECT COUNT(*) AS cnt FROM messages m
-            WHERE m.conversation_id = ? AND m.id > ? AND m.sender_id != ?
-              AND m.id NOT IN (SELECT message_id FROM message_deletions WHERE user_id = ?)
-            """,
-            (conv_id, last_read_id, viewer_id, viewer_id),
-        ).fetchone()
-        unread_count = int(ur["cnt"] or 0) if ur else 0
+        try:
+            ur = conn.execute(
+                """
+                SELECT COUNT(*) AS cnt FROM messages m
+                WHERE m.conversation_id = ? AND m.id > ? AND m.sender_id != ?
+                  AND m.id NOT IN (SELECT message_id FROM message_user_state WHERE user_id = ? AND is_deleted = 1)
+                """,
+                (conv_id, last_read_id, viewer_id, viewer_id),
+            ).fetchone()
+            unread_count = int(ur["cnt"] or 0) if ur else 0
+        except Exception:
+            unread_count = 0
 
     return {
         "id": conv_id,
@@ -631,7 +634,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-08"
+APP_BUILD = "20261227-09"
 
 
 @app.get("/api/health")
