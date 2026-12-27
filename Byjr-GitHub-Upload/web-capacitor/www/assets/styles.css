@@ -1218,6 +1218,29 @@ html[data-theme="light"] .tab-container {
   border-color: rgba(239, 68, 68, 0.5);
 }
 
+/* Fix Android/RTL caret placement & text selection inside all inputs/textareas */
+input, textarea {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+#messageInput {
+  flex: 1;
+  min-height: 40px;
+  max-height: 112px;
+  resize: none;
+  overflow-y: auto;
+  line-height: 1.45;
+  padding: 9px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14.5px;
+  outline: none;
+}
+
 /* Message Selection Bar & Selected Message Highlight */
 .msg-select-bar {
   position: absolute;

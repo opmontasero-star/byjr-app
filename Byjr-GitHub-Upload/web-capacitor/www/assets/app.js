@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-23';
+  const CLIENT_BUILD = '20261227-24';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -2490,13 +2490,26 @@
 
     // Typing indicator
     let typingTimeout = null;
+    const autoResizeMsgInput = () => {
+      const inp = $('messageInput');
+      if (!inp) return;
+      inp.style.height = 'auto';
+      inp.style.height = Math.min(112, Math.max(40, inp.scrollHeight)) + 'px';
+    };
     $('messageInput').oninput = () => {
+      autoResizeMsgInput();
       if (!state.activeConv) return;
       wsSend({ event: 'typing', conversation_id: state.activeConv.id, is_typing: true });
       clearTimeout(typingTimeout);
       typingTimeout = setTimeout(() => {
         if (state.activeConv) wsSend({ event: 'typing', conversation_id: state.activeConv.id, is_typing: false });
       }, 1500);
+    };
+    $('messageInput').onkeydown = (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey && !/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
+        ev.preventDefault();
+        $('messageComposer').requestSubmit();
+      }
     };
 
     // Send Text (routes automatically: Nearby Bluetooth/Wi-Fi Direct/LAN when offline or nearby, Cloud when online!)
@@ -2506,6 +2519,7 @@
       const content = $('messageInput').value.trim();
       if (!content) return;
       $('messageInput').value = '';
+      $('messageInput').style.height = '40px';
 
       const peerPager = getConvPeerPager(state.activeConv);
       const isOfflineNow = !navigator.onLine || state.isOfflineShell;
