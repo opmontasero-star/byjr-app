@@ -1,6 +1,6 @@
 {
-  "name": "بيجر - Byjr",
-  "short_name": "بيجر",
+  "name": "Byjr",
+  "short_name": "Byjr",
   "description": "تطبيق بيجر (Byjr) للمحادثات الفورية ومكالمات الصوت والفيديو عبر رقمك الخاص المكون من 9 أرقام",
   "start_url": "/app",
   "display": "standalone",

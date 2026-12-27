@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-35';
+  const CLIENT_BUILD = '20261227-36';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -280,7 +280,7 @@
       langSettingSub: 'تغيير لغة التطبيق بين العربية والإنجليزية',
       appearanceTitle: 'المظهر وخلفية المحادثة',
       appearanceSub: 'تغيير خلفية المحادثة، الوضع الفاتح/الداكن، ولون التطبيق',
-      headerChats: 'بيجر - الرسائل',
+      headerChats: 'Byjr',
       headerChannels: 'القنوات',
       headerCalls: 'سجل الاتصالات',
       headerContacts: 'جهات الاتصال',
@@ -314,7 +314,7 @@
       langSettingSub: 'Switch app language between Arabic & English',
       appearanceTitle: 'Appearance & Chat Wallpaper',
       appearanceSub: 'Change chat wallpaper, dark/light theme & accent color',
-      headerChats: 'Byjr - Chats',
+      headerChats: 'Byjr',
       headerChannels: 'Channels',
       headerCalls: 'Call History',
       headerContacts: 'Contacts',
@@ -448,13 +448,17 @@
   }
 
   function renderAvatar(el, { name, color, url }) {
+    if (!el) return;
     el.style.backgroundColor = color || '#00c896';
     if (url) {
       el.style.backgroundImage = `url('${mediaFullUrl(url)}')`;
+      el.style.backgroundSize = 'cover';
+      el.style.backgroundPosition = 'center';
+      el.style.backgroundRepeat = 'no-repeat';
       el.textContent = '';
     } else {
       el.style.backgroundImage = '';
-      el.textContent = (name || 'ب').trim().charAt(0).toUpperCase();
+      el.textContent = (name || 'B').trim().charAt(0).toUpperCase();
     }
   }
 

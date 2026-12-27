@@ -3581,3 +3581,18 @@ img {
 .x-pull-refresh.visible {
   height: 40px;
 }
+
+/* Fix Channel Profile & User Profile overlay z-index + Channel Header Avatar visibility */
+#profileMediaView {
+  z-index: 360 !important;
+}
+#channelRoomAvatar,
+#chatPeerAvatar {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  flex-shrink: 0 !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
