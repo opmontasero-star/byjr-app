@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-12';
+  const CLIENT_BUILD = '20261227-13';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -768,15 +768,21 @@
     if (navigator.vibrate) {
       try { navigator.vibrate([220, 80, 220, 80, 300]); } catch {}
     }
-    // Trigger Native Android Notification (with Byjr app icon + high-priority banner + sound/vibration!)
+    // Trigger Native Android Notification (with Byjr app icon + Home Screen numbered badge + high-priority banner!)
+    const badgeNum = Math.max(1, (Number(state.unreadCount) || 0) + 1);
     if (window.ByjrNative) {
       try {
-        if (typeof window.ByjrNative.notify === 'function') {
+        if (typeof window.ByjrNative.notifyWithCount === 'function') {
+          window.ByjrNative.notifyWithCount(senderName || 'بيجر • Byjr', previewText || 'رسالة جديدة', badgeNum);
+        } else if (typeof window.ByjrNative.notify === 'function') {
           window.ByjrNative.notify(senderName || 'بيجر • Byjr', previewText || 'رسالة جديدة');
         } else if (typeof window.ByjrNative.showNotification === 'function') {
           window.ByjrNative.showNotification(senderName || 'بيجر • Byjr', previewText || 'رسالة جديدة');
         }
       } catch {}
+    }
+    if (typeof navigator.setAppBadge === 'function') {
+      try { navigator.setAppBadge(badgeNum).catch(() => {}); } catch {}
     }
 
     state.unreadCount += 1;
@@ -1327,8 +1333,17 @@
         if (totalUnread > 0) {
           tabBadge.textContent = totalUnread > 99 ? '99+' : String(totalUnread);
           tabBadge.classList.remove('hidden');
+          if (typeof navigator.setAppBadge === 'function') {
+            try { navigator.setAppBadge(totalUnread).catch(() => {}); } catch {}
+          }
         } else {
           tabBadge.classList.add('hidden');
+          if (typeof navigator.clearAppBadge === 'function') {
+            try { navigator.clearAppBadge().catch(() => {}); } catch {}
+          }
+          if (window.ByjrNative && typeof window.ByjrNative.clearNotifications === 'function') {
+            try { window.ByjrNative.clearNotifications(); } catch {}
+          }
         }
       }
       // Fallback notification if a new message arrived while WS was reconnecting

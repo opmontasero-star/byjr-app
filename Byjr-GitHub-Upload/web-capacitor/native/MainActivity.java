@@ -4,7 +4,9 @@ import android.Manifest;
 import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -119,6 +121,7 @@ public class MainActivity extends BridgeActivity {
             NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID, "رسائل وإشعارات بيجر", NotificationManager.IMPORTANCE_HIGH
             );
+            ch.setShowBadge(true);
             ch.enableVibration(true);
             ch.setVibrationPattern(new long[]{0, 180, 70, 180});
             AudioAttributes aa = new AudioAttributes.Builder()
@@ -550,6 +553,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void showLocalNotification(String title, String body) {
+        showLocalNotification(title, body, 1);
+    }
+
+    private void showLocalNotification(String title, String body, int badgeCount) {
         try {
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             int ringer = am != null ? am.getRingerMode() : AudioManager.RINGER_MODE_NORMAL;
@@ -567,11 +574,21 @@ public class MainActivity extends BridgeActivity {
             }
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
+                Intent openIntent = new Intent(MainActivity.this, MainActivity.class);
+                openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    ? (PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
+                    : PendingIntent.FLAG_UPDATE_CURRENT;
+                PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 0, openIntent, piFlags);
+
                 NotificationCompat.Builder b = new NotificationCompat.Builder(MainActivity.this, CHANNEL_ID)
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .setContentTitle(title != null ? title : "بيجر • Byjr")
                     .setContentText(body != null ? body : "لديك رسالة جديدة")
+                    .setNumber(Math.max(1, badgeCount))
+                    .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setContentIntent(pi)
                     .setAutoCancel(true);
                 if (ringer == AudioManager.RINGER_MODE_NORMAL) {
                     b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
@@ -586,7 +603,20 @@ public class MainActivity extends BridgeActivity {
     class ByjrBridge {
         @JavascriptInterface
         public void notify(String title, String body) {
-            showLocalNotification(title, body);
+            showLocalNotification(title, body, 1);
+        }
+
+        @JavascriptInterface
+        public void notifyWithCount(String title, String body, int count) {
+            showLocalNotification(title, body, count);
+        }
+
+        @JavascriptInterface
+        public void clearNotifications() {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancelAll();
+            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface
