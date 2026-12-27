@@ -405,12 +405,55 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS x_posts (
+                id {pk},
+                author_id INTEGER NOT NULL DEFAULT 0,
+                ext_source TEXT NOT NULL DEFAULT '',
+                ext_author_name TEXT NOT NULL DEFAULT '',
+                ext_author_handle TEXT NOT NULL DEFAULT '',
+                ext_author_avatar TEXT NOT NULL DEFAULT '',
+                ext_category TEXT NOT NULL DEFAULT 'general',
+                ext_guid TEXT NOT NULL DEFAULT '',
+                ext_link TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                media_url TEXT NOT NULL DEFAULT '',
+                media_type TEXT NOT NULL DEFAULT '',
+                reply_to_id INTEGER,
+                repost_of_id INTEGER,
+                views_count INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS x_likes (
+                post_id INTEGER NOT NULL REFERENCES x_posts(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (post_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS x_bookmarks (
+                post_id INTEGER NOT NULL REFERENCES x_posts(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (post_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS x_follows (
+                follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                following_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (follower_id, following_id)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_users_pager_number ON users(pager_number);
             CREATE INDEX IF NOT EXISTS idx_messages_conv_id ON messages(conversation_id, id);
             CREATE INDEX IF NOT EXISTS idx_calls_caller ON call_logs(caller_id, started_at);
             CREATE INDEX IF NOT EXISTS idx_calls_callee ON call_logs(callee_id, started_at);
             CREATE INDEX IF NOT EXISTS idx_stories_expires ON stories(expires_at);
             CREATE INDEX IF NOT EXISTS idx_sched_status_send ON scheduled_messages(status, send_at);
+            CREATE INDEX IF NOT EXISTS idx_x_posts_created ON x_posts(created_at);
+            CREATE INDEX IF NOT EXISTS idx_x_posts_reply ON x_posts(reply_to_id);
+            CREATE INDEX IF NOT EXISTS idx_x_posts_guid ON x_posts(ext_guid);
             """
         )
         # Safe migration for both SQLite and PostgreSQL

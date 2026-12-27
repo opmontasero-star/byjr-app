@@ -7,7 +7,7 @@
   <title>بيجر | Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.3.4&b=20261227-26" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.3.4&b=20261227-27" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -193,6 +193,67 @@
 
         <!-- Circular + FAB -->
         <button id="chatsFab" class="fab" title="إضافة جهة اتصال / مجموعة / مكالمة جماعية">+</button>
+      </section>
+
+      <!-- ==================== TAB X: BYJR X (SOCIAL & NEWS FEED) ==================== -->
+      <section id="tabX" class="tab-panel">
+        <div class="x-subtabs">
+          <button type="button" class="x-subtab active" data-xtab="for_you">✨ لك</button>
+          <button type="button" class="x-subtab" data-xtab="following">👥 أتابعهم</button>
+          <button type="button" class="x-subtab" data-xtab="bookmarks">🔖 المحفوظات</button>
+          <button type="button" class="x-subtab" data-xtab="trending">🔥 الترند</button>
+        </div>
+
+        <div class="x-search-row">
+          <input id="xSearchInput" type="search" class="search-input" placeholder="🔍 ابحث في المنشورات أو #الهاشتاقات..." />
+          <button id="xRefreshBtn" type="button" class="icon-btn" title="تحديث المنشورات الآن">🔄</button>
+        </div>
+
+        <div id="xActiveFilterBar" class="x-active-filter hidden">
+          <span id="xActiveFilterLabel"></span>
+          <button id="xClearFilterBtn" type="button" class="btn btn-secondary btn-sm">✕ إزالة الفلتر</button>
+        </div>
+
+        <div class="x-cats" id="xCatsBar">
+          <button type="button" class="x-cat-pill active" data-xcat="all">الكل</button>
+          <button type="button" class="x-cat-pill" data-xcat="users">👥 المستخدمون</button>
+          <button type="button" class="x-cat-pill" data-xcat="news">🌍 أخبار</button>
+          <button type="button" class="x-cat-pill" data-xcat="tech">💻 تقنية</button>
+          <button type="button" class="x-cat-pill" data-xcat="sports">⚽ رياضة</button>
+          <button type="button" class="x-cat-pill" data-xcat="general">✨ منوعات</button>
+        </div>
+
+        <div class="x-composer" id="xComposerBox">
+          <div class="x-composer-top">
+            <div id="xComposerAvatar" class="avatar sm"></div>
+            <textarea id="xPostInput" rows="2" maxlength="1500" dir="auto" placeholder="ماذا يحدث الآن؟ اكتب منشوراً أو أضف #هاشتاق..."></textarea>
+          </div>
+          <div id="xComposerMediaPreview" class="x-media-preview hidden"></div>
+          <div class="x-composer-actions">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input id="xMediaInput" type="file" accept="image/*,video/*" class="hidden" />
+              <button id="xAttachBtn" type="button" class="btn btn-secondary btn-sm" title="إرفاق صورة أو فيديو">🖼️ وسائط</button>
+              <select id="xPostCatSelect" class="x-cat-select">
+                <option value="general">✨ عام</option>
+                <option value="news">🌍 أخبار</option>
+                <option value="tech">💻 تقنية</option>
+                <option value="sports">⚽ رياضة</option>
+              </select>
+            </div>
+            <button id="xPublishBtn" type="button" class="btn btn-primary btn-sm" style="padding:7px 18px;border-radius:999px;font-weight:800;">نشر 𝕏</button>
+          </div>
+        </div>
+
+        <div id="xTrendingBox" class="x-trending-box hidden"></div>
+        <div id="xFeedList" class="x-feed-list"></div>
+        <div id="xEmptyState" class="empty-state hidden">
+          <div class="empty-icon">𝕏</div>
+          <h3>لا توجد منشورات حالياً</h3>
+          <p>كن أول من يشارك منشوراً جديداً أو اضغط زر التحديث لجلب أحدث الأخبار.</p>
+        </div>
+        <div style="text-align:center;padding:10px 14px 26px;">
+          <button id="xLoadMoreBtn" type="button" class="btn btn-secondary btn-sm hidden">عرض المزيد من المنشورات ↓</button>
+        </div>
       </section>
 
       <!-- ==================== TAB 2: CALLS ==================== -->
@@ -431,6 +492,10 @@
       <button class="nav-btn active" data-tab="chats">
         <span class="nav-icon" style="position:relative;">💬<span id="chatsUnreadBadge" class="unread-badge hidden">0</span></span>
         <span class="nav-label" data-i18n="navChats">الرسائل</span>
+      </button>
+      <button class="nav-btn" data-tab="x">
+        <span class="nav-icon" style="font-weight:900;font-family:sans-serif;">𝕏</span>
+        <span class="nav-label">المنشورات</span>
       </button>
       <button class="nav-btn" data-tab="channels">
         <span class="nav-icon">📢</span>
@@ -859,6 +924,6 @@
     <div id="storyViewsFooter" class="story-views-footer hidden"></div>
   </div>
 
-  <script src="assets/app.js?v=2.3.4&b=20261227-26"></script>
+  <script src="assets/app.js?v=2.3.4&b=20261227-27"></script>
 </body>
 </html>

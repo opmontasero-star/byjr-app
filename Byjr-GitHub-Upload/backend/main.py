@@ -769,7 +769,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-26"
+APP_BUILD = "20261227-27"
 
 
 @app.get("/api/health")
@@ -3641,6 +3641,7 @@ async def _start_background_scheduler():
     asyncio.create_task(_scheduled_messages_loop())
     asyncio.create_task(_telegram_channels_sync_loop())
     asyncio.create_task(_telegram_media_sync_loop())
+    asyncio.create_task(_x_external_feeds_sync_loop())
 
 
 # --- Stories / Statuses (24h — Contacts Only + Reactions & Like Replies) ---
@@ -4216,6 +4217,478 @@ def download_windows_launcher():
 # ---------------------------------------------------------------------------
 APK_FILENAME = "Byjr-Pager.apk"
 DOWNLOAD_PAGE = Path(__file__).resolve().parent / "download.html"
+
+# ===========================================================================
+# BYJR X — SOCIAL FEED (POSTS, LIKES, REPOSTS, REPLIES, FOLLOWS, 24/7 FEEDS)
+# ===========================================================================
+import time
+import html as _html
+import hashlib as _hashlib
+import xml.etree.ElementTree as _ET
+from email.utils import parsedate_to_datetime as _parsedate_to_dt
+
+_X_RSS_SOURCES = [
+    ("aljazeera", "الجزيرة عاجل", "@AJArabic", "news", "#0ea5ff", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
+    ("bbc_ar", "BBC عربي", "@BBCArabic", "news", "#dc2626", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+    ("skynews_ar", "سكاي نيوز عربية", "@skynewsarabia", "news", "#0284c7", "https://www.skynewsarabia.com/rss"),
+    ("rt_ar", "RT عربي", "@RTarabic", "news", "#16a34a", "https://arabic.rt.com/rss/"),
+    ("aitnews", "البوابة التقنية", "@aitnews", "tech", "#7c3aed", "https://aitnews.com/feed/"),
+    ("techwd", "عالم التقنية", "@techwd", "tech", "#2563eb", "https://www.tech-wd.com/wd/feed/"),
+    ("sna_sports", "سكاي نيوز رياضة", "@SNASports", "sports", "#ea580c", "https://www.skynewsarabia.com/rss/sport"),
+    ("sna_variety", "سكاي نيوز منوعات", "@SNA_Variety", "general", "#db2777", "https://www.skynewsarabia.com/rss/varieties"),
+]
+_X_CAT_TAG = {"news": "#أخبار", "tech": "#تقنية", "sports": "#رياضة", "general": "#منوعات"}
+_last_x_sync_ts = 0.0
+
+
+def _strip_html_clean(raw: str) -> str:
+    if not raw:
+        return ""
+    txt = re.sub(r"<script[^>]*>.*?</script>", " ", raw, flags=re.S | re.I)
+    txt = re.sub(r"<style[^>]*>.*?</style>", " ", txt, flags=re.S | re.I)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = _html.unescape(txt)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    return txt
+
+
+def _extract_rss_image(item, raw_desc: str) -> str:
+    for child in item:
+        tag = child.tag.lower()
+        if tag.endswith("enclosure") or tag.endswith("content") or tag.endswith("thumbnail"):
+            u = (child.attrib.get("url") or "").strip()
+            tp = (child.attrib.get("type") or "").lower()
+            if u.startswith("http") and (not tp or tp.startswith("image/") or any(u.lower().split("?")[0].endswith(e) for e in (".jpg", ".jpeg", ".png", ".webp"))):
+                return u
+    if raw_desc:
+        m = re.search(r'<img[^>]+src=["\'](https?://[^"\']+)["\']', raw_desc, flags=re.I)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def _sync_x_external_feeds_once() -> int:
+    global _last_x_sync_ts
+    _last_x_sync_ts = time.time()
+    inserted = 0
+    conn = get_conn()
+    try:
+        for src_id, src_name, src_handle, cat, color, rss_url in _X_RSS_SOURCES:
+            try:
+                req = urllib.request.Request(
+                    rss_url,
+                    headers={"User-Agent": "Mozilla/5.0 (compatible; ByjrX/2.3; +https://byjr-app-3.onrender.com)"},
+                )
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    xml_bytes = resp.read()
+                root = _ET.fromstring(xml_bytes)
+                items = root.findall(".//item")[:8]
+                for item in items:
+                    title = _strip_html_clean(item.findtext("title") or "")
+                    raw_desc = item.findtext("description") or ""
+                    desc = _strip_html_clean(raw_desc)
+                    link = (item.findtext("link") or "").strip()
+                    guid = (item.findtext("guid") or link or title).strip()[:240]
+                    if not title or not guid:
+                        continue
+                    ext_guid = f"{src_id}:{_hashlib.sha1(guid.encode('utf-8')).hexdigest()[:20]}"
+                    exists = conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (ext_guid,)).fetchone()
+                    if exists:
+                        continue
+                    body = title
+                    if desc and desc.lower() != title.lower() and not desc.startswith(title[:28]):
+                        body = f"{title}\n{desc[:260]}"
+                    cat_tag = _X_CAT_TAG.get(cat, "#عام")
+                    if cat_tag not in body:
+                        body = f"{body}\n{cat_tag}"
+                    img_url = _extract_rss_image(item, raw_desc)
+                    pub_raw = (item.findtext("pubDate") or "").strip()
+                    created_iso = utc_now()
+                    if pub_raw:
+                        try:
+                            dt = _parsedate_to_dt(pub_raw)
+                            if dt.tzinfo is None:
+                                dt = dt.replace(tzinfo=timezone.utc)
+                            created_iso = dt.astimezone(timezone.utc).isoformat()
+                        except Exception:
+                            pass
+                    conn.execute(
+                        """
+                        INSERT INTO x_posts (
+                            author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                            ext_category, ext_guid, ext_link, content, media_url, media_type,
+                            reply_to_id, repost_of_id, views_count, created_at
+                        )
+                        VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                        """,
+                        (
+                            src_id, src_name, src_handle, color, cat, ext_guid, link,
+                            body[:900], img_url, ("image" if img_url else ""),
+                            secrets.randbelow(45) + 12, created_iso,
+                        ),
+                    )
+                    inserted += 1
+                conn.commit()
+            except Exception:
+                continue
+        # Keep external feed table fast (keep newest 450 external items)
+        try:
+            old_rows = conn.execute(
+                "SELECT id FROM x_posts WHERE author_id = 0 ORDER BY created_at DESC LIMIT -1 OFFSET 450"
+            ).fetchall()
+            if old_rows:
+                for r in old_rows:
+                    conn.execute("DELETE FROM x_posts WHERE id = ?", (r["id"],))
+                conn.commit()
+        except Exception:
+            pass
+    finally:
+        conn.close()
+    return inserted
+
+
+async def _x_external_feeds_sync_loop():
+    await asyncio.sleep(10)
+    while True:
+        try:
+            await asyncio.to_thread(_sync_x_external_feeds_once)
+        except Exception:
+            pass
+        await asyncio.sleep(300)
+
+
+def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) -> dict:
+    pid = row["id"]
+    author_id = row["author_id"]
+    if author_id and author_id > 0:
+        u = conn.execute("SELECT * FROM users WHERE id = ?", (author_id,)).fetchone()
+        if u:
+            followers_cnt = conn.execute("SELECT COUNT(*) AS c FROM x_follows WHERE following_id = ?", (author_id,)).fetchone()["c"]
+            is_following = bool(
+                conn.execute("SELECT 1 FROM x_follows WHERE follower_id = ? AND following_id = ?", (viewer_id, author_id)).fetchone()
+            ) if viewer_id != author_id else False
+            author = {
+                "id": u["id"],
+                "display_name": u["display_name"],
+                "handle": f"@{u['username']}" if (u["username"] or "").strip() else f"@{u['pager_number']}",
+                "pager_number": u["pager_number"],
+                "avatar_color": u["avatar_color"],
+                "avatar_url": u["avatar_url"] or "",
+                "is_verified": bool(u["is_verified"]),
+                "verified_badge": u["verified_badge"] or ("blue" if u["is_verified"] else ""),
+                "is_external": False,
+                "followers_count": followers_cnt,
+                "is_following": is_following,
+            }
+        else:
+            author = {"id": 0, "display_name": "مستخدم بيجر", "handle": "@byjr", "avatar_color": "#0ea5ff", "avatar_url": "", "is_verified": False, "verified_badge": "", "is_external": False, "followers_count": 0, "is_following": False}
+    else:
+        author = {
+            "id": 0,
+            "display_name": row["ext_author_name"] or "أخبار بيجر",
+            "handle": row["ext_author_handle"] or "@byjr_news",
+            "avatar_color": row["ext_author_avatar"] or "#0ea5ff",
+            "avatar_url": "",
+            "is_verified": True,
+            "verified_badge": "blue",
+            "is_external": True,
+            "followers_count": 0,
+            "is_following": False,
+        }
+
+    likes_count = conn.execute("SELECT COUNT(*) AS c FROM x_likes WHERE post_id = ?", (pid,)).fetchone()["c"]
+    replies_count = conn.execute("SELECT COUNT(*) AS c FROM x_posts WHERE reply_to_id = ?", (pid,)).fetchone()["c"]
+    reposts_count = conn.execute("SELECT COUNT(*) AS c FROM x_posts WHERE repost_of_id = ?", (pid,)).fetchone()["c"]
+    liked_by_me = bool(conn.execute("SELECT 1 FROM x_likes WHERE post_id = ? AND user_id = ?", (pid, viewer_id)).fetchone())
+    reposted_by_me = bool(conn.execute("SELECT 1 FROM x_posts WHERE repost_of_id = ? AND author_id = ?", (pid, viewer_id)).fetchone())
+    bookmarked_by_me = bool(conn.execute("SELECT 1 FROM x_bookmarks WHERE post_id = ? AND user_id = ?", (pid, viewer_id)).fetchone())
+
+    repost_of = None
+    if include_repost and row["repost_of_id"]:
+        orig = conn.execute("SELECT * FROM x_posts WHERE id = ?", (row["repost_of_id"],)).fetchone()
+        if orig:
+            repost_of = _serialize_x_post(conn, orig, viewer_id, include_repost=False)
+
+    return {
+        "id": pid,
+        "author": author,
+        "category": row["ext_category"] or "general",
+        "ext_link": row["ext_link"] or "",
+        "content": row["content"] or "",
+        "media_url": row["media_url"] or "",
+        "media_type": row["media_type"] or "",
+        "reply_to_id": row["reply_to_id"],
+        "repost_of_id": row["repost_of_id"],
+        "repost_of": repost_of,
+        "likes_count": likes_count,
+        "replies_count": replies_count,
+        "reposts_count": reposts_count,
+        "views_count": row["views_count"] or 1,
+        "liked_by_me": liked_by_me,
+        "reposted_by_me": reposted_by_me,
+        "bookmarked_by_me": bookmarked_by_me,
+        "created_at": row["created_at"],
+    }
+
+
+@app.get("/api/x/feed")
+def get_x_feed(
+    tab: str = "for_you",
+    category: str = "all",
+    q: str = "",
+    hashtag: str = "",
+    author_id: int = 0,
+    limit: int = 35,
+    offset: int = 0,
+    user: sqlite3.Row = Depends(current_user),
+):
+    limit = max(1, min(limit, 60))
+    offset = max(0, offset)
+    conn = get_conn()
+    try:
+        where = ["reply_to_id IS NULL"]
+        params: list = []
+
+        if tab == "following":
+            followed = [r["following_id"] for r in conn.execute("SELECT following_id FROM x_follows WHERE follower_id = ?", (user["id"],)).fetchall()]
+            followed.append(user["id"])
+            ph = ",".join("?" for _ in followed)
+            where.append(f"author_id IN ({ph})")
+            params.extend(followed)
+        elif tab == "bookmarks":
+            where.append("id IN (SELECT post_id FROM x_bookmarks WHERE user_id = ?)")
+            params.append(user["id"])
+
+        if author_id > 0:
+            where.append("author_id = ?")
+            params.append(author_id)
+        elif category == "users":
+            where.append("author_id > 0")
+        elif category in {"news", "tech", "sports", "general"}:
+            where.append("ext_category = ?")
+            params.append(category)
+
+        if hashtag.strip():
+            ht = hashtag.strip()
+            if not ht.startswith("#"):
+                ht = "#" + ht
+            where.append("LOWER(content) LIKE ?")
+            params.append(f"%{ht.lower()}%")
+
+        if q.strip():
+            ql = f"%{q.strip().lower()}%"
+            where.append("(LOWER(content) LIKE ? OR LOWER(ext_author_name) LIKE ? OR LOWER(ext_author_handle) LIKE ?)")
+            params.extend([ql, ql, ql])
+
+        sql = f"SELECT * FROM x_posts WHERE {' AND '.join(where)} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+        rows = conn.execute(sql, tuple(params)).fetchall()
+
+        posts = [_serialize_x_post(conn, r, user["id"]) for r in rows]
+        if rows:
+            try:
+                ids = [r["id"] for r in rows]
+                ph = ",".join("?" for _ in ids)
+                conn.execute(f"UPDATE x_posts SET views_count = views_count + 1 WHERE id IN ({ph})", tuple(ids))
+                conn.commit()
+            except Exception:
+                pass
+        return {"posts": posts, "has_more": len(rows) == limit}
+    finally:
+        conn.close()
+
+
+@app.get("/api/x/trending")
+def get_x_trending(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT content FROM x_posts WHERE reply_to_id IS NULL ORDER BY created_at DESC LIMIT 250").fetchall()
+        counts: dict[str, int] = {}
+        for r in rows:
+            for tag in re.findall(r"#[\w\u0600-\u06FF_]{2,32}", r["content"] or ""):
+                counts[tag] = counts.get(tag, 0) + 1
+        top = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:15]
+        return {"trends": [{"tag": k, "count": v} for k, v in top]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/x/sync")
+async def trigger_x_sync(user: sqlite3.Row = Depends(current_user)):
+    if time.time() - _last_x_sync_ts < 45:
+        return {"ok": True, "inserted": 0, "cached": True}
+    inserted = await asyncio.to_thread(_sync_x_external_feeds_once)
+    return {"ok": True, "inserted": inserted}
+
+
+@app.post("/api/x/posts")
+async def create_x_post(
+    content: str = Form(""),
+    category: str = Form("general"),
+    reply_to_id: Optional[int] = Form(None),
+    file: Optional[UploadFile] = File(None),
+    user: sqlite3.Row = Depends(current_user),
+):
+    text = (content or "").strip()
+    media_url = ""
+    media_type = ""
+    if file and file.filename:
+        data = await file.read()
+        max_mb = _user_max_upload_mb(user)
+        if len(data) > max_mb * 1024 * 1024:
+            raise HTTPException(status_code=400, detail=f"حجم الملف يتجاوز الحد المسموح ({max_mb} ميجابايت)")
+        ext = Path(file.filename).suffix.lower()
+        mime = (file.content_type or "").lower()
+        is_vid = mime.startswith("video/") or ext in {".mp4", ".mov", ".webm", ".mkv", ".3gp"}
+        is_img = mime.startswith("image/") or ext in {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+        if not is_vid and not is_img:
+            raise HTTPException(status_code=400, detail="يدعم المنشور الصور والفيديوهات فقط")
+        if not ext:
+            ext = ".mp4" if is_vid else ".jpg"
+        fname = f"xpost_{user['id']}_{secrets.token_hex(6)}{ext}"
+        (UPLOAD_DIR / fname).write_bytes(data)
+        _persist_upload_blob(fname, data, mime or ("video/mp4" if is_vid else "image/jpeg"))
+        media_url = f"/uploads/{fname}"
+        media_type = "video" if is_vid else "image"
+
+    if not text and not media_url:
+        raise HTTPException(status_code=400, detail="اكتب نصاً أو أرفق صورة/فيديو للنشر")
+    cat = category if category in {"news", "tech", "sports", "general"} else "general"
+    now = utc_now()
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO x_posts (
+                author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                ext_category, ext_guid, ext_link, content, media_url, media_type,
+                reply_to_id, repost_of_id, views_count, created_at
+            )
+            VALUES (?, '', '', '', '', ?, '', '', ?, ?, ?, ?, NULL, 1, ?)
+            """,
+            (user["id"], cat, text[:1500], media_url, media_type, reply_to_id, now),
+        )
+        post_id = cur.lastrowid
+        conn.commit()
+        row = conn.execute("SELECT * FROM x_posts WHERE id = ?", (post_id,)).fetchone()
+        serialized = _serialize_x_post(conn, row, user["id"])
+        return {"ok": True, "post": serialized}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/x/posts/{post_id}")
+def delete_x_post(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM x_posts WHERE id = ?", (post_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="المنشور غير موجود")
+        if row["author_id"] != user["id"] and not user["is_owner"]:
+            raise HTTPException(status_code=403, detail="لا يمكنك حذف منشور شخص آخر")
+        conn.execute("DELETE FROM x_posts WHERE id = ? OR repost_of_id = ?", (post_id, post_id))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/x/posts/{post_id}/like")
+def toggle_x_like(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        exists = conn.execute("SELECT 1 FROM x_likes WHERE post_id = ? AND user_id = ?", (post_id, user["id"])).fetchone()
+        if exists:
+            conn.execute("DELETE FROM x_likes WHERE post_id = ? AND user_id = ?", (post_id, user["id"]))
+            liked = False
+        else:
+            conn.execute("INSERT INTO x_likes (post_id, user_id, created_at) VALUES (?, ?, ?)", (post_id, user["id"], utc_now()))
+            liked = True
+        conn.commit()
+        cnt = conn.execute("SELECT COUNT(*) AS c FROM x_likes WHERE post_id = ?", (post_id,)).fetchone()["c"]
+        return {"ok": True, "liked": liked, "likes_count": cnt}
+    finally:
+        conn.close()
+
+
+@app.post("/api/x/posts/{post_id}/repost")
+def toggle_x_repost(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        orig = conn.execute("SELECT * FROM x_posts WHERE id = ?", (post_id,)).fetchone()
+        if not orig:
+            raise HTTPException(status_code=404, detail="المنشور غير موجود")
+        target_id = orig["repost_of_id"] or orig["id"]
+        exists = conn.execute("SELECT id FROM x_posts WHERE repost_of_id = ? AND author_id = ?", (target_id, user["id"])).fetchone()
+        if exists:
+            conn.execute("DELETE FROM x_posts WHERE id = ?", (exists["id"],))
+            reposted = False
+        else:
+            conn.execute(
+                """
+                INSERT INTO x_posts (
+                    author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                    ext_category, ext_guid, ext_link, content, media_url, media_type,
+                    reply_to_id, repost_of_id, views_count, created_at
+                )
+                VALUES (?, '', '', '', '', ?, '', '', '', '', '', NULL, ?, 1, ?)
+                """,
+                (user["id"], orig["ext_category"] or "general", target_id, utc_now()),
+            )
+            reposted = True
+        conn.commit()
+        cnt = conn.execute("SELECT COUNT(*) AS c FROM x_posts WHERE repost_of_id = ?", (target_id,)).fetchone()["c"]
+        return {"ok": True, "reposted": reposted, "reposts_count": cnt}
+    finally:
+        conn.close()
+
+
+@app.post("/api/x/posts/{post_id}/bookmark")
+def toggle_x_bookmark(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        exists = conn.execute("SELECT 1 FROM x_bookmarks WHERE post_id = ? AND user_id = ?", (post_id, user["id"])).fetchone()
+        if exists:
+            conn.execute("DELETE FROM x_bookmarks WHERE post_id = ? AND user_id = ?", (post_id, user["id"]))
+            bm = False
+        else:
+            conn.execute("INSERT INTO x_bookmarks (post_id, user_id, created_at) VALUES (?, ?, ?)", (post_id, user["id"], utc_now()))
+            bm = True
+        conn.commit()
+        return {"ok": True, "bookmarked": bm}
+    finally:
+        conn.close()
+
+
+@app.get("/api/x/posts/{post_id}/replies")
+def get_x_replies(post_id: int, user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM x_posts WHERE reply_to_id = ? ORDER BY created_at ASC, id ASC LIMIT 100", (post_id,)).fetchall()
+        return {"replies": [_serialize_x_post(conn, r, user["id"], include_repost=False) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/x/follow/{target_user_id}")
+def toggle_x_follow(target_user_id: int, user: sqlite3.Row = Depends(current_user)):
+    if target_user_id == user["id"]:
+        raise HTTPException(status_code=400, detail="لا يمكنك متابعة نفسك")
+    conn = get_conn()
+    try:
+        exists = conn.execute("SELECT 1 FROM x_follows WHERE follower_id = ? AND following_id = ?", (user["id"], target_user_id)).fetchone()
+        if exists:
+            conn.execute("DELETE FROM x_follows WHERE follower_id = ? AND following_id = ?", (user["id"], target_user_id))
+            following = False
+        else:
+            conn.execute("INSERT INTO x_follows (follower_id, following_id, created_at) VALUES (?, ?, ?)", (user["id"], target_user_id, utc_now()))
+            following = True
+        conn.commit()
+        cnt = conn.execute("SELECT COUNT(*) AS c FROM x_follows WHERE following_id = ?", (target_user_id,)).fetchone()["c"]
+        return {"ok": True, "following": following, "followers_count": cnt}
+    finally:
+        conn.close()
+
 
 if WEB_DIR.exists():
     app.mount("/assets", StaticFiles(directory=str(WEB_DIR / "assets")), name="web_assets")

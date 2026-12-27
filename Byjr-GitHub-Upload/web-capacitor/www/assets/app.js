@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-26';
+  const CLIENT_BUILD = '20261227-27';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1293,6 +1293,7 @@
         document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
         const panelMap = {
           chats: 'tabChats',
+          x: 'tabX',
           channels: 'tabChannels',
           calls: 'tabCalls',
           contacts: 'tabContacts',
@@ -1301,6 +1302,7 @@
         $(panelMap[tab]).classList.add('active');
         const titleMap = {
           chats: t('headerChats'),
+          x: 'بيجر 𝕏 • المنشورات',
           channels: t('headerChannels'),
           calls: t('headerCalls'),
           contacts: t('headerContacts'),
@@ -1315,6 +1317,7 @@
           if (badge) badge.classList.add('hidden');
           loadConversations();
         }
+        if (tab === 'x') loadXFeed(true);
         if (tab === 'channels') loadChannels();
         if (tab === 'calls') loadCalls();
         if (tab === 'contacts') loadContacts();
@@ -6759,6 +6762,7 @@
     setupDialer();
     setupContactsTab();
     setupSettingsTab();
+    setupXTab();
     setupCallControls();
 
     // If booted offline, open full Byjr UI immediately with cached data — AND auto-escape to cloud if Render is actually reachable!
@@ -6832,6 +6836,475 @@
         }
       }
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // BYJR X — SOCIAL & BREAKING NEWS FEED TAB
+  // -------------------------------------------------------------------------
+  const xState = {
+    tab: 'for_you',
+    category: 'all',
+    q: '',
+    hashtag: '',
+    authorId: 0,
+    authorLabel: '',
+    offset: 0,
+    posts: [],
+    hasMore: false,
+    pendingFile: null,
+    searchTimer: null,
+  };
+
+  function formatXContent(text) {
+    let safe = escapeHtml(text || '');
+    safe = safe.replace(/(#[\w\u0600-\u06FF_]{2,32})/g, '<span class="x-hashtag" data-tag="$1">$1</span>');
+    return safe;
+  }
+
+  function formatXRelativeTime(iso) {
+    if (!iso) return '';
+    try {
+      const diffSec = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+      if (diffSec < 60) return 'الآن';
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `منذ ${mins} د`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `منذ ${hrs} س`;
+      const days = Math.floor(hrs / 24);
+      return `منذ ${days} ي`;
+    } catch { return ''; }
+  }
+
+  function setupXTab() {
+    document.querySelectorAll('.x-subtab').forEach((btn) => {
+      btn.onclick = () => {
+        xState.tab = btn.dataset.xtab;
+        document.querySelectorAll('.x-subtab').forEach((b) => b.classList.toggle('active', b === btn));
+        const isTrend = xState.tab === 'trending';
+        $('xTrendingBox').classList.toggle('hidden', !isTrend);
+        $('xFeedList').classList.toggle('hidden', isTrend);
+        $('xComposerBox').classList.toggle('hidden', isTrend || xState.tab === 'bookmarks');
+        $('xCatsBar').classList.toggle('hidden', isTrend);
+        if (isTrend) loadXTrending();
+        else loadXFeed(true);
+      };
+    });
+
+    document.querySelectorAll('.x-cat-pill').forEach((pill) => {
+      pill.onclick = () => {
+        xState.category = pill.dataset.xcat;
+        document.querySelectorAll('.x-cat-pill').forEach((p) => p.classList.toggle('active', p === pill));
+        loadXFeed(true);
+      };
+    });
+
+    const sInput = $('xSearchInput');
+    if (sInput) {
+      sInput.oninput = () => {
+        clearTimeout(xState.searchTimer);
+        xState.searchTimer = setTimeout(() => {
+          xState.q = sInput.value.trim();
+          if (xState.tab === 'trending') {
+            xState.tab = 'for_you';
+            document.querySelectorAll('.x-subtab').forEach((b) => b.classList.toggle('active', b.dataset.xtab === 'for_you'));
+            $('xTrendingBox').classList.add('hidden');
+            $('xFeedList').classList.remove('hidden');
+            $('xCatsBar').classList.remove('hidden');
+          }
+          loadXFeed(true);
+        }, 320);
+      };
+    }
+
+    if ($('xClearFilterBtn')) {
+      $('xClearFilterBtn').onclick = () => {
+        xState.hashtag = '';
+        xState.authorId = 0;
+        xState.authorLabel = '';
+        updateXFilterBar();
+        loadXFeed(true);
+      };
+    }
+
+    if ($('xRefreshBtn')) {
+      $('xRefreshBtn').onclick = async () => {
+        showToast('🔄 جاري تحديث أحدث المنشورات والأخبار...');
+        try { await api('/api/x/sync', { method: 'POST' }); } catch {}
+        await loadXFeed(true);
+        showToast('تم تحديث المنشورات ✓');
+      };
+    }
+
+    const mediaInput = $('xMediaInput');
+    if ($('xAttachBtn')) $('xAttachBtn').onclick = () => mediaInput && mediaInput.click();
+    if (mediaInput) {
+      mediaInput.onchange = () => {
+        const f = mediaInput.files[0];
+        mediaInput.value = '';
+        if (!f) return;
+        xState.pendingFile = f;
+        const wrap = $('xComposerMediaPreview');
+        const url = URL.createObjectURL(f);
+        const isVid = (f.type || '').startsWith('video/');
+        wrap.innerHTML = `
+          ${isVid ? `<video src="${url}" controls playsinline></video>` : `<img src="${url}" alt="preview" />`}
+          <button id="xRemoveMediaBtn" type="button" class="btn btn-danger btn-sm" style="position:absolute;top:8px;left:8px;">✕ إزالة</button>
+        `;
+        wrap.classList.remove('hidden');
+        $('xRemoveMediaBtn').onclick = () => {
+          xState.pendingFile = null;
+          wrap.innerHTML = '';
+          wrap.classList.add('hidden');
+        };
+      };
+    }
+
+    if ($('xPublishBtn')) {
+      $('xPublishBtn').onclick = async () => {
+        const txt = ($('xPostInput')?.value || '').trim();
+        if (!txt && !xState.pendingFile) {
+          showToast('اكتب منشوراً أو أرفق صورة/فيديو أولاً');
+          return;
+        }
+        const btn = $('xPublishBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ جاري النشر...';
+        try {
+          const fd = new FormData();
+          fd.append('content', txt);
+          fd.append('category', $('xPostCatSelect')?.value || 'general');
+          if (xState.pendingFile) fd.append('file', xState.pendingFile);
+          const res = await api('/api/x/posts', { method: 'POST', body: fd });
+          $('xPostInput').value = '';
+          xState.pendingFile = null;
+          $('xComposerMediaPreview').innerHTML = '';
+          $('xComposerMediaPreview').classList.add('hidden');
+          if (res && res.post) {
+            xState.posts.unshift(res.post);
+            renderXFeed();
+          } else {
+            await loadXFeed(true);
+          }
+          showToast('تم نشر منشورك على بيجر 𝕏 ✓');
+        } catch (err) {
+          showToast(err.message || 'تعذّر النشر');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'نشر 𝕏';
+        }
+      };
+    }
+
+    if ($('xLoadMoreBtn')) {
+      $('xLoadMoreBtn').onclick = () => loadXFeed(false);
+    }
+  }
+
+  function updateXFilterBar() {
+    const bar = $('xActiveFilterBar');
+    if (!bar) return;
+    if (xState.hashtag) {
+      $('xActiveFilterLabel').textContent = `تصفية حسب الهاشتاق: ${xState.hashtag}`;
+      bar.classList.remove('hidden');
+    } else if (xState.authorId > 0) {
+      $('xActiveFilterLabel').textContent = `منشورات: ${xState.authorLabel}`;
+      bar.classList.remove('hidden');
+    } else {
+      bar.classList.add('hidden');
+    }
+  }
+
+  async function loadXFeed(reset = true) {
+    if (state.user && $('xComposerAvatar')) {
+      renderAvatar($('xComposerAvatar'), { name: state.user.display_name, color: state.user.avatar_color, url: state.user.avatar_url });
+    }
+    if (reset) xState.offset = 0;
+    const params = new URLSearchParams({
+      tab: xState.tab === 'trending' ? 'for_you' : xState.tab,
+      category: xState.category,
+      q: xState.q,
+      hashtag: xState.hashtag,
+      author_id: String(xState.authorId || 0),
+      limit: '30',
+      offset: String(xState.offset),
+    });
+    try {
+      const res = await api(`/api/x/feed?${params.toString()}`);
+      const incoming = res.posts || [];
+      if (reset) xState.posts = incoming;
+      else xState.posts = xState.posts.concat(incoming);
+      xState.offset = xState.posts.length;
+      xState.hasMore = !!res.has_more;
+      renderXFeed();
+    } catch (err) {
+      showToast(err.message || 'تعذّر تحميل المنشورات');
+    }
+  }
+
+  async function loadXTrending() {
+    const box = $('xTrendingBox');
+    if (!box) return;
+    box.innerHTML = '<div style="text-align:center;padding:24px;color:var(--muted);">جاري تحميل الترند...</div>';
+    try {
+      const res = await api('/api/x/trending');
+      const trends = res.trends || [];
+      if (!trends.length) {
+        box.innerHTML = '<div style="text-align:center;padding:24px;color:var(--muted);">لا توجد هاشتاقات رائجة بعد — شارك أول #هاشتاق!</div>';
+        return;
+      }
+      box.innerHTML = trends.map((tr, idx) => `
+        <div class="x-trend-item" data-trend-tag="${escapeHtml(tr.tag)}">
+          <div>
+            <div style="font-size:11px;color:var(--muted);">#${idx + 1} • رائج في بيجر 𝕏</div>
+            <div style="font-weight:800;font-size:15px;color:#38bdf8;margin-top:2px;">${escapeHtml(tr.tag)}</div>
+          </div>
+          <span style="font-size:12px;color:var(--muted);font-weight:700;">${tr.count} منشور</span>
+        </div>
+      `).join('');
+      box.querySelectorAll('.x-trend-item').forEach((el) => {
+        el.onclick = () => {
+          xState.hashtag = el.dataset.trendTag;
+          xState.tab = 'for_you';
+          document.querySelectorAll('.x-subtab').forEach((b) => b.classList.toggle('active', b.dataset.xtab === 'for_you'));
+          $('xTrendingBox').classList.add('hidden');
+          $('xFeedList').classList.remove('hidden');
+          $('xComposerBox').classList.remove('hidden');
+          $('xCatsBar').classList.remove('hidden');
+          updateXFilterBar();
+          loadXFeed(true);
+        };
+      });
+    } catch (err) {
+      box.innerHTML = `<div style="text-align:center;padding:20px;color:#f87171;">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderXFeed() {
+    const list = $('xFeedList');
+    const empty = $('xEmptyState');
+    const moreBtn = $('xLoadMoreBtn');
+    if (!list) return;
+    if (!xState.posts.length) {
+      list.innerHTML = '';
+      if (empty) empty.classList.remove('hidden');
+      if (moreBtn) moreBtn.classList.add('hidden');
+      return;
+    }
+    if (empty) empty.classList.add('hidden');
+    if (moreBtn) moreBtn.classList.toggle('hidden', !xState.hasMore);
+
+    list.innerHTML = '';
+    xState.posts.forEach((rawPost) => {
+      const isRepost = !!rawPost.repost_of;
+      const post = isRepost ? rawPost.repost_of : rawPost;
+      const a = post.author || {};
+      const canDelete = state.user && (rawPost.author?.id === state.user.id || state.user.is_owner);
+      const canFollow = state.user && !a.is_external && a.id > 0 && a.id !== state.user.id;
+
+      const card = document.createElement('article');
+      card.className = 'x-card';
+      const mediaUrl = post.media_url ? (post.media_url.startsWith('http') ? post.media_url : `${API_BASE}${post.media_url}`) : '';
+
+      card.innerHTML = `
+        ${isRepost ? `<div class="x-repost-banner">🔁 أعاد ${escapeHtml(rawPost.author?.display_name || 'مستخدم')} النشر</div>` : ''}
+        <div class="x-card-head">
+          <div class="avatar sm x-av-slot" style="cursor:pointer;"></div>
+          <div class="x-card-meta">
+            <div class="x-card-name-row">
+              <span class="x-card-name" style="cursor:pointer;">${escapeHtml(a.display_name || 'بيجر')}</span>
+              ${verifiedBadgeHtml(a.is_verified, a.verified_badge)}
+              <span class="x-card-handle">${escapeHtml(a.handle || '')}</span>
+              <span class="x-card-time">· ${formatXRelativeTime(post.created_at)}</span>
+            </div>
+          </div>
+          ${canFollow ? `<button type="button" class="x-follow-btn ${a.is_following ? 'following' : ''}">${a.is_following ? 'متابَع ✓' : 'متابعة'}</button>` : ''}
+          ${canDelete ? `<button type="button" class="icon-btn x-del-btn" title="حذف المنشور" style="font-size:14px;">🗑️</button>` : ''}
+        </div>
+        ${post.content ? `<div class="x-card-body">${formatXContent(post.content)}</div>` : ''}
+        ${mediaUrl ? `
+          <div class="x-card-media">
+            ${post.media_type === 'video'
+              ? `<video src="${escapeHtml(mediaUrl)}" controls playsinline preload="metadata"></video>`
+              : `<img src="${escapeHtml(mediaUrl)}" loading="lazy" alt="post media" />`}
+          </div>
+        ` : ''}
+        <div class="x-actions">
+          <button type="button" class="x-action-btn x-reply-btn">💬 <span>${post.replies_count || 0}</span></button>
+          <button type="button" class="x-action-btn x-repost-btn ${post.reposted_by_me ? 'reposted' : ''}">🔁 <span>${post.reposts_count || 0}</span></button>
+          <button type="button" class="x-action-btn x-like-btn ${post.liked_by_me ? 'liked' : ''}">${post.liked_by_me ? '❤️' : '🤍'} <span>${post.likes_count || 0}</span></button>
+          <span class="x-action-btn" style="cursor:default;">👁️ <span>${post.views_count || 1}</span></span>
+          <button type="button" class="x-action-btn x-bm-btn ${post.bookmarked_by_me ? 'bookmarked' : ''}" title="حفظ">${post.bookmarked_by_me ? '🔖' : '📑'}</button>
+          <button type="button" class="x-action-btn x-share-btn" title="مشاركة">↗️</button>
+        </div>
+      `;
+
+      renderAvatar(card.querySelector('.x-av-slot'), {
+        name: a.display_name || 'X',
+        color: a.avatar_color || '#0ea5ff',
+        url: a.avatar_url || '',
+      });
+
+      // Filter by author when tapping avatar/name (for Byjr users)
+      if (!a.is_external && a.id > 0) {
+        const openAuthor = () => {
+          xState.authorId = a.id;
+          xState.authorLabel = a.display_name;
+          xState.hashtag = '';
+          updateXFilterBar();
+          loadXFeed(true);
+        };
+        card.querySelector('.x-av-slot').onclick = openAuthor;
+        card.querySelector('.x-card-name').onclick = openAuthor;
+      }
+
+      // Hashtag click filter
+      card.querySelectorAll('.x-hashtag').forEach((tagEl) => {
+        tagEl.onclick = (e) => {
+          e.stopPropagation();
+          xState.hashtag = tagEl.dataset.tag;
+          xState.authorId = 0;
+          updateXFilterBar();
+          loadXFeed(true);
+        };
+      });
+
+      // Follow button
+      const fBtn = card.querySelector('.x-follow-btn');
+      if (fBtn) {
+        fBtn.onclick = async () => {
+          try {
+            const res = await api(`/api/x/follow/${a.id}`, { method: 'POST' });
+            a.is_following = res.following;
+            fBtn.classList.toggle('following', res.following);
+            fBtn.textContent = res.following ? 'متابَع ✓' : 'متابعة';
+            showToast(res.following ? `أصبحت تتابع ${a.display_name} ✓` : `تم إلغاء متابعة ${a.display_name}`);
+          } catch (err) { showToast(err.message); }
+        };
+      }
+
+      // Delete button
+      const dBtn = card.querySelector('.x-del-btn');
+      if (dBtn) {
+        dBtn.onclick = async () => {
+          if (!confirm('هل تريد حذف هذا المنشور؟')) return;
+          try {
+            await api(`/api/x/posts/${rawPost.id}`, { method: 'DELETE' });
+            xState.posts = xState.posts.filter((p) => p.id !== rawPost.id);
+            renderXFeed();
+            showToast('تم حذف المنشور ✓');
+          } catch (err) { showToast(err.message); }
+        };
+      }
+
+      // Like button
+      const lBtn = card.querySelector('.x-like-btn');
+      lBtn.onclick = async () => {
+        try {
+          const res = await api(`/api/x/posts/${post.id}/like`, { method: 'POST' });
+          post.liked_by_me = res.liked;
+          post.likes_count = res.likes_count;
+          lBtn.classList.toggle('liked', res.liked);
+          lBtn.innerHTML = `${res.liked ? '❤️' : '🤍'} <span>${res.likes_count}</span>`;
+        } catch (err) { showToast(err.message); }
+      };
+
+      // Repost button
+      const rpBtn = card.querySelector('.x-repost-btn');
+      rpBtn.onclick = async () => {
+        try {
+          const res = await api(`/api/x/posts/${post.id}/repost`, { method: 'POST' });
+          post.reposted_by_me = res.reposted;
+          post.reposts_count = res.reposts_count;
+          rpBtn.classList.toggle('reposted', res.reposted);
+          rpBtn.innerHTML = `🔁 <span>${res.reposts_count}</span>`;
+          showToast(res.reposted ? 'تمت إعادة النشر 🔁' : 'تم إلغاء إعادة النشر');
+        } catch (err) { showToast(err.message); }
+      };
+
+      // Bookmark button
+      const bmBtn = card.querySelector('.x-bm-btn');
+      bmBtn.onclick = async () => {
+        try {
+          const res = await api(`/api/x/posts/${post.id}/bookmark`, { method: 'POST' });
+          post.bookmarked_by_me = res.bookmarked;
+          bmBtn.classList.toggle('bookmarked', res.bookmarked);
+          bmBtn.textContent = res.bookmarked ? '🔖' : '📑';
+          showToast(res.bookmarked ? 'تم الحفظ في المحفوظات 🔖' : 'تمت الإزالة من المحفوظات');
+        } catch (err) { showToast(err.message); }
+      };
+
+      // Reply button
+      card.querySelector('.x-reply-btn').onclick = () => openXRepliesModal(post);
+
+      // Share button
+      card.querySelector('.x-share-btn').onclick = () => {
+        const shareTxt = `${a.display_name} (${a.handle}):\n${post.content || ''}\n— عبر تطبيق بيجر 𝕏`;
+        copyText(shareTxt, 'تم نسخ المنشور للمشاركة ✓');
+      };
+
+      list.appendChild(card);
+    });
+  }
+
+  async function openXRepliesModal(post) {
+    openModal(
+      `💬 الردود (${post.replies_count || 0})`,
+      `
+      <div style="padding:10px;border-radius:12px;background:rgba(255,255,255,0.04);margin-bottom:12px;font-size:13px;line-height:1.6;">
+        <div style="font-weight:800;margin-bottom:4px;">${escapeHtml(post.author?.display_name || '')} <span style="font-weight:400;color:var(--muted);">${escapeHtml(post.author?.handle || '')}</span></div>
+        <div>${escapeHtml(post.content || '')}</div>
+      </div>
+      <div id="xRepliesList" style="max-height:260px;overflow-y:auto;margin-bottom:12px;">
+        <div style="text-align:center;color:var(--muted);padding:12px;">جاري تحميل الردود...</div>
+      </div>
+      <form id="xReplyForm" style="display:flex;gap:8px;">
+        <input id="xReplyInput" type="text" placeholder="اكتب ردك هنا..." required maxlength="800" style="flex:1;" />
+        <button type="submit" class="btn btn-primary btn-sm">رد</button>
+      </form>
+      `
+    );
+
+    const loadReplies = async () => {
+      try {
+        const res = await api(`/api/x/posts/${post.id}/replies`);
+        const reps = res.replies || [];
+        const box = $('xRepliesList');
+        if (!box) return;
+        if (!reps.length) {
+          box.innerHTML = '<div style="text-align:center;color:var(--muted);padding:14px;">لا توجد ردود بعد — كن أول من يرد!</div>';
+          return;
+        }
+        box.innerHTML = reps.map((r) => `
+          <div style="padding:9px 10px;border-bottom:1px solid var(--border);font-size:13px;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+              <strong>${escapeHtml(r.author?.display_name || '')}</strong>
+              ${verifiedBadgeHtml(r.author?.is_verified, r.author?.verified_badge)}
+              <span style="font-size:11px;color:var(--muted);">${formatXRelativeTime(r.created_at)}</span>
+            </div>
+            <div style="line-height:1.55;">${formatXContent(r.content)}</div>
+          </div>
+        `).join('');
+      } catch (err) {
+        if ($('xRepliesList')) $('xRepliesList').innerHTML = `<div style="color:#f87171;">${escapeHtml(err.message)}</div>`;
+      }
+    };
+    loadReplies();
+
+    $('xReplyForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const val = $('xReplyInput').value.trim();
+      if (!val) return;
+      try {
+        const fd = new FormData();
+        fd.append('content', val);
+        fd.append('reply_to_id', String(post.id));
+        await api('/api/x/posts', { method: 'POST', body: fd });
+        $('xReplyInput').value = '';
+        post.replies_count = (post.replies_count || 0) + 1;
+        await loadReplies();
+        renderXFeed();
+      } catch (err) { showToast(err.message); }
+    };
   }
 
   init();
