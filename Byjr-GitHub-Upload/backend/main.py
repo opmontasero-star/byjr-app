@@ -769,7 +769,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-25"
+APP_BUILD = "20261227-26"
 
 
 @app.get("/api/health")
@@ -1120,6 +1120,44 @@ async def upload_avatar(file: UploadFile = File(...), user: sqlite3.Row = Depend
         conn.commit()
         updated = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         return {"user": user_to_public(updated, include_settings=True, online_ids=manager.online_user_ids())}
+    finally:
+        conn.close()
+
+
+@app.post("/api/me/ringtone")
+async def upload_custom_ringtone(file: UploadFile = File(...), user: sqlite3.Row = Depends(current_user)):
+    raw_name = (file.filename or "ringtone.mp3").strip()
+    ext = Path(raw_name).suffix.lower()
+    allowed_exts = {".mp3", ".m4a", ".wav", ".ogg", ".opus", ".aac", ".webm", ".flac"}
+    mime = (file.content_type or "audio/mpeg").lower()
+    if ext not in allowed_exts and not mime.startswith("audio/"):
+        raise HTTPException(status_code=400, detail="يرجى اختيار ملف صوتي صالح (MP3, M4A, WAV, OGG)")
+    if ext not in allowed_exts:
+        ext = ".mp3"
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="الملف الصوتي فارغ")
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="حجم النغمة يجب ألا يتجاوز 20 ميجابايت")
+    filename = f"ringtone_{user['id']}_{secrets.token_hex(6)}{ext}"
+    (UPLOAD_DIR / filename).write_bytes(data)
+    _persist_upload_blob(filename, data, mime if mime.startswith("audio/") else "audio/mpeg")
+    url = f"/uploads/{filename}"
+    clean_label = Path(raw_name).stem[:40] or "نغمتي الخاصة"
+    conn = get_conn()
+    try:
+        settings = parse_settings(user["settings_json"])
+        settings["ringtone_url"] = url
+        settings["ringtone_name"] = clean_label
+        conn.execute("UPDATE users SET settings_json = ? WHERE id = ?", (json.dumps(settings), user["id"]))
+        conn.commit()
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        return {
+            "ok": True,
+            "ringtone_url": url,
+            "ringtone_name": clean_label,
+            "user": user_to_public(updated, include_settings=True, online_ids=manager.online_user_ids()),
+        }
     finally:
         conn.close()
 

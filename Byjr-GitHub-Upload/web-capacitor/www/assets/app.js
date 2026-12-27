@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-25';
+  const CLIENT_BUILD = '20261227-26';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -4079,6 +4079,11 @@
     $('settingsDisplayName').innerHTML = escapeHtml(state.user.display_name) + verifiedBadgeHtml(state.user.is_verified, state.user.verified_badge);
     $('settingsBio').textContent = state.user.bio || 'متاح على تطبيق بيجر';
     $('settingsPagerNumber').textContent = formatNumberDisplay(state.user.pager_number);
+    const rtSub = $('settingsRingtoneSub');
+    if (rtSub) {
+      const rtName = (state.user.settings && state.user.settings.ringtone_name) || 'نغمة بيجر الرسمية (الموحدة)';
+      rtSub.textContent = `الحالية: ${rtName}`;
+    }
     const ownerBtn = $('ownerApkSettingBtn');
     if (ownerBtn) ownerBtn.classList.toggle('hidden', !state.user.is_owner);
     const bcBtn = $('ownerBroadcastSettingBtn');
@@ -4230,6 +4235,7 @@
         if (s === 'invite') shareMyNumber();
         if (s === 'privacy') openPrivacyModal();
         if (s === 'notifications') openNotificationsModal();
+        if (s === 'ringtone') openRingtoneModal();
         if (s === 'chat-settings') openChatSettingsModal();
         if (s === 'storage') openStorageModal();
         if (s === 'language') openLanguageModal();
@@ -4256,6 +4262,7 @@
     $('dynamicModal').classList.remove('hidden');
   }
   function closeModal() {
+    stopRingtonePreview();
     $('dynamicModal').classList.add('hidden');
   }
 
@@ -4614,6 +4621,197 @@
       showToast('تم حفظ إعدادات الإشعارات');
       closeModal();
     };
+  }
+
+  const DEFAULT_RINGTONE_URL = '/api/audio/byjr_default_ringtone.mp3';
+  const BUILTIN_RINGTONES = [
+    { id: DEFAULT_RINGTONE_URL, name: 'نغمة بيجر الرسمية (الموحدة)', desc: 'النغمة الافتراضية لجميع مستخدمي بيجر', icon: '🎵' },
+    { id: 'builtin:classic', name: 'نغمة رنين كلاسيكية', desc: 'نغمة هاتف تقليدية واضحة', icon: '📞' },
+    { id: 'builtin:melody', name: 'نغمة هادئة متناغمة', desc: 'رنين موسيقي هادئ ولطيف', icon: '🎶' },
+    { id: 'builtin:digital', name: 'نغمة رقمية حديثة', desc: 'نبضات رقمية عصرية سريعة', icon: '⚡' },
+  ];
+  let _ringtonePreviewAudio = null;
+  let _ringtonePreviewInterval = null;
+  let _ringtonePreviewId = null;
+
+  function playSynthRingtoneOnce(pattern = 'classic', volume = 0.08) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      const playTone = (freq, start, dur, type = 'sine', vol = volume) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(vol, now + start);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      };
+      if (pattern === 'melody') {
+        playTone(523.25, 0.0, 0.22, 'sine', volume);
+        playTone(659.25, 0.22, 0.22, 'sine', volume);
+        playTone(783.99, 0.44, 0.35, 'sine', volume);
+        playTone(1046.5, 0.82, 0.45, 'sine', volume * 0.9);
+      } else if (pattern === 'digital') {
+        playTone(880, 0.0, 0.12, 'triangle', volume);
+        playTone(1174.66, 0.14, 0.12, 'triangle', volume);
+        playTone(880, 0.28, 0.12, 'triangle', volume);
+        playTone(1318.5, 0.42, 0.25, 'triangle', volume);
+      } else {
+        playTone(440, 0.0, 0.45, 'sine', volume);
+        playTone(480, 0.0, 0.45, 'sine', volume * 0.7);
+      }
+      setTimeout(() => { try { ctx.close(); } catch {} }, 1800);
+    } catch {}
+  }
+
+  function stopRingtonePreview() {
+    if (_ringtonePreviewAudio) {
+      try { _ringtonePreviewAudio.pause(); _ringtonePreviewAudio.currentTime = 0; } catch {}
+      _ringtonePreviewAudio = null;
+    }
+    if (_ringtonePreviewInterval) {
+      clearInterval(_ringtonePreviewInterval);
+      _ringtonePreviewInterval = null;
+    }
+    _ringtonePreviewId = null;
+    document.querySelectorAll('.ringtone-preview-btn').forEach((b) => { b.textContent = '▶ معاينة'; });
+  }
+
+  function toggleRingtonePreview(rtId, btnEl) {
+    if (_ringtonePreviewId === rtId) {
+      stopRingtonePreview();
+      return;
+    }
+    stopRingtonePreview();
+    _ringtonePreviewId = rtId;
+    if (btnEl) btnEl.textContent = '⏹ إيقاف';
+    if (rtId.startsWith('builtin:')) {
+      const mode = rtId.slice(8);
+      playSynthRingtoneOnce(mode, 0.09);
+      _ringtonePreviewInterval = setInterval(() => playSynthRingtoneOnce(mode, 0.09), 2000);
+    } else {
+      const url = rtId.startsWith('http') ? rtId : `${API_BASE}${rtId}`;
+      const a = new Audio(url);
+      a.loop = true;
+      a.volume = 1.0;
+      _ringtonePreviewAudio = a;
+      a.play().catch(() => {
+        showToast('تعذّر تشغيل المعاينة الصوتية حالياً');
+        stopRingtonePreview();
+      });
+    }
+  }
+
+  function openRingtoneModal() {
+    stopRingtonePreview();
+    const s = state.user?.settings || {};
+    const curUrl = s.ringtone_url || DEFAULT_RINGTONE_URL;
+    const curName = s.ringtone_name || 'نغمة بيجر الرسمية (الموحدة)';
+    const isCustom = curUrl && !BUILTIN_RINGTONES.some((r) => r.id === curUrl);
+
+    const items = [...BUILTIN_RINGTONES];
+    if (isCustom) {
+      items.unshift({
+        id: curUrl,
+        name: curName,
+        desc: 'نغمتك الخاصة المختارة من جهازك',
+        icon: '📱',
+      });
+    }
+
+    const cardsHtml = items.map((r) => {
+      const active = r.id === curUrl;
+      return `
+        <div class="ringtone-card" data-rt-id="${escapeHtml(r.id)}" data-rt-name="${escapeHtml(r.name)}"
+             style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;margin-bottom:8px;cursor:pointer;
+                    border:1.5px solid ${active ? 'var(--primary)' : 'var(--border)'};
+                    background:${active ? 'rgba(14,165,255,0.12)' : 'rgba(255,255,255,0.03)'};">
+          <span style="font-size:22px;flex-shrink:0;">${r.icon}</span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${escapeHtml(r.name)} ${active ? '<span style="color:var(--primary);font-size:12px;">✓ مفعّلة</span>' : ''}
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${escapeHtml(r.desc)}</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm ringtone-preview-btn" data-rt-preview="${escapeHtml(r.id)}" style="flex-shrink:0;">▶ معاينة</button>
+        </div>
+      `;
+    }).join('');
+
+    openModal(
+      '🎵 نغمة الاتصال',
+      `
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.6;">
+        النغمة المفعّلة حالياً عند ورود مكالمة: <strong style="color:var(--text);">${escapeHtml(curName)}</strong>
+      </div>
+      <div id="ringtoneListWrap">${cardsHtml}</div>
+      <input id="customRingtoneFileInput" type="file" accept="audio/*" class="hidden" />
+      <button id="pickPhoneRingtoneBtn" type="button" class="btn btn-primary btn-block" style="margin-top:12px;">
+        📁 اختيار نغمة من الهاتف / الجهاز
+      </button>
+      <div style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px;">
+        يدعم ملفات الصوت MP3, M4A, WAV, OGG حتى 20 ميجابايت
+      </div>
+      `
+    );
+
+    document.querySelectorAll('.ringtone-preview-btn').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        toggleRingtonePreview(btn.dataset.rtPreview, btn);
+      };
+    });
+
+    document.querySelectorAll('.ringtone-card').forEach((card) => {
+      card.onclick = async () => {
+        const rtId = card.dataset.rtId;
+        const rtName = card.dataset.rtName;
+        stopRingtonePreview();
+        try {
+          await updateUserSettings({ ringtone_url: rtId, ringtone_name: rtName });
+          renderSettingsProfileHeader();
+          showToast(`تم تعيين «${rtName}» كنغمة اتصالك ✓`);
+          openRingtoneModal();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    const fileInput = $('customRingtoneFileInput');
+    $('pickPhoneRingtoneBtn').onclick = () => fileInput && fileInput.click();
+    if (fileInput) {
+      fileInput.onchange = async () => {
+        const f = fileInput.files[0];
+        fileInput.value = '';
+        if (!f) return;
+        if (f.size > 20 * 1024 * 1024) {
+          showToast('حجم النغمة يجب ألا يتجاوز 20 ميجابايت');
+          return;
+        }
+        stopRingtonePreview();
+        const btn = $('pickPhoneRingtoneBtn');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري رفع وحفظ النغمة...'; }
+        try {
+          const fd = new FormData();
+          fd.append('file', f);
+          const res = await api('/api/me/ringtone', { method: 'POST', body: fd });
+          if (res && res.user) state.user = res.user;
+          renderSettingsProfileHeader();
+          showToast(`تم تعيين نغمتك الخاصة «${res.ringtone_name || f.name}» بنجاح ✓`);
+          openRingtoneModal();
+        } catch (err) {
+          showToast(err.message || 'تعذّر رفع النغمة');
+          if (btn) { btn.disabled = false; btn.textContent = '📁 اختيار نغمة من الهاتف / الجهاز'; }
+        }
+      };
+    }
   }
 
   function openChatSettingsModal() {
@@ -5140,30 +5338,53 @@
     }, 3500);
   }
 
-  function startRingtone() {
+  function startRingtone(isOutgoing = false) {
     stopRingtone();
-    const beep = () => {
-      try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        const ctx = new Ctx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(440, ctx.currentTime);
-        gain.gain.setValueAtTime(0.06, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.6);
-      } catch {}
-    };
-    beep();
-    state.call.ringInterval = setInterval(beep, 2200);
+    stopRingtonePreview();
+    if (isOutgoing) {
+      playSynthRingtoneOnce('classic', 0.05);
+      state.call.ringInterval = setInterval(() => playSynthRingtoneOnce('classic', 0.05), 2200);
+      return;
+    }
+    const rtUrl = (state.user && state.user.settings && state.user.settings.ringtone_url) || DEFAULT_RINGTONE_URL;
+    if (rtUrl.startsWith('builtin:')) {
+      const mode = rtUrl.slice(8);
+      playSynthRingtoneOnce(mode, 0.1);
+      state.call.ringInterval = setInterval(() => playSynthRingtoneOnce(mode, 0.1), 2000);
+      return;
+    }
+    try {
+      const fullUrl = rtUrl.startsWith('http') ? rtUrl : `${API_BASE}${rtUrl}`;
+      const audio = new Audio(fullUrl);
+      audio.loop = true;
+      audio.volume = 1.0;
+      audio.preload = 'auto';
+      state.call.ringAudio = audio;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          // Fallback to Web Audio classic beep if autoplay or network blocks the track
+          if (state.call.ringAudio === audio) {
+            playSynthRingtoneOnce('classic', 0.08);
+            state.call.ringInterval = setInterval(() => playSynthRingtoneOnce('classic', 0.08), 2200);
+          }
+        });
+      }
+    } catch {
+      playSynthRingtoneOnce('classic', 0.08);
+      state.call.ringInterval = setInterval(() => playSynthRingtoneOnce('classic', 0.08), 2200);
+    }
   }
 
   function stopRingtone() {
+    if (state.call.ringAudio) {
+      try {
+        state.call.ringAudio.pause();
+        state.call.ringAudio.currentTime = 0;
+        state.call.ringAudio.src = '';
+      } catch {}
+      state.call.ringAudio = null;
+    }
     if (state.call.ringInterval) {
       clearInterval(state.call.ringInterval);
       state.call.ringInterval = null;
@@ -5292,7 +5513,7 @@
       });
 
       await startLocalMedia(isVideo);
-      if (res.is_target_online) startRingtone();
+      if (res.is_target_online) startRingtone(true);
       loadCalls();
     } catch (err) {
       showToast(err.message);
@@ -5324,7 +5545,7 @@
       });
 
       await startLocalMedia(isVideo);
-      if (res.is_target_online) startRingtone();
+      if (res.is_target_online) startRingtone(true);
       loadCalls();
     } catch (err) {
       showToast(err.message);
@@ -5354,7 +5575,7 @@
       incoming: true,
       isVideo,
     });
-    startRingtone();
+    startRingtone(false);
     if (navigator.vibrate) { try { navigator.vibrate([300, 150, 300, 150, 300]); } catch {} }
     loadCalls();
   }
