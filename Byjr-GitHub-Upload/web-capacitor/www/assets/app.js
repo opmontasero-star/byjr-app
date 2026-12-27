@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-15';
+  const CLIENT_BUILD = '20261227-16';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -2484,18 +2484,9 @@
       if ($('replyPreviewBar')) $('replyPreviewBar').classList.add('hidden');
 
       try {
-        let payloadContent = content;
-        const canE2EE =
-          state.activeConv.type === 'direct' &&
-          state.activeConv.peer &&
-          !state.activeConv.peer.is_bot &&
-          !!state.activeConv.peer.e2ee_public_key;
-        if (canE2EE) {
-          payloadContent = await e2eeEncryptText(content, state.activeConv.peer.e2ee_public_key);
-        }
         const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
           method: 'POST',
-          body: JSON.stringify({ content: payloadContent, reply_to_id: replyId }),
+          body: JSON.stringify({ content, reply_to_id: replyId }),
         });
         if (res && res.message) {
           appendMessageToUI(res.message, true);

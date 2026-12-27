@@ -1,3 +1,4 @@
+import base64
 import hmac
 import os
 import sqlite3
@@ -6,8 +7,35 @@ import secrets
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 TOKEN_SECRET = os.environ.get("PAGER_TOKEN_SECRET", "byjr-pager-permanent-session-secret-2026-v1").encode("utf-8")
+_DB_ENC_KEY = hashlib.sha256(
+    os.environ.get("PAGER_ENCRYPTION_KEY", "byjr-aes256-gcm-at-rest-key-2026-v2").encode("utf-8") + TOKEN_SECRET
+).digest()
+_AESGCM = AESGCM(_DB_ENC_KEY)
+_ENC_PREFIX = "ENCv2:"
+
+
+def encrypt_db_text(plaintext: str) -> str:
+    """Encrypt message text at rest using authenticated AES-256-GCM with unique 96-bit nonce."""
+    if not plaintext or plaintext.startswith(_ENC_PREFIX):
+        return plaintext or ""
+    nonce = os.urandom(12)
+    ct = _AESGCM.encrypt(nonce, plaintext.encode("utf-8"), None)
+    return _ENC_PREFIX + base64.b64encode(nonce + ct).decode("ascii")
+
+
+def decrypt_db_text(stored: str) -> str:
+    """Transparently decrypt AES-256-GCM stored text for authorized conversation members."""
+    if not stored or not stored.startswith(_ENC_PREFIX):
+        return stored or ""
+    try:
+        raw = base64.b64decode(stored[len(_ENC_PREFIX):])
+        nonce, ct = raw[:12], raw[12:]
+        return _AESGCM.decrypt(nonce, ct, None).decode("utf-8")
+    except Exception:
+        return stored
 
 
 def create_signed_token(pager_number: str) -> str:

@@ -39,6 +39,8 @@ from .database import (
     RELEASES_DIR,
     UPLOAD_DIR,
     create_signed_token,
+    decrypt_db_text,
+    encrypt_db_text,
     generate_unique_9_digit_number,
     get_conn,
     hash_password,
@@ -414,7 +416,8 @@ def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id:
             (r_id,),
         ).fetchone()
         if r_row:
-            r_txt = r_row["content"] or (
+            r_raw = decrypt_db_text(r_row["content"] or "")
+            r_txt = r_raw or (
                 "🎤 رسالة صوتية" if r_row["msg_type"] == "voice"
                 else "🖼️ صورة" if r_row["msg_type"] == "image"
                 else "🎬 فيديو" if r_row["msg_type"] == "video"
@@ -451,7 +454,7 @@ def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id:
         "sender_number": sender["pager_number"] if sender else "",
         "sender_avatar_color": sender["avatar_color"] if sender else "#0ea5ff",
         "msg_type": msg_row["msg_type"],
-        "content": msg_row["content"],
+        "content": decrypt_db_text(msg_row["content"] or ""),
         "media_url": msg_row["media_url"],
         "media_size": msg_row["media_size"],
         "media_duration": msg_row["media_duration"],
@@ -510,7 +513,7 @@ def serialize_conversation(
 
     last_msg = None
     if last_msg_row:
-        preview = last_msg_row["content"]
+        preview = decrypt_db_text(last_msg_row["content"] or "")
         if last_msg_row["msg_type"] == "voice":
             preview = "🎤 رسالة صوتية"
         elif last_msg_row["msg_type"] == "image":
@@ -653,7 +656,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-15"
+APP_BUILD = "20261227-16"
 
 
 @app.get("/api/health")
@@ -1654,6 +1657,7 @@ async def _validate_and_broadcast_message(
         if disappear_sec > 0
         else None
     )
+    stored_content = encrypt_db_text(content) if (msg_type == "text" and content and not content.startswith("E2EEv1:")) else content
     cur = conn.execute(
         """
         INSERT INTO messages (conversation_id, sender_id, msg_type, content, media_url, media_size, media_duration, reply_to_id, is_forwarded, expires_at, created_at)
@@ -1663,7 +1667,7 @@ async def _validate_and_broadcast_message(
             conversation_id,
             sender["id"],
             msg_type,
-            content,
+            stored_content,
             media_url,
             media_size,
             media_duration,
