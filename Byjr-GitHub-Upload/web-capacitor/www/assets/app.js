@@ -9,8 +9,8 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-29';
+  const CLIENT_VERSION = '2.4.0';
+  const CLIENT_BUILD = '20261227-30';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -6184,6 +6184,16 @@
       if (!resp.ok) return;
       const data = await resp.json();
       if (data && ((data.version && data.version !== CLIENT_VERSION) || (data.build && data.build !== CLIENT_BUILD))) {
+        const targetKey = `${data.version || ''}:${data.build || ''}`;
+        try {
+          const prevKey = sessionStorage.getItem('byjr_reloaded_build') || '';
+          const prevTs = Number(sessionStorage.getItem('byjr_reloaded_ts') || 0);
+          if (prevKey === targetKey || (Date.now() - prevTs) < 120000) {
+            return; // Anti-loop guard: never reload repeatedly for the same build
+          }
+          sessionStorage.setItem('byjr_reloaded_build', targetKey);
+          sessionStorage.setItem('byjr_reloaded_ts', String(Date.now()));
+        } catch {}
         liveUpdateInProgress = true;
         try {
           if ('caches' in window) {
