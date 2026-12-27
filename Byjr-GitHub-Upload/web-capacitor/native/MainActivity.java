@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.net.ConnectivityManager;
@@ -633,6 +634,35 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void setCallAudioMode(boolean inCall, boolean speakerOn) {
+            runOnUiThread(() -> {
+                try {
+                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    if (am == null) return;
+                    if (inCall) {
+                        am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                        am.setSpeakerphoneOn(speakerOn);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            int wantType = speakerOn ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                            for (AudioDeviceInfo dev : am.getAvailableCommunicationDevices()) {
+                                if (dev.getType() == wantType) {
+                                    am.setCommunicationDevice(dev);
+                                    break;
+                                }
+                            }
+                        }
+                    } else {
+                        am.setSpeakerphoneOn(false);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            am.clearCommunicationDevice();
+                        }
+                        am.setMode(AudioManager.MODE_NORMAL);
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
         public void clearNotifications() {
             try {
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -949,13 +979,25 @@ public class MainActivity extends BridgeActivity {
 
             // Fallback to local offline bundle if Render cannot be reached (no internet / DNS failure)
             wv.setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                private void showNativeReconnectScreen(WebView view) {
+                    String html = "<!DOCTYPE html><html dir='rtl'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        + "<style>body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#040b24;color:#e0f2fe;font-family:sans-serif;text-align:center;}"
+                        + ".sp{width:46px;height:46px;border:4px solid rgba(56,189,248,.22);border-top-color:#0ea5ff;border-radius:50%;animation:r 0.9s linear infinite;margin-bottom:16px;}"
+                        + "@keyframes r{to{transform:rotate(360deg)}}.b{margin-top:16px;padding:10px 22px;border-radius:999px;border:none;background:#0ea5ff;color:#fff;font-weight:700;font-size:14px;}</style></head>"
+                        + "<body><div class='sp'></div><div style='font-size:18px;font-weight:800;'>بيجر • Byjr</div>"
+                        + "<div style='opacity:.8;margin-top:6px;font-size:13px;'>جاري الاتصال بالخادم تلقائياً...</div>"
+                        + "<button class='b' onclick=\"location.replace('" + ONLINE_URL + "')\">إعادة المحاولة الآن</button>"
+                        + "<script>setTimeout(function(){location.replace('" + ONLINE_URL + "');},2500);</script></body></html>";
+                    view.stopLoading();
+                    view.loadDataWithBaseURL(ONLINE_URL, html, "text/html", "UTF-8", null);
+                }
+
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                     if (request != null && request.isForMainFrame()) {
                         String u = request.getUrl() != null ? request.getUrl().toString() : "";
                         if (u.startsWith("http")) {
-                            view.stopLoading();
-                            view.loadUrl(OFFLINE_URL);
+                            showNativeReconnectScreen(view);
                             return;
                         }
                     }
@@ -966,8 +1008,7 @@ public class MainActivity extends BridgeActivity {
                 @SuppressWarnings("deprecation")
                 public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
                     if (failingUrl != null && failingUrl.startsWith("http")) {
-                        view.stopLoading();
-                        view.loadUrl(OFFLINE_URL);
+                        showNativeReconnectScreen(view);
                         return;
                     }
                     super.onReceivedError(view, errorCode, description, failingUrl);

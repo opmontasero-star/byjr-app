@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-19';
+  const CLIENT_BUILD = '20261227-20';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1213,6 +1213,10 @@
           if (state.activeChannel && Number(state.activeChannel.id) === Number(data.channel_id)) {
             await loadChannelPosts(state.activeChannel.id, true);
           }
+          break;
+
+        case 'stories_updated':
+          loadStories().catch(() => {});
           break;
 
         case 'presence':
@@ -4762,6 +4766,16 @@
         video: isVideo ? { facingMode: 'user' } : false,
       });
       state.call.localStream = stream;
+      // Activate Android hardware Acoustic Echo Canceller (MODE_IN_COMMUNICATION) + earpiece default for voice calls!
+      callSpeakerBoost = !!isVideo;
+      if ($('toggleSpeakerBtn')) $('toggleSpeakerBtn').classList.toggle('speaker-active', callSpeakerBoost);
+      if (window.ByjrNative && typeof window.ByjrNative.setCallAudioMode === 'function') {
+        try { window.ByjrNative.setCallAudioMode(true, callSpeakerBoost); } catch {}
+      }
+      if (state.call.needWsFallback) {
+        state.call.needWsFallback = false;
+        startWsVoiceFallback();
+      }
       if (isVideo) {
         $('localVideo').srcObject = stream;
         $('localVideo').classList.remove('hidden');
@@ -4785,11 +4799,20 @@
     }
   }
 
+  let lastRemoteVoiceAt = 0;
+
   function startWsVoiceFallback() {
-    if (callWsFallbackActive || !state.call.active || !state.call.peerId || !state.call.localStream) return;
+    if (callWsFallbackActive || !state.call.active || !state.call.peerId) return;
+    if (!state.call.localStream) {
+      state.call.needWsFallback = true;
+      return;
+    }
     const ctx = ensureCallAudioContext();
     if (!ctx) return;
     callWsFallbackActive = true;
+    // Mute WebRTC <audio> while WSS voice relay is active so both engines NEVER double-play / echo!
+    const ra = $('remoteAudio');
+    if (ra) ra.muted = true;
     setCallQualityBadge('🛡️ صوت سحابي مشفّر وآمن');
     if (!state.call.startedAtMs) startCallTimer();
 
@@ -4798,21 +4821,22 @@
       const inRate = ctx.sampleRate || 48000;
       const ratio = inRate / targetRate;
       callWsSource = ctx.createMediaStreamSource(state.call.localStream);
-      callWsProcessor = ctx.createScriptProcessor(4096, 1, 1);
+      callWsProcessor = ctx.createScriptProcessor(2048, 1, 1);
       callWsProcessor.onaudioprocess = (ev) => {
         if (!callWsFallbackActive || !state.call.active || state.call.muted || !state.call.peerId) return;
         const input = ev.inputBuffer.getChannelData(0);
         const outLen = Math.floor(input.length / ratio);
         const pcm16 = new Int16Array(outLen);
         let peak = 0;
+        // Duck mic gently during loud speaker playback to kill acoustic echo completely
+        const duck = (callSpeakerBoost && (Date.now() - lastRemoteVoiceAt) < 260) ? 0.25 : 1.0;
         for (let i = 0; i < outLen; i++) {
-          const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)] || 0));
+          const s = Math.max(-1, Math.min(1, (input[Math.floor(i * ratio)] || 0) * duck));
           const a = Math.abs(s);
           if (a > peak) peak = a;
           pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
         }
-        // Skip dead silence to save bandwidth
-        if (peak < 0.008) return;
+        if (peak < 0.012) return;
         const bytes = new Uint8Array(pcm16.buffer);
         let bin = '';
         for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -4824,7 +4848,6 @@
           pcm: btoa(bin),
         });
       };
-      // Connect to silent sink so onaudioprocess fires without local echo
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
       callWsSource.connect(callWsProcessor);
@@ -4835,6 +4858,7 @@
 
   function stopWsVoiceFallback() {
     callWsFallbackActive = false;
+    state.call.needWsFallback = false;
     clearTimeout(callWsFallbackTimer);
     callWsFallbackTimer = null;
     try { if (callWsProcessor) callWsProcessor.disconnect(); } catch {}
@@ -4842,16 +4866,20 @@
     callWsProcessor = null;
     callWsSource = null;
     callNextPlayTime = 0;
+    const ra = $('remoteAudio');
+    if (ra && state.call.active) ra.muted = false;
   }
 
   function handleWsVoiceChunk(data) {
     if (!state.call.active || !data.pcm) return;
-    // If peer switched to encrypted WSS voice relay, ensure we also send via WSS if WebRTC isn't connected
-    if (!callWsFallbackActive && (!state.call.pc || state.call.pc.connectionState !== 'connected')) {
+    // Ensure two-way audio: if peer is sending via WSS, immediately mirror our voice back via WSS too!
+    if (!callWsFallbackActive) {
       startWsVoiceFallback();
     }
     const ctx = ensureCallAudioContext();
     if (!ctx || !callGainNode) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    lastRemoteVoiceAt = Date.now();
     try {
       const sr = data.sr || 16000;
       const bin = atob(data.pcm);
@@ -4867,8 +4895,8 @@
       src.buffer = audioBuf;
       src.connect(callGainNode);
       const now = ctx.currentTime;
-      if (callNextPlayTime < now || callNextPlayTime > now + 0.6) {
-        callNextPlayTime = now + 0.04;
+      if (callNextPlayTime < now || callNextPlayTime > now + 0.45) {
+        callNextPlayTime = now + 0.03;
       }
       src.start(callNextPlayTime);
       callNextPlayTime += audioBuf.duration;
@@ -5174,6 +5202,9 @@
   function cleanupCall(finalStatus = 'ended') {
     stopRingtone();
     stopWsVoiceFallback();
+    if (window.ByjrNative && typeof window.ByjrNative.setCallAudioMode === 'function') {
+      try { window.ByjrNative.setCallAudioMode(false, false); } catch {}
+    }
     clearInterval(state.call.timerInterval);
     const durationSec = state.call.startedAtMs ? Math.floor((Date.now() - state.call.startedAtMs) / 1000) : 0;
 
@@ -5277,10 +5308,13 @@
       $('toggleSpeakerBtn').onclick = () => {
         callSpeakerBoost = !callSpeakerBoost;
         $('toggleSpeakerBtn').classList.toggle('speaker-active', callSpeakerBoost);
+        if (window.ByjrNative && typeof window.ByjrNative.setCallAudioMode === 'function') {
+          try { window.ByjrNative.setCallAudioMode(true, callSpeakerBoost); } catch {}
+        }
         const ra = $('remoteAudio');
-        if (ra) { ra.muted = false; ra.volume = callSpeakerBoost ? 1.0 : 0.6; }
-        if (callGainNode) callGainNode.gain.value = callSpeakerBoost ? 1.8 : 1.0;
-        showToast(callSpeakerBoost ? '🔊 تم تفعيل مكبر الصوت العالي' : '🔈 مستوى الصوت العادي');
+        if (ra) { ra.volume = callSpeakerBoost ? 1.0 : 0.72; }
+        if (callGainNode) callGainNode.gain.value = callSpeakerBoost ? 1.35 : 0.85;
+        showToast(callSpeakerBoost ? '🔊 تم تفعيل مكبر الصوت' : '🔈 تم إيقاف مكبر الصوت (سماعة الأذن)');
       };
     }
   }
@@ -5797,7 +5831,7 @@
         stage.innerHTML = `<img src="${mediaFullUrl(st.media_url)}" alt="" />`;
       } else if (st.media_type === 'video' && st.media_url) {
         stage.style.background = '#020817';
-        stage.innerHTML = `<video src="${mediaFullUrl(st.media_url)}" autoplay playsinline controls></video>`;
+        stage.innerHTML = `<video id="storyActiveVideo" src="${mediaFullUrl(st.media_url)}" autoplay playsinline controls style="max-width:100%;max-height:100%;border-radius:10px;"></video>`;
       } else {
         stage.style.background = st.bg_color || '#0ea5ff';
         stage.innerHTML = `<div>${escapeHtml(st.content)}</div>`;
@@ -5848,16 +5882,30 @@
           }
         }
       }
-      let pct = 0;
       fill.style.width = '0%';
-      storyTimer = setInterval(() => {
-        pct += 4;
-        fill.style.width = `${Math.min(100, pct)}%`;
-        if (pct >= 100) { idx++; showIndex(); }
-      }, 200);
+      const vidEl = document.getElementById('storyActiveVideo');
+      if (vidEl) {
+        vidEl.onended = () => { idx++; showIndex(); };
+        vidEl.ontimeupdate = () => {
+          if (vidEl.duration && isFinite(vidEl.duration)) {
+            fill.style.width = `${Math.min(100, (vidEl.currentTime / vidEl.duration) * 100)}%`;
+          }
+        };
+      } else {
+        let pct = 0;
+        storyTimer = setInterval(() => {
+          pct += 4;
+          fill.style.width = `${Math.min(100, pct)}%`;
+          if (pct >= 100) { idx++; showIndex(); }
+        }, 200);
+      }
     };
 
-    stage.onclick = () => { idx++; showIndex(); };
+    stage.onclick = (e) => {
+      if (e && e.target && e.target.tagName === 'VIDEO') return;
+      idx++;
+      showIndex();
+    };
     $('storyCloseBtn').onclick = () => { clearInterval(storyTimer); viewer.classList.add('hidden'); loadStories(); };
     showIndex();
   }

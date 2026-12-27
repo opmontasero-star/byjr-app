@@ -658,7 +658,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-19"
+APP_BUILD = "20261227-20"
 
 
 @app.get("/api/health")
@@ -3490,12 +3490,17 @@ async def create_media_story(
     user: sqlite3.Row = Depends(current_user),
 ):
     raw = await file.read()
-    if len(raw) > 15 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="الحد الأقصى لحجم الحالة 15 ميجابايت")
-    ext = Path(file.filename or "story.jpg").suffix.lower() or ".jpg"
+    if len(raw) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="الحد الأقصى لحجم الحالة 50 ميجابايت")
+    orig_name = file.filename or "story.jpg"
+    ext = Path(orig_name).suffix.lower()
+    ctype = (file.content_type or "").lower()
+    is_vid = ctype.startswith("video/") or ext in {".mp4", ".mov", ".webm", ".mkv", ".3gp", ".m4v", ".avi"}
+    if not ext:
+        ext = ".mp4" if is_vid else ".jpg"
     fname = f"story_{user['id']}_{secrets.token_hex(6)}{ext}"
     (UPLOAD_DIR / fname).write_bytes(raw)
-    mtype = "video" if (file.content_type or "").startswith("video/") else "image"
+    mtype = "video" if is_vid else "image"
     conn = get_conn()
     try:
         now = datetime.now(timezone.utc)
@@ -3508,7 +3513,8 @@ async def create_media_story(
             (user["id"], mtype, caption.strip(), f"/uploads/{fname}", now.isoformat(), exp.isoformat()),
         )
         conn.commit()
-        return {"ok": True, "story_id": cur.lastrowid}
+        await manager.broadcast_all({"event": "stories_updated"})
+        return {"ok": True, "story_id": cur.lastrowid, "media_type": mtype, "media_url": f"/uploads/{fname}"}
     finally:
         conn.close()
 
