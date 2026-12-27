@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-34';
+  const CLIENT_BUILD = '20261227-35';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -4800,7 +4800,7 @@
       playSynthRingtoneOnce(mode, 0.09);
       _ringtonePreviewInterval = setInterval(() => playSynthRingtoneOnce(mode, 0.09), 2000);
     } else {
-      const url = rtId.startsWith('http') ? rtId : `${API_BASE}${rtId}`;
+      const url = rtId.startsWith('http') ? rtId : `${apiBase()}${rtId}`;
       const a = new Audio(url);
       a.loop = true;
       a.volume = 1.0;
@@ -5458,7 +5458,7 @@
       return;
     }
     try {
-      const fullUrl = rtUrl.startsWith('http') ? rtUrl : `${API_BASE}${rtUrl}`;
+      const fullUrl = rtUrl.startsWith('http') ? rtUrl : `${apiBase()}${rtUrl}`;
       const audio = new Audio(fullUrl);
       audio.loop = true;
       audio.volume = 1.0;
@@ -7314,7 +7314,7 @@
       const card = document.createElement('article');
       card.className = 'x-card';
       card.dataset.xPostId = String(post.id);
-      const mediaUrl = post.media_url ? (post.media_url.startsWith('http') ? post.media_url : `${API_BASE}${post.media_url}`) : '';
+      const mediaUrl = post.media_url ? (post.media_url.startsWith('http') ? post.media_url : `${apiBase()}${post.media_url}`) : '';
 
       card.innerHTML = `
         ${isRepost ? `<div class="x-repost-banner">🔁 أعاد ${escapeHtml(rawPost.author?.display_name || 'مستخدم')} النشر</div>` : ''}
