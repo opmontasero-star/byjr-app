@@ -775,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-36"
+APP_BUILD = "20261227-37"
 
 
 @app.get("/api/health")
@@ -4394,25 +4394,29 @@ def _sync_x_external_feeds_once() -> int:
                 conn.commit()
             except Exception:
                 continue
-        # Also mirror posts from ALL existing Byjr channels (Zawamel, Rijal Allah, Military Media, Almasirah, user channels!)
+        # Also mirror posts (including VIDEOS, AUDIOS, PHOTOS) from ALL existing Byjr channels!
         try:
             ch_rows = conn.execute(
                 """
-                SELECT cp.id, cp.content, cp.media_url, cp.media_type, cp.created_at,
+                SELECT cp.id, cp.title, cp.content, cp.media_url, cp.post_type, cp.created_at,
                        c.title AS ch_title, c.avatar_url AS ch_avatar, c.avatar_color AS ch_color
                 FROM channel_posts cp
                 JOIN channels c ON c.id = cp.channel_id
-                ORDER BY cp.id DESC
-                LIMIT 120
+                ORDER BY CASE WHEN cp.post_type = 'video' THEN 0 ELSE 1 END, cp.id DESC
+                LIMIT 140
                 """
             ).fetchall()
             for cr in ch_rows:
                 cguid = f"byjr_ch:{cr['id']}"
                 if conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (cguid,)).fetchone():
                     continue
-                body = (cr["content"] or "").strip()
+                title_part = (cr["title"] or "").strip()
+                content_part = (cr["content"] or "").strip()
+                body = f"{title_part}\n{content_part}".strip() if (title_part and content_part and title_part not in content_part) else (content_part or title_part)
                 murl = (cr["media_url"] or "").strip()
-                mtype = (cr["media_type"] or "").strip()
+                mtype = (cr["post_type"] or "").strip()
+                if mtype == "text":
+                    mtype = ""
                 if not body and not murl:
                     continue
                 if not mtype and murl:
@@ -4559,6 +4563,7 @@ def get_x_feed(
     hashtag: str = "",
     author_id: int = 0,
     seed: str = "",
+    exclude: str = "",
     limit: int = 35,
     offset: int = 0,
     user: sqlite3.Row = Depends(current_user),
@@ -4626,8 +4631,9 @@ def get_x_feed(
             pool_rows = []
             seen_ids = set()
             cat_quotas = [
+                ("media_type = 'video'", (), 35),
                 ("author_id > 0", (), 30),
-                ("ext_category = ?", ("channels",), 36),
+                ("ext_category = ?", ("channels",), 45),
                 ("ext_category = ?", ("tech",), 24),
                 ("ext_category = ?", ("sports",), 24),
                 ("ext_category = ?", ("science",), 20),
@@ -4642,6 +4648,7 @@ def get_x_feed(
                         seen_ids.add(r["id"])
                         pool_rows.append(r)
 
+            excl_ids = {int(x) for x in exclude.split(",") if x.strip().isdigit()}
             int_rows = conn.execute(
                 "SELECT key_type, key_value, score FROM x_user_interests WHERE user_id = ?",
                 (user["id"],),
@@ -4649,27 +4656,31 @@ def get_x_feed(
             cat_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "cat"}
             kw_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "kw"}
 
-            # Per-account unique RNG seeded by user_id + refresh seed (or live clock) so EVERY user & refresh gets a fresh mix!
-            seed_val = seed.strip() or f"{int(time.time() // 60)}"
+            # Per-account unique RNG seeded by user_id + refresh seed so EVERY open & refresh shows brand-new posts!
+            seed_val = seed.strip() or f"{time.time_ns()}"
             rng = _random.Random(f"byjr-x-{user['id']}-{seed_val}")
             scored = []
             for r in pool_rows:
                 cat = r["ext_category"] or "general"
-                score = 8.0
-                score += min(30.0, cat_scores.get(cat, 0.0) * 1.8)
+                score = 10.0
+                if r["id"] in excl_ids:
+                    score -= 40.0  # Push already-seen posts down so fresh posts appear on top!
+                score += min(28.0, cat_scores.get(cat, 0.0) * 1.6)
                 txt_low = (r["content"] or "").lower()
                 kw_hit = 0.0
                 for kw, sc in kw_scores.items():
                     if kw in txt_low:
-                        kw_hit += min(14.0, sc * 1.5)
-                score += min(34.0, kw_hit)
+                        kw_hit += min(12.0, sc * 1.4)
+                score += min(30.0, kw_hit)
+                if r["media_type"] == "video":
+                    score += 9.0  # Highlight video posts!
                 if r["author_id"] and r["author_id"] > 0:
-                    score += 7.0
+                    score += 6.0
                 if cat == "channels":
                     score += 5.0
                 if r["media_url"]:
-                    score += 3.5
-                score += rng.uniform(0.0, 26.0)
+                    score += 3.0
+                score += rng.uniform(0.0, 32.0)
                 scored.append((score, r))
 
             scored.sort(key=lambda x: x[0], reverse=True)

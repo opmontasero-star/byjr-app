@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-36';
+  const CLIENT_BUILD = '20261227-37';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1351,7 +1351,7 @@
       if (badge) badge.classList.add('hidden');
       loadConversations();
     }
-    if (tab === 'x') loadXFeed(true);
+    if (tab === 'x') loadXFeed(true, true);
     if (tab === 'channels') loadChannels();
     if (tab === 'calls') loadCalls();
     if (tab === 'contacts') loadContacts();
@@ -4731,7 +4731,7 @@
     };
   }
 
-  const DEFAULT_RINGTONE_URL = '/api/audio/byjr_default_ringtone.mp3';
+  const DEFAULT_RINGTONE_URL = '/assets/byjr-ringtone.mp3';
   const BUILTIN_RINGTONES = [
     { id: DEFAULT_RINGTONE_URL, name: 'نغمة بيجر الرسمية (الموحدة)', desc: 'النغمة الافتراضية لجميع مستخدمي بيجر', icon: '🎵' },
     { id: 'builtin:classic', name: 'نغمة رنين كلاسيكية', desc: 'نغمة هاتف تقليدية واضحة', icon: '📞' },
@@ -4819,7 +4819,8 @@
   function openRingtoneModal() {
     stopRingtonePreview();
     const s = state.user?.settings || {};
-    const curUrl = s.ringtone_url || DEFAULT_RINGTONE_URL;
+    let curUrl = s.ringtone_url || DEFAULT_RINGTONE_URL;
+    if (curUrl === '/api/audio/byjr_default_ringtone.mp3') curUrl = DEFAULT_RINGTONE_URL;
     const curName = s.ringtone_name || 'نغمة بيجر الرسمية (الموحدة)';
     const isCustom = curUrl && !BUILTIN_RINGTONES.some((r) => r.id === curUrl);
 
@@ -5454,7 +5455,8 @@
       state.call.ringInterval = setInterval(() => playSynthRingtoneOnce('classic', 0.05), 2200);
       return;
     }
-    const rtUrl = (state.user && state.user.settings && state.user.settings.ringtone_url) || DEFAULT_RINGTONE_URL;
+    let rtUrl = (state.user && state.user.settings && state.user.settings.ringtone_url) || DEFAULT_RINGTONE_URL;
+    if (rtUrl === '/api/audio/byjr_default_ringtone.mp3') rtUrl = DEFAULT_RINGTONE_URL;
     if (rtUrl.startsWith('builtin:')) {
       const mode = rtUrl.slice(8);
       playSynthRingtoneOnce(mode, 0.1);
@@ -7021,7 +7023,7 @@
         $('xTrendingBox').classList.toggle('hidden', !isTrend);
         $('xFeedList').classList.toggle('hidden', isTrend);
         $('xComposerBox').classList.toggle('hidden', isTrend || xState.tab === 'bookmarks');
-        $('xCatsBar').classList.toggle('hidden', isTrend);
+        if ($('xCatsBar')) $('xCatsBar').classList.toggle('hidden', isTrend);
         if (isTrend) loadXTrending();
         else loadXFeed(true);
       };
@@ -7046,7 +7048,7 @@
             document.querySelectorAll('.x-subtab').forEach((b) => b.classList.toggle('active', b.dataset.xtab === 'for_you'));
             $('xTrendingBox').classList.add('hidden');
             $('xFeedList').classList.remove('hidden');
-            $('xCatsBar').classList.remove('hidden');
+            if ($('xCatsBar')) $('xCatsBar').classList.remove('hidden');
           }
           loadXFeed(true);
         }, 320);
@@ -7203,17 +7205,21 @@
     if (state.user && $('xComposerAvatar')) {
       renderAvatar($('xComposerAvatar'), { name: state.user.display_name, color: state.user.avatar_color, url: state.user.avatar_url });
     }
+    const prevIds = (freshSeed && Array.isArray(xState.posts) && xState.posts.length)
+      ? xState.posts.slice(0, 25).map((p) => p.id).join(',')
+      : '';
     if (reset) {
       xState.offset = 0;
       if (freshSeed || !xState.seed) xState.seed = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     }
     const params = new URLSearchParams({
       tab: xState.tab === 'trending' ? 'for_you' : xState.tab,
-      category: xState.category,
+      category: 'all',
       q: xState.q,
       hashtag: xState.hashtag,
       author_id: String(xState.authorId || 0),
       seed: xState.seed || '',
+      exclude: prevIds,
       limit: '30',
       offset: String(xState.offset),
     });
@@ -7258,7 +7264,7 @@
           $('xTrendingBox').classList.add('hidden');
           $('xFeedList').classList.remove('hidden');
           $('xComposerBox').classList.remove('hidden');
-          $('xCatsBar').classList.remove('hidden');
+          if ($('xCatsBar')) $('xCatsBar').classList.remove('hidden');
           updateXFilterBar();
           loadXFeed(true);
         };
