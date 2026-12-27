@@ -3533,11 +3533,17 @@ img {
   padding-left: 4px;
 }
 
-/* Fix 3-dot dropdown stacking order so it ALWAYS appears in front of content */
+/* Fix 3-dot dropdown stacking order while keeping Chat/Channel fullscreen rooms ABOVE app-header */
 .app-header {
   position: relative !important;
-  z-index: 600 !important;
+  z-index: 120 !important;
   overflow: visible !important;
+}
+.fullscreen-view {
+  z-index: 500 !important;
+}
+#profileMediaView {
+  z-index: 650 !important;
 }
 .dropdown-menu {
   z-index: 9999 !important;
