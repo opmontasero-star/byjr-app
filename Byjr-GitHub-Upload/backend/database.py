@@ -723,6 +723,9 @@ def init_db() -> None:
                     ("/assets/channel-masirah-live.jpg", ch_masirah_live["id"]),
                 )
 
+            # Owner-authorized verified accounts
+            conn.execute("UPDATE users SET is_verified = 1 WHERE pager_number = ?", ("286507072",))
+
             # Ensure official verified channel "برنامج رجال الله" exists (auto-synced audio lessons from @Hassen_Al_hadi)
             ch_rijal = conn.execute(
                 "SELECT id FROM channels WHERE title = ?", ("برنامج رجال الله",)

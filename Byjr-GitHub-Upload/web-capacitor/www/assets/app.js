@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-17';
+  const CLIENT_BUILD = '20261227-18';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1109,7 +1109,7 @@
         if (state.ws && state.ws.readyState === WebSocket.OPEN) {
           wsSend({ event: 'ping' });
         }
-      }, 20000);
+      }, 15000);
       if (state.activeConv) syncNewMessagesIncremental();
     };
 
@@ -1873,13 +1873,14 @@
     loadConversations().catch(() => {});
     // Lightweight incremental sync every 3s while chat is open (only appends new msgs, zero refresh!)
     clearInterval(state.chatSyncInterval);
-    state.chatSyncInterval = setInterval(syncNewMessagesIncremental, 3000);
+    state.chatSyncInterval = setInterval(syncNewMessagesIncremental, 1500);
   }
 
   async function syncNewMessagesIncremental() {
-    if (!state.activeConv || !state.token) return;
+    if (!state.activeConv || !state.token || state.activeConv.is_nearby) return;
     const convId = state.activeConv.id;
-    const lastId = state.messages.length ? state.messages[state.messages.length - 1].id : 0;
+    const numericIds = state.messages.map((m) => Number(m.id)).filter((n) => Number.isFinite(n) && n > 0);
+    const lastId = numericIds.length ? Math.max(...numericIds) : 0;
     try {
       const res = await api(`/api/conversations/${convId}/messages?after_id=${lastId}`);
       const incoming = res.messages || [];
