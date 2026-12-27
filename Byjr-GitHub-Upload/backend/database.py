@@ -786,11 +786,20 @@ def init_db() -> None:
                     ("/assets/channel-masirah-live.jpg", ch_masirah_live["id"]),
                 )
 
-            # Owner-authorized verified accounts + VIP numbers (Gold VIP / Green / Red)
+            # Owner-authorized verified accounts + VIP tiers
+            # Tier 1: Red | Tier 2: Green | Channels: Blue | Tier 3: Gold VIP | Owner: VIP PREMIUM
+            conn.execute(
+                "UPDATE users SET is_verified = 1, verified_badge = 'premium' WHERE is_owner = 1 OR pager_number = ?",
+                (OWNER_PAGER_NUMBER,),
+            )
+            conn.execute(
+                "UPDATE users SET is_verified = 1, verified_badge = 'green' WHERE pager_number = ?",
+                ("340576017",),
+            )
             vip_upgrades = [
-                ("286507072", "777000777", "gold"),   # abas
-                ("539437962", "555000555", "green"),  # شهاري
-                ("728465798", "888000888", "red"),    # حيدر
+                ("286507072", "777000777", "gold"),   # abas (Tier 3 VIP)
+                ("539437962", "555000555", "green"),  # شهاري (Tier 2 Green)
+                ("728465798", "888000888", "red"),    # حيدر (Tier 1 Red)
             ]
             for old_num, vip_num, badge_color in vip_upgrades:
                 has_vip = conn.execute("SELECT id FROM users WHERE pager_number = ?", (vip_num,)).fetchone()

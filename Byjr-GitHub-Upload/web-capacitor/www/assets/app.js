@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-41';
+  const CLIENT_BUILD = '20261227-42';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -894,16 +894,19 @@
   function verifiedBadgeHtml(isVerified, badgeType = '') {
     if (!isVerified && !badgeType) return '';
     const t = String(badgeType || '').toLowerCase();
+    if (t === 'premium') {
+      return '<span class="verified-badge premium" title="توثيق خاص VIP PREMIUM">💎 VIP PREMIUM</span>';
+    }
     if (t === 'gold') {
-      return '<span class="verified-badge gold" title="توثيق ذهبي VIP • أولوية التحديثات المبكرة">✓</span>';
+      return '<span class="verified-badge gold" title="المستوى الثالث • توثيق ذهبي VIP">✓</span>';
     }
     if (t === 'green') {
-      return '<span class="verified-badge green" title="حساب موثّق بالشارة الخضراء">✓</span>';
+      return '<span class="verified-badge green" title="المستوى الثاني • توثيق أخضر">✓</span>';
     }
     if (t === 'red') {
-      return '<span class="verified-badge red" title="حساب موثّق بالشارة الحمراء">✓</span>';
+      return '<span class="verified-badge red" title="المستوى الأول • توثيق أحمر">✓</span>';
     }
-    return '<span class="verified-badge" title="حساب رسمي موثق">✓</span>';
+    return '<span class="verified-badge" title="قناة رسمية موثقة">✓</span>';
   }
 
   async function shareMyNumber() {
@@ -2096,18 +2099,20 @@
     if (msg.content) {
       const txt = isE2EEEnvelope ? '' : msg.content;
       bodyHtml += `<div class="msg-text-body">${linkifyText(txt)}</div>`;
-      const apkMatch = txt.match(/https?:\/\/[^\s<]+\.apk/i);
+      const apkMatch = (msg.media_url && msg.media_url.toLowerCase().includes('.apk'))
+        ? [mediaFullUrl(msg.media_url)]
+        : txt.match(/https?:\/\/[^\s<]+\.apk/i);
       if (apkMatch) {
         const apkUrl = apkMatch[0];
         bodyHtml += `
-          <a href="${escapeHtml(apkUrl)}" download="Byjr-Pager.apk" target="_blank" rel="noopener" onclick="event.stopPropagation();"
-             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:14px;background:rgba(14,165,255,0.16);border:1px solid rgba(56,189,248,0.45);text-decoration:none;color:#fff;">
-            <span style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#29b6ff,#0284c7);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📦</span>
+          <a href="${escapeHtml(apkUrl)}" download="Byjr-Pager.apk" target="_blank" rel="noopener" class="apk-file-card" onclick="event.stopPropagation(); if(window.ByjrNative && window.ByjrNative.downloadFile){ event.preventDefault(); window.ByjrNative.downloadFile('${escapeHtml(apkUrl)}', 'Byjr-Pager.apk'); }"
+             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:14px;background:rgba(14,165,255,0.18);border:1.5px solid rgba(56,189,248,0.55);text-decoration:none;color:#fff;">
+            <span style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#29b6ff,#0284c7);display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0;">📦</span>
             <div style="flex:1;min-width:0;">
               <div style="font-weight:800;font-size:13.5px;color:#fff;">Byjr-Pager.apk</div>
-              <div style="font-size:11.5px;color:#bae6fd;">6.9 MB • اضغط لتنزيل وتحديث الشعار الخارجي</div>
+              <div style="font-size:11.5px;color:#bae6fd;">6.9 MB • ملف تحديث الشعار والاسم الخارجي (Byjr)</div>
             </div>
-            <span style="font-size:18px;">⬇️</span>
+            <span style="font-size:19px;">⬇️</span>
           </a>`;
       }
     }
@@ -4216,21 +4221,30 @@
     const bcBtn = $('ownerBroadcastSettingBtn');
     if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
 
-    // VIP Tier Glowing Avatar & Exclusive Perks Control Card (Red / Green / Gold)
+    // VIP Tier Glowing Avatar & Exclusive Perks Control Card (VIP PREMIUM / Gold / Green / Red)
     const sa = $('settingsAvatar');
     if (sa) {
-      sa.classList.remove('avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
+      sa.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
       const vb = String(state.user.verified_badge || '').toLowerCase();
-      if (vb === 'gold' || state.user.is_owner) sa.classList.add('avatar-vip-gold');
+      if (vb === 'premium' || state.user.is_owner) sa.classList.add('avatar-vip-premium');
+      else if (vb === 'gold') sa.classList.add('avatar-vip-gold');
       else if (vb === 'green') sa.classList.add('avatar-vip-green');
       else if (vb === 'red') sa.classList.add('avatar-vip-red');
     }
     const oldVip = document.getElementById('vipPerksBannerCard');
     if (oldVip) oldVip.remove();
-    const tier = state.user.is_owner ? 'gold' : String(state.user.verified_badge || '').toLowerCase();
-    if (tier === 'gold' || tier === 'green' || tier === 'red') {
-      const tierLabel = tier === 'gold' ? '👑 التوثيق الذهبي VIP (300 MB)' : tier === 'green' ? '💚 التوثيق الأخضر (200 MB)' : '❤️ التوثيق الأحمر (150 MB)';
-      const tierSub = tier === 'gold'
+    const tier = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
+    if (tier === 'premium' || tier === 'gold' || tier === 'green' || tier === 'red') {
+      const tierLabel = tier === 'premium'
+        ? '💎 التوثيق الخاص VIP PREMIUM (500 MB)'
+        : tier === 'gold'
+        ? '👑 المستوى الثالث VIP الذهبي (300 MB)'
+        : tier === 'green'
+        ? '💚 المستوى الثاني الأخضر (200 MB)'
+        : '❤️ المستوى الأول الأحمر (150 MB)';
+      const tierSub = tier === 'premium'
+        ? 'صلاحيات المالك الكاملة + 500 MB + أولوية قصوى + جميع مميزات VIP'
+        : tier === 'gold'
         ? 'تحديثات مبكرة قبل الجميع + تخفّي + رد تلقائي + ثيمات VIP'
         : tier === 'green'
         ? 'التخفّي الذكي + الرد التلقائي + ثيمات VIP + تثبيت غير محدود'
@@ -4247,10 +4261,16 @@
 
   function openVipPerksModal(tier) {
     const s = state.user?.settings || {};
-    const canAdv = tier === 'gold' || tier === 'green';
-    const maxMb = tier === 'gold' ? 300 : tier === 'green' ? 200 : 150;
+    const canAdv = tier === 'premium' || tier === 'gold' || tier === 'green';
+    const maxMb = tier === 'premium' ? 500 : tier === 'gold' ? 300 : tier === 'green' ? 200 : 150;
     const maxPins = canAdv ? 'غير محدود' : '5 محادثات';
-    const title = tier === 'gold' ? '👑 مميزات التوثيق الذهبي VIP' : tier === 'green' ? '💚 مميزات التوثيق الأخضر' : '❤️ مميزات التوثيق الأحمر';
+    const title = tier === 'premium'
+      ? '💎 مميزات التوثيق الخاص VIP PREMIUM'
+      : tier === 'gold'
+      ? '👑 المستوى الثالث — التوثيق الذهبي VIP'
+      : tier === 'green'
+      ? '💚 المستوى الثاني — التوثيق الأخضر'
+      : '❤️ المستوى الأول — التوثيق الأحمر';
     openModal(
       title,
       `

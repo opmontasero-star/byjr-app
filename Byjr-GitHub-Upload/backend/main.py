@@ -421,15 +421,17 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
 def get_user_vip_tier(user_row) -> str:
     keys = user_row.keys() if hasattr(user_row, "keys") else []
     if "is_owner" in keys and user_row["is_owner"]:
-        return "gold"
+        return "premium"
     b = (user_row["verified_badge"] or "").lower() if "verified_badge" in keys else ""
-    if b in {"gold", "green", "red"}:
+    if b in {"premium", "gold", "green", "red"}:
         return b
     return "standard"
 
 
 def get_tier_limits(user_row) -> dict[str, Any]:
     tier = get_user_vip_tier(user_row)
+    if tier == "premium":
+        return {"tier": "premium", "max_upload_mb": 500, "max_pins": 999, "story_viewers": True, "stealth": True, "auto_reply": True, "early_access": True}
     if tier == "gold":
         return {"tier": "gold", "max_upload_mb": 300, "max_pins": 999, "story_viewers": True, "stealth": True, "auto_reply": True, "early_access": True}
     if tier == "green":
@@ -775,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-41"
+APP_BUILD = "20261227-42"
 
 
 @app.get("/api/health")
