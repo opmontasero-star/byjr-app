@@ -798,7 +798,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean downloadFile(String url, String fileName) {
-            return enqueueAndroidDownload(url, fileName, "audio/mpeg");
+            return enqueueAndroidDownload(url, fileName, "");
         }
 
         @JavascriptInterface
@@ -912,19 +912,48 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private boolean enqueueAndroidDownload(String url, String fileName, String mimeType) {
         try {
             if (url == null || !url.startsWith("http")) return false;
             String cleanName = (fileName != null && !fileName.trim().isEmpty())
                 ? fileName.replaceAll("[\\\\/:*?\"<>|]+", "_").trim()
                 : URLUtil.guessFileName(url, null, mimeType);
-            if (cleanName.isEmpty()) cleanName = "Byjr-Download.mp3";
+            if (cleanName.isEmpty()) cleanName = "Byjr-File";
+            String low = cleanName.toLowerCase();
+            String urlLow = url.toLowerCase();
+            String resolvedMime = (mimeType != null && !mimeType.isEmpty() && !mimeType.equals("application/octet-stream")) ? mimeType : "";
+            String targetDir = Environment.DIRECTORY_DOWNLOADS;
+            if (low.endsWith(".mp4") || low.endsWith(".webm") || low.endsWith(".mov") || urlLow.contains(".mp4")) {
+                resolvedMime = "video/mp4";
+                targetDir = Environment.DIRECTORY_MOVIES;
+                if (!low.endsWith(".mp4") && !low.endsWith(".webm")) cleanName += ".mp4";
+            } else if (low.endsWith(".mp3") || low.endsWith(".m4a") || low.endsWith(".ogg") || low.endsWith(".wav") || urlLow.contains(".mp3")) {
+                resolvedMime = "audio/mpeg";
+                targetDir = Environment.DIRECTORY_MUSIC;
+                if (!low.endsWith(".mp3") && !low.endsWith(".m4a") && !low.endsWith(".ogg")) cleanName += ".mp3";
+            } else if (low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png") || low.endsWith(".webp")) {
+                resolvedMime = low.endsWith(".png") ? "image/png" : "image/jpeg";
+                targetDir = Environment.DIRECTORY_PICTURES;
+            } else if (low.endsWith(".apk") || urlLow.contains(".apk")) {
+                resolvedMime = "application/vnd.android.package-archive";
+                targetDir = Environment.DIRECTORY_DOWNLOADS;
+                if (!low.endsWith(".apk")) cleanName += ".apk";
+            }
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+            req.addRequestHeader("User-Agent", "Mozilla/5.0 Byjr-Android");
             req.setTitle(cleanName);
-            req.setDescription("تنزيل من تطبيق بيجر • Byjr");
-            if (mimeType != null && !mimeType.isEmpty()) req.setMimeType(mimeType);
+            req.setDescription("تنزيل من تطبيق Byjr");
+            if (!resolvedMime.isEmpty()) req.setMimeType(resolvedMime);
+            req.setAllowedOverMetered(true);
+            req.setAllowedOverRoaming(true);
+            try { req.allowScanningByMediaScanner(); } catch (Exception ignored) {}
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, cleanName);
+            try {
+                req.setDestinationInExternalPublicDir(targetDir, "Byjr/" + cleanName);
+            } catch (Exception e1) {
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, cleanName);
+            }
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm != null) {
                 dm.enqueue(req);

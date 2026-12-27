@@ -775,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-40"
+APP_BUILD = "20261227-41"
 
 
 @app.get("/api/health")
@@ -2682,6 +2682,35 @@ async def owner_send_account_cards(user: sqlite3.Row = Depends(current_user)):
                     {"event": "new_message", "conversation_id": conv_id, "message": payload_msg},
                 )
         return {"ok": True, "sent_count": sent}
+    finally:
+        conn.close()
+
+
+class PurgeBotReq(BaseModel):
+    contains: str
+
+
+@app.post("/api/owner/purge-bot-broadcast")
+def owner_purge_bot_broadcast(req: PurgeBotReq, user: sqlite3.Row = Depends(current_user)):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="Owner only")
+    needle = req.contains.strip()
+    if len(needle) < 4:
+        raise HTTPException(status_code=400, detail="Substring too short")
+    conn = get_conn()
+    try:
+        bot = conn.execute("SELECT id FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1", (BOT_PAGER_NUMBER,)).fetchone()
+        if not bot:
+            return {"ok": True, "deleted": 0}
+        rows = conn.execute("SELECT id, content FROM messages WHERE sender_id = ? ORDER BY id DESC LIMIT 200", (bot["id"],)).fetchall()
+        deleted = 0
+        for r in rows:
+            txt = decrypt_db_text(r["content"] or "")
+            if needle in txt:
+                conn.execute("DELETE FROM messages WHERE id = ?", (r["id"],))
+                deleted += 1
+        conn.commit()
+        return {"ok": True, "deleted": deleted}
     finally:
         conn.close()
 

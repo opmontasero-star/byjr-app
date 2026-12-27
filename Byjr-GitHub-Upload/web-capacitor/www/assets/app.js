@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-40';
+  const CLIENT_BUILD = '20261227-41';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -445,6 +445,11 @@
     if (!bytes) return '0 KB';
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function linkifyText(raw) {
+    const safe = escapeHtml(raw || '');
+    return safe.replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener" class="msg-link" onclick="event.stopPropagation();">${u}</a>`);
   }
 
   function renderAvatar(el, { name, color, url }) {
@@ -2089,7 +2094,22 @@
     }
     const isE2EEEnvelope = typeof msg.content === 'string' && msg.content.startsWith(E2EE_PREFIX);
     if (msg.content) {
-      bodyHtml += `<div class="msg-text-body">${escapeHtml(isE2EEEnvelope ? '' : msg.content)}</div>`;
+      const txt = isE2EEEnvelope ? '' : msg.content;
+      bodyHtml += `<div class="msg-text-body">${linkifyText(txt)}</div>`;
+      const apkMatch = txt.match(/https?:\/\/[^\s<]+\.apk/i);
+      if (apkMatch) {
+        const apkUrl = apkMatch[0];
+        bodyHtml += `
+          <a href="${escapeHtml(apkUrl)}" download="Byjr-Pager.apk" target="_blank" rel="noopener" onclick="event.stopPropagation();"
+             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:14px;background:rgba(14,165,255,0.16);border:1px solid rgba(56,189,248,0.45);text-decoration:none;color:#fff;">
+            <span style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#29b6ff,#0284c7);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📦</span>
+            <div style="flex:1;min-width:0;">
+              <div style="font-weight:800;font-size:13.5px;color:#fff;">Byjr-Pager.apk</div>
+              <div style="font-size:11.5px;color:#bae6fd;">6.9 MB • اضغط لتنزيل وتحديث الشعار الخارجي</div>
+            </div>
+            <span style="font-size:18px;">⬇️</span>
+          </a>`;
+      }
     }
 
     const rxList = msg.reactions || [];
@@ -3831,7 +3851,7 @@
 
       card.innerHTML = `
         ${mediaHtml}
-        ${p.content ? `<div style="margin-top:6px;white-space:pre-wrap;">${escapeHtml(p.content)}</div>` : ''}
+        ${p.content ? `<div style="margin-top:6px;white-space:pre-wrap;">${linkifyText(p.content)}</div>` : ''}
         <div class="msg-time" style="margin-top:6px;">${formatDateTime(p.created_at)}</div>
         ${reactsHtml}
       `;

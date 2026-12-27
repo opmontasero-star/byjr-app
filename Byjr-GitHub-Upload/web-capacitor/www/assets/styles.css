@@ -3602,3 +3602,12 @@ img {
   background-position: center !important;
   background-repeat: no-repeat !important;
 }
+.msg-link {
+  color: #38bdf8 !important;
+  text-decoration: underline !important;
+  word-break: break-all;
+  font-weight: 700;
+}
+.msg-row.mine .msg-link {
+  color: #e0f2fe !important;
+}
