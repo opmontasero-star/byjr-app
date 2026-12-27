@@ -775,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-32"
+APP_BUILD = "20261227-33"
 
 
 @app.get("/api/health")
@@ -4344,7 +4344,8 @@ def _sync_x_external_feeds_once() -> int:
                 with urllib.request.urlopen(req, timeout=12) as resp:
                     xml_bytes = resp.read()
                 root = _ET.fromstring(xml_bytes)
-                items = root.findall(".//item")[:4]
+                max_per_src = 2 if cat == "news" else 5
+                items = root.findall(".//item")[:max_per_src]
                 for item in items:
                     title = _strip_html_clean(item.findtext("title") or "")
                     raw_desc = item.findtext("description") or ""
@@ -4402,7 +4403,7 @@ def _sync_x_external_feeds_once() -> int:
                 FROM channel_posts cp
                 JOIN channels c ON c.id = cp.channel_id
                 ORDER BY cp.id DESC
-                LIMIT 60
+                LIMIT 120
                 """
             ).fetchall()
             for cr in ch_rows:
@@ -4467,13 +4468,13 @@ def _sync_x_external_feeds_once() -> int:
 
 
 async def _x_external_feeds_sync_loop():
-    await asyncio.sleep(10)
+    await asyncio.sleep(8)
     while True:
         try:
             await asyncio.to_thread(_sync_x_external_feeds_once)
         except Exception:
             pass
-        await asyncio.sleep(300)
+        await asyncio.sleep(120)
 
 
 def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) -> dict:
@@ -4620,8 +4621,26 @@ def get_x_feed(
         )
 
         if is_smart_for_you:
-            pool_sql = f"SELECT * FROM x_posts WHERE {' AND '.join(where)} ORDER BY created_at DESC, id DESC LIMIT 160"
-            pool_rows = conn.execute(pool_sql, tuple(params)).fetchall()
+            # Build a BALANCED multi-category pool (so News never dominates over Channels, Tech, Sports, Science, Variety, Users!)
+            pool_rows = []
+            seen_ids = set()
+            cat_quotas = [
+                ("author_id > 0", (), 30),
+                ("ext_category = ?", ("channels",), 36),
+                ("ext_category = ?", ("tech",), 24),
+                ("ext_category = ?", ("sports",), 24),
+                ("ext_category = ?", ("science",), 20),
+                ("ext_category = ?", ("economy",), 20),
+                ("ext_category = ?", ("general",), 24),
+                ("ext_category = ?", ("news",), 18),
+            ]
+            for cond, cparams, lim in cat_quotas:
+                q_sql = f"SELECT * FROM x_posts WHERE reply_to_id IS NULL AND {cond} ORDER BY created_at DESC, id DESC LIMIT ?"
+                for r in conn.execute(q_sql, cparams + (lim,)).fetchall():
+                    if r["id"] not in seen_ids:
+                        seen_ids.add(r["id"])
+                        pool_rows.append(r)
+
             int_rows = conn.execute(
                 "SELECT key_type, key_value, score FROM x_user_interests WHERE user_id = ?",
                 (user["id"],),
@@ -4629,23 +4648,26 @@ def get_x_feed(
             cat_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "cat"}
             kw_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "kw"}
 
+            # Per-account unique RNG seeded by user_id + 10-min window so EVERY account gets a distinct feed!
+            rng = _random.Random(f"byjr-x-{user['id']}-{int(time.time() // 600)}")
             scored = []
-            for idx, r in enumerate(pool_rows):
-                score = max(0.0, 18.0 - idx * 0.1)
+            for r in pool_rows:
                 cat = r["ext_category"] or "general"
-                score += min(28.0, cat_scores.get(cat, 0.0) * 1.6)
+                score = 8.0
+                score += min(30.0, cat_scores.get(cat, 0.0) * 1.8)
                 txt_low = (r["content"] or "").lower()
                 kw_hit = 0.0
                 for kw, sc in kw_scores.items():
                     if kw in txt_low:
-                        kw_hit += min(12.0, sc * 1.4)
-                score += min(32.0, kw_hit)
+                        kw_hit += min(14.0, sc * 1.5)
+                score += min(34.0, kw_hit)
                 if r["author_id"] and r["author_id"] > 0:
-                    score += 6.0  # Slight boost for Byjr community posts
+                    score += 7.0
+                if cat == "channels":
+                    score += 5.0
                 if r["media_url"]:
-                    score += 3.0  # Visual HD posts
-                # Controlled random discovery jitter so every refresh feels fresh & diverse
-                score += _random.uniform(0.0, 16.0)
+                    score += 3.5
+                score += rng.uniform(0.0, 26.0)
                 scored.append((score, r))
 
             scored.sort(key=lambda x: x[0], reverse=True)
