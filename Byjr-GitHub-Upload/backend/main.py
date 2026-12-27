@@ -3729,8 +3729,10 @@ def stream_channel_audio(
     range_header: Optional[str] = Header(default=None, alias="Range"),
 ):
     """Streams or downloads GitHub Release MP3 audio with Content-Type: audio/mpeg & HTTP Range support."""
-    if not re.fullmatch(r"[A-Za-z0-9._-]+\.mp3", asset_name):
+    if not re.fullmatch(r"[A-Za-z0-9._-]+\.(mp3|mp4)", asset_name):
         raise HTTPException(status_code=400, detail="اسم ملف غير صالح")
+    is_mp4 = asset_name.lower().endswith(".mp4")
+    media_mime = "video/mp4" if is_mp4 else "audio/mpeg"
 
     cdn_url = f"https://github.com/opmontasero-star/byjr-app/releases/download/zawamel-v1/{asset_name}"
     req_headers = {"User-Agent": "Byjr-Audio-Player"}
@@ -3746,7 +3748,7 @@ def stream_channel_audio(
 
     status_code = getattr(upstream, "status", 200)
     resp_headers = {
-        "Content-Type": "audio/mpeg",
+        "Content-Type": media_mime,
         "Accept-Ranges": "bytes",
         "Cache-Control": "public, max-age=86400",
     }
@@ -3771,7 +3773,7 @@ def stream_channel_audio(
         finally:
             upstream.close()
 
-    return StreamingResponse(iter_chunks(), status_code=status_code, media_type="audio/mpeg", headers=resp_headers)
+    return StreamingResponse(iter_chunks(), status_code=status_code, media_type=media_mime, headers=resp_headers)
 
 
 @app.get("/download/Byjr-Windows.bat")
