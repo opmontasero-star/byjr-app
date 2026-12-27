@@ -3414,3 +3414,43 @@ body {
     box-shadow: 0 0 32px rgba(56, 189, 248, 0.72);
   }
 }
+
+/* ==========================================================================
+   CLASSIC SMOOTH DESKTOP POLISH & SLEEK THIN SCROLLBARS (Build 31)
+   ========================================================================== */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.25) transparent;
+}
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.25);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.48);
+}
+
+@media (min-width: 900px) {
+  .app-shell,
+  html[dir="ltr"] .app-shell {
+    background: #06122e !important;
+    background-image: none !important;
+  }
+  .tab-container,
+  .tab-panel {
+    background: transparent !important;
+    background-image: none !important;
+  }
+  .list-item {
+    padding: 11px 12px !important;
+    margin: 3px 10px !important;
+    border-radius: 13px !important;
+  }
+}

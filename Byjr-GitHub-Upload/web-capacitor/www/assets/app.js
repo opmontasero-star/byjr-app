@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-30';
+  const CLIENT_BUILD = '20261227-31';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -3226,10 +3226,11 @@
 
   async function downloadMediaToDevice(rawUrl, fileName, label = 'الملف', btnEl = null, expectedBytes = 0) {
     const baseFull = rawUrl.startsWith('http') ? rawUrl : `${apiBase()}${rawUrl}`;
-    const dlUrl = baseFull.includes('/api/tg/media/')
-      ? (baseFull + (baseFull.includes('?') ? '&' : '?') + 'download=1')
-      : baseFull;
     const safeName = (fileName || 'Byjr-File').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Byjr-File';
+    const needsDlParam = baseFull.includes('/api/tg/media/') || baseFull.includes('/api/audio/') || baseFull.includes('/uploads/');
+    const dlUrl = needsDlParam
+      ? (baseFull + (baseFull.includes('?') ? '&' : '?') + `download=1&name=${encodeURIComponent(safeName)}`)
+      : baseFull;
 
     // Cancel active download if clicked again while downloading (Telegram-style ✕)
     if (btnEl && activeDownloads.has(btnEl)) {
@@ -3301,6 +3302,23 @@
           showToast(`✅ تم حفظ «${label}» في مجلد التنزيلات`);
           return;
         }
+      } catch {}
+    }
+    // 2.5) Android WebView fallback (WebView ignores blob: <a download>, so use real HTTP Content-Disposition: attachment!)
+    const isAndroidWV = /Android/i.test(navigator.userAgent || '') && (/; wv\)/i.test(navigator.userAgent || '') || !!window.Capacitor || !!window.ByjrNative);
+    if (isAndroidWV) {
+      setProgressUI(45, 0, expectedBytes);
+      try {
+        const a = document.createElement('a');
+        a.href = dlUrl;
+        a.download = safeName;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => setSavedUI(), 1200);
+        showToast(`⬇️ بدأ تنزيل «${label}» مباشرة إلى جهازك (التنزيلات / المعرض)`);
+        return;
       } catch {}
     }
     // 3) Streaming fetch with real Telegram-style circular progress ring -> real Blob save!
@@ -3770,7 +3788,7 @@
         const fullV = mediaFullUrl(p.media_url);
         const vidName = `${(p.title || 'Byjr-Video-' + p.id).replace(/[\\/:*?"<>|]+/g, '').trim()}.mp4`;
         mediaHtml = `
-          <video src="${fullV}" class="msg-media-video" controls playsinline></video>
+          <video data-lazy-src="${escapeHtml(fullV)}#t=0.5" class="msg-media-video" controls playsinline preload="none" style="background:#030b1e;min-height:190px;"></video>
           <div>${buildTgDownloadBtnHtml(fullV, vidName, 'تنزيل الفيديو', p.media_size)}</div>
         `;
       } else if (p.title) {
@@ -3820,6 +3838,33 @@
           }
         });
       });
+
+      // Lazy-load channel video first frame ONLY when scrolled into view (prevents 20x 18MB freeze!)
+      const lazyVid = card.querySelector('video[data-lazy-src]');
+      if (lazyVid) {
+        const activateVid = () => {
+          if (lazyVid.dataset.loaded) return;
+          lazyVid.dataset.loaded = '1';
+          lazyVid.preload = 'metadata';
+          lazyVid.src = lazyVid.dataset.lazySrc;
+        };
+        if (typeof IntersectionObserver !== 'undefined') {
+          if (!window._chVidObs) {
+            window._chVidObs = new IntersectionObserver((entries) => {
+              entries.forEach((en) => {
+                if (en.isIntersecting && en.target._activateVid) {
+                  en.target._activateVid();
+                  window._chVidObs.unobserve(en.target);
+                }
+              });
+            }, { rootMargin: '250px 0px' });
+          }
+          lazyVid._activateVid = activateVid;
+          window._chVidObs.observe(lazyVid);
+        } else {
+          activateVid();
+        }
+      }
 
       card.querySelectorAll('.ch-media-dl-btn').forEach((dlBtn) => {
         dlBtn.onclick = (e) => {
@@ -7203,9 +7248,11 @@
         </div>
         ${post.content ? `<div class="x-card-body">${formatXContent(post.content)}</div>` : ''}
         ${mediaUrl ? `
-          <div class="x-card-media">
+          <div class="x-card-media" style="${post.media_type === 'audio' ? 'background:rgba(14,165,255,0.1);padding:10px;' : ''}">
             ${post.media_type === 'video'
-              ? `<video src="${escapeHtml(mediaUrl)}" controls playsinline preload="metadata"></video>`
+              ? `<video src="${escapeHtml(mediaUrl)}#t=0.5" controls playsinline preload="metadata"></video>`
+              : post.media_type === 'audio'
+              ? `<audio src="${escapeHtml(mediaUrl)}" controls preload="none" style="width:100%;"></audio>`
               : `<img src="${escapeHtml(mediaUrl)}" loading="lazy" alt="post media" />`}
           </div>
         ` : ''}

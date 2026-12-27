@@ -108,7 +108,7 @@ def _persist_upload_blob(fname: str, raw: bytes, content_type: str = "") -> None
 
 
 @app.get("/uploads/{fname}")
-def serve_uploaded_media(fname: str, request: Request):
+def serve_uploaded_media(fname: str, request: Request, download: int = Query(default=0), name: str = Query(default="")):
     """Serve uploaded photos/videos/voice notes with proper MIME type + HTTP 206 Range seeking + PostgreSQL persistence."""
     if not re.fullmatch(r"[A-Za-z0-9._-]+", fname):
         raise HTTPException(status_code=400, detail="Invalid filename")
@@ -155,6 +155,12 @@ def serve_uploaded_media(fname: str, request: Request):
         "Accept-Ranges": "bytes",
         "Cache-Control": "public, max-age=86400",
     }
+    if download:
+        clean_dl = re.sub(r'[\\/:*?"<>|]+', "", (name or fname).strip()) or fname
+        encoded_dl = urllib.parse.quote(clean_dl)
+        headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded_dl}"
+        headers["Content-Length"] = str(total)
+        return StreamingResponse(iter([raw]), status_code=200, media_type=mime, headers=headers)
     if range_hdr.startswith("bytes=") and total > 0:
         parts = range_hdr[6:].split("-", 1)
         start = int(parts[0]) if parts[0].isdigit() else 0
@@ -769,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-30"
+APP_BUILD = "20261227-31"
 
 
 @app.get("/api/health")
@@ -4168,9 +4174,10 @@ def stream_channel_audio(
         "Cache-Control": "public, max-age=86400",
     }
     if download:
-        clean_title = re.sub(r'[\\/:*?"<>|]+', "", (name or asset_name.replace(".mp3", "")).strip()) or "Byjr-Audio"
-        if not clean_title.lower().endswith(".mp3"):
-            clean_title += ".mp3"
+        want_ext = ".mp4" if is_mp4 else ".mp3"
+        clean_title = re.sub(r'[\\/:*?"<>|]+', "", (name or asset_name.replace(want_ext, "")).strip()) or "Byjr-Media"
+        if not clean_title.lower().endswith(want_ext):
+            clean_title += want_ext
         encoded = urllib.parse.quote(clean_title)
         resp_headers["Content-Disposition"] = f"attachment; filename=\"{asset_name}\"; filename*=UTF-8''{encoded}"
     for h in ("Content-Length", "Content-Range"):
@@ -4348,7 +4355,7 @@ def _sync_x_external_feeds_once() -> int:
                 with urllib.request.urlopen(req, timeout=12) as resp:
                     xml_bytes = resp.read()
                 root = _ET.fromstring(xml_bytes)
-                items = root.findall(".//item")[:8]
+                items = root.findall(".//item")[:4]
                 for item in items:
                     title = _strip_html_clean(item.findtext("title") or "")
                     raw_desc = item.findtext("description") or ""
@@ -4397,6 +4404,63 @@ def _sync_x_external_feeds_once() -> int:
                 conn.commit()
             except Exception:
                 continue
+        # Also mirror posts from ALL existing Byjr channels (Zawamel, Rijal Allah, Military Media, Almasirah, user channels!)
+        try:
+            ch_rows = conn.execute(
+                """
+                SELECT cp.id, cp.content, cp.media_url, cp.media_type, cp.created_at,
+                       c.title AS ch_title, c.avatar_url AS ch_avatar, c.avatar_color AS ch_color
+                FROM channel_posts cp
+                JOIN channels c ON c.id = cp.channel_id
+                ORDER BY cp.id DESC
+                LIMIT 60
+                """
+            ).fetchall()
+            for cr in ch_rows:
+                cguid = f"byjr_ch:{cr['id']}"
+                if conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (cguid,)).fetchone():
+                    continue
+                body = (cr["content"] or "").strip()
+                murl = (cr["media_url"] or "").strip()
+                mtype = (cr["media_type"] or "").strip()
+                if not body and not murl:
+                    continue
+                if not mtype and murl:
+                    low = murl.lower()
+                    if low.endswith(".mp4") or low.endswith(".webm") or low.endswith(".mov"):
+                        mtype = "video"
+                    elif low.endswith(".mp3") or low.endswith(".m4a") or low.endswith(".ogg"):
+                        mtype = "audio"
+                    else:
+                        mtype = "image"
+                ch_tag = "#" + re.sub(r"\s+", "_", (cr["ch_title"] or "قنوات_بيجر").strip())[:24]
+                if ch_tag not in body:
+                    body = f"{body}\n{ch_tag}".strip()
+                conn.execute(
+                    """
+                    INSERT INTO x_posts (
+                        author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                        ext_category, ext_guid, ext_link, content, media_url, media_type,
+                        reply_to_id, repost_of_id, views_count, created_at
+                    )
+                    VALUES (0, 'byjr_channel', ?, ?, ?, 'channels', ?, '', ?, ?, ?, NULL, NULL, ?, ?)
+                    """,
+                    (
+                        cr["ch_title"] or "قناة بيجر",
+                        f"@{re.sub(r'[^A-Za-z0-9_]', '', cr['ch_title'] or '') or 'byjr_ch'}",
+                        cr["ch_color"] or "#0ea5ff",
+                        cguid,
+                        body[:900],
+                        murl,
+                        mtype,
+                        secrets.randbelow(40) + 15,
+                        cr["created_at"] or utc_now(),
+                    ),
+                )
+                inserted += 1
+            conn.commit()
+        except Exception:
+            pass
         # Keep external feed table fast (keep newest 450 external items)
         try:
             old_rows = conn.execute(
@@ -4519,7 +4583,7 @@ def get_x_feed(
         if hashtag.strip():
             _record_x_interest(conn, user["id"], "", hashtag.strip(), 2.5)
             conn.commit()
-        if category in {"news", "tech", "sports", "economy", "science", "general"}:
+        if category in {"news", "tech", "sports", "economy", "science", "channels", "general"}:
             _record_x_interest(conn, user["id"], category, "", 0.8)
             conn.commit()
 
@@ -4541,7 +4605,7 @@ def get_x_feed(
             params.append(author_id)
         elif category == "users":
             where.append("author_id > 0")
-        elif category in {"news", "tech", "sports", "economy", "science", "general"}:
+        elif category in {"news", "tech", "sports", "economy", "science", "channels", "general"}:
             where.append("ext_category = ?")
             params.append(category)
 
