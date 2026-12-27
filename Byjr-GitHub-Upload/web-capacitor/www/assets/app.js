@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-10';
+  const CLIENT_BUILD = '20261227-11';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -2390,18 +2390,6 @@
 
       if (state.activeConv.is_nearby || isOfflineNow) {
         sendNearbyTextMessage(peerPager || String(state.activeConv.id), content, state.activeConv.id);
-        if (!state.activeConv.is_nearby && Number(state.activeConv.id) > 0) {
-          let queuedContent = content;
-          const canE2EE =
-            state.activeConv.type === 'direct' &&
-            state.activeConv.peer &&
-            !state.activeConv.peer.is_bot &&
-            !!state.activeConv.peer.e2ee_public_key;
-          if (canE2EE) {
-            try { queuedContent = await e2eeEncryptText(content, state.activeConv.peer.e2ee_public_key); } catch {}
-          }
-          _queueOfflineOutbox(state.activeConv.id, queuedContent, state.replyToMsg ? state.replyToMsg.id : null);
-        }
         return;
       }
 
@@ -3437,59 +3425,16 @@
     });
   }
 
-  function _queueOfflineOutbox(convId, content, replyId) {
-    if (!convId || !content) return;
-    try {
-      const q = JSON.parse(localStorage.getItem('byjr_offline_outbox_v1') || '[]');
-      q.push({ convId: Number(convId), content, replyId: replyId || null, ts: Date.now() });
-      localStorage.setItem('byjr_offline_outbox_v1', JSON.stringify(q.slice(-100)));
-    } catch {}
-  }
-
-  async function flushOfflineOutbox() {
-    if (!state.token || !navigator.onLine || state.isOfflineShell) return;
-    let q = [];
-    try { q = JSON.parse(localStorage.getItem('byjr_offline_outbox_v1') || '[]'); } catch { q = []; }
-    if (!q.length) return;
-    const remaining = [];
-    for (const item of q) {
-      try {
-        await api(`/api/conversations/${item.convId}/messages`, {
-          method: 'POST',
-          body: JSON.stringify({ content: item.content, reply_to_id: item.replyId }),
-        });
-      } catch {
-        remaining.push(item);
-      }
-    }
-    try { localStorage.setItem('byjr_offline_outbox_v1', JSON.stringify(remaining)); } catch {}
-    if (remaining.length < q.length) {
-      loadConversations().catch(() => {});
-      if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
-    }
-  }
-
   async function loadChannelPosts(channelId) {
     const box = $('channelPostsContainer');
     box.innerHTML = '<div class="empty-state"><p>جاري تحميل منشورات القناة...</p></div>';
     state.channelRenderLimit = 25;
     if ($('channelSearchInput')) $('channelSearchInput').value = '';
     try {
-      if (!navigator.onLine || state.isOfflineShell) throw new Error('offline');
       const res = await api(`/api/channels/${channelId}/posts`);
       state.channelPosts = res.posts || [];
-      try { localStorage.setItem(`byjr_cache_ch_posts_${channelId}`, JSON.stringify(state.channelPosts.slice(-180))); } catch {}
       renderChannelPosts(channelId);
-    } catch {
-      try {
-        const cached = JSON.parse(localStorage.getItem(`byjr_cache_ch_posts_${channelId}`) || '[]');
-        state.channelPosts = cached;
-        renderChannelPosts(channelId);
-      } catch {
-        state.channelPosts = [];
-        renderChannelPosts(channelId);
-      }
-    }
+    } catch (err) { showToast(err.message); }
   }
 
   function renderChannelPosts(channelId, scrollToBottom = true) {
@@ -6152,7 +6097,6 @@
         renderConversations();
         if (state.token) {
           connectWebSocket();
-          flushOfflineOutbox();
           if (state.activeConv && !state.activeConv.is_nearby) syncNewMessagesIncremental();
         }
       }
