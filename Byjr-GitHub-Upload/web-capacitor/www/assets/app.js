@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-33';
+  const CLIENT_BUILD = '20261227-34';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -7061,9 +7061,9 @@
 
     if ($('xRefreshBtn')) {
       $('xRefreshBtn').onclick = async () => {
-        showToast('🔄 جاري تحديث أحدث المنشورات والأخبار...');
+        showToast('🔄 جاري تحديث أحدث المنشورات...');
         try { await api('/api/x/sync', { method: 'POST' }); } catch {}
-        await loadXFeed(true);
+        await loadXFeed(true, true);
         showToast('تم تحديث المنشورات ✓');
       };
     }
@@ -7131,6 +7131,54 @@
     if ($('xLoadMoreBtn')) {
       $('xLoadMoreBtn').onclick = () => loadXFeed(false);
     }
+
+    // Native Pull-to-Refresh gesture (سحب بالإصبع للأسفل في تبويب المنشورات)
+    const tabXEl = $('tabX');
+    const pullBar = $('xPullRefreshBar');
+    if (tabXEl && pullBar) {
+      let startY = 0;
+      let pulling = false;
+      let triggered = false;
+      tabXEl.addEventListener('touchstart', (e) => {
+        if (tabXEl.scrollTop <= 2 && e.touches.length === 1) {
+          startY = e.touches[0].clientY;
+          pulling = true;
+          triggered = false;
+        } else {
+          pulling = false;
+        }
+      }, { passive: true });
+      tabXEl.addEventListener('touchmove', (e) => {
+        if (!pulling || e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - startY;
+        if (dy > 18 && tabXEl.scrollTop <= 2) {
+          pullBar.classList.add('visible');
+          if (dy >= 68) {
+            triggered = true;
+            pullBar.textContent = '🔄 اترك للتحديث وجلب منشورات جديدة...';
+          } else {
+            triggered = false;
+            pullBar.textContent = '↓ اسحب للأسفل لتحديث المنشورات';
+          }
+        }
+      }, { passive: true });
+      tabXEl.addEventListener('touchend', async () => {
+        if (!pulling) return;
+        pulling = false;
+        if (triggered) {
+          pullBar.textContent = '⏳ جاري تحديث المنشورات...';
+          try { await api('/api/x/sync', { method: 'POST' }); } catch {}
+          await loadXFeed(true, true);
+          pullBar.textContent = '✓ تم التحديث';
+          setTimeout(() => {
+            pullBar.classList.remove('visible');
+            pullBar.textContent = '↓ اسحب للأسفل لتحديث المنشورات';
+          }, 550);
+        } else {
+          pullBar.classList.remove('visible');
+        }
+      });
+    }
   }
 
   function updateXFilterBar() {
@@ -7147,17 +7195,21 @@
     }
   }
 
-  async function loadXFeed(reset = true) {
+  async function loadXFeed(reset = true, freshSeed = false) {
     if (state.user && $('xComposerAvatar')) {
       renderAvatar($('xComposerAvatar'), { name: state.user.display_name, color: state.user.avatar_color, url: state.user.avatar_url });
     }
-    if (reset) xState.offset = 0;
+    if (reset) {
+      xState.offset = 0;
+      if (freshSeed || !xState.seed) xState.seed = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
     const params = new URLSearchParams({
       tab: xState.tab === 'trending' ? 'for_you' : xState.tab,
       category: xState.category,
       q: xState.q,
       hashtag: xState.hashtag,
       author_id: String(xState.authorId || 0),
+      seed: xState.seed || '',
       limit: '30',
       offset: String(xState.offset),
     });

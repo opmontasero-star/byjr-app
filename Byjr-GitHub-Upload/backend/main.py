@@ -775,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-33"
+APP_BUILD = "20261227-34"
 
 
 @app.get("/api/health")
@@ -4558,6 +4558,7 @@ def get_x_feed(
     q: str = "",
     hashtag: str = "",
     author_id: int = 0,
+    seed: str = "",
     limit: int = 35,
     offset: int = 0,
     user: sqlite3.Row = Depends(current_user),
@@ -4648,8 +4649,9 @@ def get_x_feed(
             cat_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "cat"}
             kw_scores = {r["key_value"]: float(r["score"]) for r in int_rows if r["key_type"] == "kw"}
 
-            # Per-account unique RNG seeded by user_id + 10-min window so EVERY account gets a distinct feed!
-            rng = _random.Random(f"byjr-x-{user['id']}-{int(time.time() // 600)}")
+            # Per-account unique RNG seeded by user_id + refresh seed (or live clock) so EVERY user & refresh gets a fresh mix!
+            seed_val = seed.strip() or f"{int(time.time() // 60)}"
+            rng = _random.Random(f"byjr-x-{user['id']}-{seed_val}")
             scored = []
             for r in pool_rows:
                 cat = r["ext_category"] or "general"
