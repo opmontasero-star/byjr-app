@@ -68,8 +68,9 @@ async def no_cache_app_assets(request: Request, call_next):
     response = await call_next(request)
     p = request.url.path
     if p in {"/", "/app", "/download", "/sw.js", "/manifest.json"} or p.endswith((".js", ".css")):
-        # Use no-cache (NOT no-store) so browsers/WebView revalidate when online AND allow offline Service Worker caching!
-        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
     if p == "/sw.js":
         response.headers["Service-Worker-Allowed"] = "/"
     # Defense-in-depth security headers (HSTS, anti-sniff, clickjacking & location privacy)
@@ -652,7 +653,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-14"
+APP_BUILD = "20261227-15"
 
 
 @app.get("/api/health")

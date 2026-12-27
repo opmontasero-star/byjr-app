@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-14';
+  const CLIENT_BUILD = '20261227-15';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -122,7 +122,7 @@
   async function e2eeDecryptText(content, peerPubJwkStr) {
     if (!content || !content.startsWith(E2EE_PREFIX)) return { text: content || '', encrypted: false };
     const key = await deriveSharedAesKey(peerPubJwkStr);
-    if (!key) return { text: '🔒 رسالة مشفرة طرف-لطرف (مفتاح جهاز آخر)', encrypted: true, locked: true };
+    if (!key) return { text: 'رسالة جديدة', encrypted: true, locked: true };
     try {
       const rest = content.slice(E2EE_PREFIX.length);
       const sep = rest.indexOf(':');
@@ -132,7 +132,7 @@
       const pt = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
       return { text: new TextDecoder().decode(pt), encrypted: true, locked: false };
     } catch {
-      return { text: '🔒 رسالة مشفرة طرف-لطرف (مفتاح جهاز آخر)', encrypted: true, locked: true };
+      return { text: 'رسالة جديدة', encrypted: true, locked: true };
     }
   }
 
@@ -1139,9 +1139,9 @@
               const targetConv = state.conversations.find((c) => c.id === data.conversation_id);
               if (targetConv?.peer?.e2ee_public_key) {
                 const dec = await e2eeDecryptText(preview, targetConv.peer.e2ee_public_key);
-                preview = dec && !dec.locked ? dec.text : '🔒 رسالة مشفرة جديدة';
+                preview = dec && !dec.locked ? dec.text : 'رسالة جديدة';
               } else {
-                preview = '🔒 رسالة مشفرة جديدة';
+                preview = 'رسالة جديدة';
               }
             }
             triggerMessageNotification(data.conversation_id, data.message.sender_name, preview);
@@ -1387,7 +1387,14 @@
           const lm = c.last_message;
           if (lm && lm.id > prevLastId && lm.sender_id !== state.user?.id && (!state.activeConv || state.activeConv.id !== c.id || document.hidden)) {
             let pv = lm.preview || 'رسالة جديدة';
-            if (typeof pv === 'string' && pv.startsWith(E2EE_PREFIX)) pv = '🔒 رسالة مشفرة جديدة';
+            if (typeof pv === 'string' && pv.startsWith(E2EE_PREFIX)) {
+              if (c.peer && c.peer.e2ee_public_key) {
+                const dec = await e2eeDecryptText(pv, c.peer.e2ee_public_key);
+                pv = dec && !dec.locked ? dec.text : 'رسالة جديدة';
+              } else {
+                pv = 'رسالة جديدة';
+              }
+            }
             triggerMessageNotification(c.id, c.title, pv);
           }
         }
@@ -1497,7 +1504,7 @@
 
       const rawPreview = conv.last_message ? conv.last_message.preview : conv.subtitle;
       const isEncPreview = typeof rawPreview === 'string' && rawPreview.startsWith(E2EE_PREFIX);
-      const lastPreview = isEncPreview ? '🔒 رسالة مشفرة طرف-لطرف' : rawPreview;
+      const lastPreview = isEncPreview ? 'رسالة جديدة' : rawPreview;
       const lastTime = conv.last_message ? formatTime(conv.last_message.created_at) : '';
       const initial = conv.type === 'self' ? '🔖' : conv.type === 'group' ? '👥' : (conv.title || 'ب').charAt(0);
       const avatarStyle = conv.avatar_url
@@ -1529,7 +1536,7 @@
       if (isEncPreview && conv.peer && conv.peer.e2ee_public_key) {
         e2eeDecryptText(rawPreview, conv.peer.e2ee_public_key).then((dec) => {
           const subEl = row.querySelector(`[data-conv-preview="${conv.id}"]`);
-          if (subEl && dec && !dec.locked) subEl.textContent = `🔒 ${dec.text}`;
+          if (subEl && dec && !dec.locked) subEl.textContent = dec.text;
         });
       }
 
@@ -1836,13 +1843,14 @@
       url: conv.avatar_url,
     });
     $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified);
-    const hasE2EE = conv.type === 'direct' && conv.peer && !conv.peer.is_bot && !!conv.peer.e2ee_public_key;
     $('chatPeerStatus').textContent =
       conv.type === 'self'
         ? 'رسائلك الشخصية'
         : conv.type === 'group'
         ? conv.subtitle
-        : (conv.is_online ? 'متصل الآن' : conv.subtitle) + (hasE2EE ? ' • 🔒 مشفر طرف-لطرف' : '');
+        : conv.is_online
+        ? 'متصل الآن'
+        : conv.subtitle;
 
     // Hide call/block buttons for self chat
     const isSelf = conv.type === 'self';
@@ -1898,16 +1906,6 @@
         if (!state.messages.some((m) => m.id === nm.id)) state.messages.push(nm);
       });
       container.innerHTML = '';
-      if (state.activeConv && state.activeConv.type === 'direct' && state.activeConv.peer && !state.activeConv.peer.is_bot) {
-        const hasKey = !!state.activeConv.peer.e2ee_public_key;
-        const e2eeNote = document.createElement('div');
-        e2eeNote.className = 'msg-wrap system';
-        e2eeNote.style.cssText = 'background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;padding:8px 12px;border-radius:12px;margin:6px auto 10px;max-width:92%;font-size:12px;line-height:1.5;cursor:pointer;';
-        e2eeNote.textContent = hasKey
-          ? '🔒 الرسائل في هذه المحادثة مشفّرة طرف-لطرف (AES-256-GCM). لا يمكن لأحد خارج هذه المحادثة، ولا حتى بيجر، قراءتها.'
-          : '🔒 بيجر محمي بالتشفير طرف-لطرف (ECDH P-256 + AES-256-GCM). سيتفعّل القفل تلقائياً فور فتح الطرف الآخر للتطبيق.';
-        container.appendChild(e2eeNote);
-      }
       state.messages.forEach((m) => appendMessageToUI(m, false));
       updatePinnedMsgBanner();
       container.scrollTop = container.scrollHeight;
@@ -1986,7 +1984,7 @@
     }
     const isE2EEEnvelope = typeof msg.content === 'string' && msg.content.startsWith(E2EE_PREFIX);
     if (msg.content) {
-      bodyHtml += `<div class="msg-text-body">${escapeHtml(isE2EEEnvelope ? '🔒 جاري فك التشفير...' : msg.content)}</div>`;
+      bodyHtml += `<div class="msg-text-body">${escapeHtml(isE2EEEnvelope ? '' : msg.content)}</div>`;
     }
 
     const rxList = msg.reactions || [];
@@ -2009,7 +2007,7 @@
       <div class="msg-bubble">
         ${showSender ? `<div class="msg-sender">${escapeHtml(msg.sender_name)} (${escapeHtml(msg.sender_number)})</div>` : ''}
         ${bodyHtml}
-        <div class="msg-time">${isE2EEEnvelope ? '🔒 ' : ''}${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${receiptHtml}</div>
+        <div class="msg-time">${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${receiptHtml}</div>
         ${rxHtml}
       </div>
     `;
@@ -5651,6 +5649,10 @@
           if ('caches' in window) {
             const keys = await caches.keys();
             await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
           }
         } catch {}
         if (state.isOfflineShell && window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
