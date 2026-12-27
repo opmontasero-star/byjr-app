@@ -5021,6 +5021,48 @@ def serve_download_page():
     return JSONResponse({"app": "بيجر • Byjr", "download": "/download/Byjr-Pager.apk"})
 
 
+@app.get("/privacy", response_class=HTMLResponse)
+def serve_privacy_policy():
+    return """<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Byjr — Privacy Policy / سياسة الخصوصية</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#040b24;color:#e2e8f0;max-width:820px;margin:0 auto;padding:28px 18px;line-height:1.8}h1,h2{color:#38bdf8}a{color:#7dd3fc}.card{background:rgba(14,165,255,.08);border:1px solid rgba(56,189,248,.25);border-radius:16px;padding:20px;margin:16px 0}</style></head>
+<body>
+<h1>سياسة الخصوصية — Byjr Privacy Policy</h1>
+<div class="card">
+<h2>1. البيانات التي نجمعها (Data We Collect)</h2>
+<p>يستخدم تطبيق <strong>Byjr</strong> رقم معرّف فريد من 9 أرقام (Byjr ID)، الاسم الظاهر، والصورة الشخصية الاختيارية فقط لتمكين المحادثات الفورية والمكالمات الصوتية والمرئية والقنوات.</p>
+<p><em>Byjr collects only your display name, 9-digit Byjr ID, optional profile photo, and encrypted messages/media required to provide real-time messaging, calls, stories, and channels.</em></p>
+<h2>2. التشفير والأمان (Encryption & Security)</h2>
+<p>جميع الاتصالات محمية بتشفير TLS 1.3، والمكالمات مشفرة بـ WebRTC DTLS-SRTP، والرسائل مشفرة في قاعدة البيانات بـ AES-256-GCM، ولا نبيع أو نشارك بيانات المستخدمين مع أي طرف ثالث.</p>
+<h2>3. الأذونات (Permissions)</h2>
+<p>الميكروفون والكاميرا للمكالمات والرسائل الصوتية، الإشعارات للتنبيهات الفورية، والتخزين لحفظ الوسائط التي يطلب المستخدم تنزيلها.</p>
+<h2>4. حذف الحساب والبيانات (Account Deletion)</h2>
+<p>يمكن لأي مستخدم طلب حذف حسابه وجميع بياناته بالكامل عبر صفحة <a href="/delete-account">/delete-account</a> أو من داخل التطبيق عبر الدعم.</p>
+</div>
+<p style="opacity:.7;font-size:13px;">Byjr Official • Updated 2026</p>
+</body></html>"""
+
+
+@app.get("/delete-account", response_class=HTMLResponse)
+def serve_delete_account_page():
+    return """<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Byjr — Account Deletion / حذف الحساب</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#040b24;color:#e2e8f0;max-width:720px;margin:0 auto;padding:28px 18px;line-height:1.8}h1,h2{color:#38bdf8}.card{background:rgba(14,165,255,.08);border:1px solid rgba(56,189,248,.25);border-radius:16px;padding:20px;margin:16px 0}</style></head>
+<body>
+<h1>حذف حساب Byjr وبياناته — Account & Data Deletion</h1>
+<div class="card">
+<p>لحذف حسابك وجميع رسائلك وبياناتك الشخصية نهائياً من تطبيق <strong>Byjr</strong>:</p>
+<ol>
+<li>افتح تطبيق <strong>Byjr</strong> واذهب إلى <strong>الإعدادات ← الخصوصية والحظر</strong>، أو راسل <strong>Admin Bot (100000000)</strong> بطلب «حذف حسابي».</li>
+<li>سيتم حذف حسابك، جهات اتصالك، ملفاتك، وجميع جلساتك نهائياً خلال 7 أيام كحد أقصى.</li>
+</ol>
+<p><em>To permanently delete your Byjr account and all associated messages, media, and sessions, open Settings → Privacy in the app or message Admin Bot (100000000). Deletion is completed within 7 days.</em></p>
+</div>
+</body></html>"""
+
+
 @app.get("/app")
 def serve_app_preview():
     index_file = WEB_DIR / "index.html"
