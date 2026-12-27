@@ -546,7 +546,7 @@ def serialize_conversation(
                 """
                 SELECT COUNT(*) AS cnt FROM messages m
                 WHERE m.conversation_id = ? AND m.id > ? AND m.sender_id != ?
-                  AND m.id NOT IN (SELECT message_id FROM message_user_state WHERE user_id = ? AND is_deleted = 1)
+                  AND m.id NOT IN (SELECT message_id FROM message_user_state WHERE user_id = ? AND is_deleted_for_me = 1)
                 """,
                 (conv_id, last_read_id, viewer_id, viewer_id),
             ).fetchone()
