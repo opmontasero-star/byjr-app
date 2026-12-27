@@ -690,6 +690,21 @@ def register(req: RegisterReq):
             f"من خلال هذا الحساب الرسمي (Admin Bot) ستصلك جميع التحديثات والمميزات الجديدة أولاً بأول تلقائياً ✨"
         )
         send_admin_bot_message_sync(conn, user_id, welcome_text)
+        # During the launch week of v2.3.4 (until 2027-01-03), also send the animated E2EE promo video automatically!
+        if datetime.now(timezone.utc) <= datetime(2027, 1, 3, 23, 59, 59, tzinfo=timezone.utc):
+            promo_caption = (
+                "🚀 مرحباً بك في بيجر (الإصدار 2.3.4)!\n\n"
+                "🔒 محادثاتك مشفّرة بالكامل طرف-لطرف (ECDH P-256 + AES-256-GCM) بمفتاح خاص على جهازك فقط — "
+                "لا يمكن لأحد، حتى الشركة أو السيرفر، قراءة محادثاتك.\n"
+                "شاهد الفيديو الإعلاني المرفق 💙"
+            )
+            send_admin_bot_message_sync(
+                conn,
+                user_id,
+                promo_caption,
+                msg_type="video",
+                media_url="/api/audio/byjr_e2ee_promo_v234.mp4",
+            )
 
         user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return {
