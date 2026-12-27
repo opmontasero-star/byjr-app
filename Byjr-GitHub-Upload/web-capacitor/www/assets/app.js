@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.3';
-  const CLIENT_BUILD = '20261227-05';
+  const CLIENT_BUILD = '20261227-06';
 
   function getNativeBridge() {
     if (window.ByjrNative && typeof window.ByjrNative.startNearby === 'function') return window.ByjrNative;
@@ -986,6 +986,13 @@
 
         case 'conversation_updated':
           await loadConversations();
+          break;
+
+        case 'channel_updated':
+          await loadChannels();
+          if (state.activeChannel && Number(state.activeChannel.id) === Number(data.channel_id)) {
+            await loadChannelPosts(state.activeChannel.id, true);
+          }
           break;
 
         case 'presence':
@@ -2706,43 +2713,151 @@
     window.addEventListener('pointerup', onUp);
   }
 
-  async function downloadMediaToDevice(rawUrl, fileName, label = 'الملف') {
-    const fullUrl = rawUrl.startsWith('http') ? rawUrl : `${apiBase()}${rawUrl}`;
+  const activeDownloads = new Map();
+
+  function _getSavedMediaSet() {
+    try { return new Set(JSON.parse(localStorage.getItem('byjr_saved_media_v1') || '[]')); } catch { return new Set(); }
+  }
+  function _markMediaSaved(url) {
+    try {
+      const s = _getSavedMediaSet();
+      s.add(url);
+      const arr = Array.from(s).slice(-300);
+      localStorage.setItem('byjr_saved_media_v1', JSON.stringify(arr));
+    } catch {}
+  }
+  function _fmtBytesMB(bytes) {
+    const n = Number(bytes) || 0;
+    if (!n) return '';
+    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  function buildTgDownloadBtnHtml(url, fileName, label, sizeBytes = 0) {
+    const isSaved = _getSavedMediaSet().has(url);
+    const sz = _fmtBytesMB(sizeBytes);
+    const titleTxt = isSaved ? 'تم الحفظ في الجهاز' : label;
+    const subTxt = sz || (isSaved ? 'اضغط لإعادة الحفظ' : 'تنزيل مباشر');
+    return `
+      <button type="button" class="ch-media-dl-btn ${isSaved ? 'saved' : ''}" data-ch-dl-url="${escapeHtml(url)}" data-ch-dl-name="${escapeHtml(fileName)}" data-ch-dl-label="${escapeHtml(label)}" data-ch-dl-size="${Number(sizeBytes) || 0}">
+        <span class="tg-dl-circle">
+          <svg class="tg-dl-svg" viewBox="0 0 30 30">
+            <circle class="tg-dl-track" cx="15" cy="15" r="12"></circle>
+            <circle class="tg-dl-arc" cx="15" cy="15" r="12" style="stroke-dashoffset:${isSaved ? '0' : '75.4'}"></circle>
+          </svg>
+          <span class="tg-dl-icon">${isSaved ? '✓' : '↓'}</span>
+        </span>
+        <span class="tg-dl-meta">
+          <span class="tg-dl-title">${escapeHtml(titleTxt)}</span>
+          <span class="tg-dl-sub">${escapeHtml(subTxt)}</span>
+        </span>
+      </button>`;
+  }
+
+  async function downloadMediaToDevice(rawUrl, fileName, label = 'الملف', btnEl = null, expectedBytes = 0) {
+    const baseFull = rawUrl.startsWith('http') ? rawUrl : `${apiBase()}${rawUrl}`;
+    const dlUrl = baseFull.includes('/api/tg/media/')
+      ? (baseFull + (baseFull.includes('?') ? '&' : '?') + 'download=1')
+      : baseFull;
     const safeName = (fileName || 'Byjr-File').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Byjr-File';
-    // 1) Native Android DownloadManager (saves directly into /Downloads with OS notification!)
+
+    // Cancel active download if clicked again while downloading (Telegram-style ✕)
+    if (btnEl && activeDownloads.has(btnEl)) {
+      try { activeDownloads.get(btnEl).abort(); } catch {}
+      activeDownloads.delete(btnEl);
+      btnEl.classList.remove('downloading');
+      const arc = btnEl.querySelector('.tg-dl-arc');
+      const ico = btnEl.querySelector('.tg-dl-icon');
+      const ttl = btnEl.querySelector('.tg-dl-title');
+      const sub = btnEl.querySelector('.tg-dl-sub');
+      if (arc) arc.style.strokeDashoffset = '75.4';
+      if (ico) ico.textContent = '↓';
+      if (ttl) ttl.textContent = label;
+      if (sub) sub.textContent = _fmtBytesMB(expectedBytes) || 'تنزيل مباشر';
+      return;
+    }
+
+    const setProgressUI = (pct, loadedBytes, totalBytes) => {
+      if (!btnEl) return;
+      btnEl.classList.add('downloading');
+      btnEl.classList.remove('saved');
+      const arc = btnEl.querySelector('.tg-dl-arc');
+      const ico = btnEl.querySelector('.tg-dl-icon');
+      const ttl = btnEl.querySelector('.tg-dl-title');
+      const sub = btnEl.querySelector('.tg-dl-sub');
+      const clamped = Math.max(0, Math.min(100, pct));
+      if (arc) arc.style.strokeDashoffset = String((75.4 * (1 - clamped / 100)).toFixed(1));
+      if (ico) ico.textContent = '✕';
+      if (ttl) ttl.textContent = `جاري التنزيل ${Math.round(clamped)}%`;
+      if (sub) {
+        const lStr = _fmtBytesMB(loadedBytes);
+        const tStr = _fmtBytesMB(totalBytes || expectedBytes);
+        sub.textContent = (lStr && tStr) ? `${lStr} / ${tStr}` : (lStr || 'جاري الحفظ...');
+      }
+    };
+    const setSavedUI = () => {
+      _markMediaSaved(baseFull);
+      if (!btnEl) return;
+      btnEl.classList.remove('downloading');
+      btnEl.classList.add('saved');
+      const arc = btnEl.querySelector('.tg-dl-arc');
+      const ico = btnEl.querySelector('.tg-dl-icon');
+      const ttl = btnEl.querySelector('.tg-dl-title');
+      const sub = btnEl.querySelector('.tg-dl-sub');
+      if (arc) arc.style.strokeDashoffset = '0';
+      if (ico) ico.textContent = '✓';
+      if (ttl) ttl.textContent = 'تم الحفظ في الجهاز';
+      if (sub) sub.textContent = _fmtBytesMB(expectedBytes) || 'في مجلد التنزيلات';
+    };
+
+    // 1) Native Android DownloadManager (saves directly into /Downloads with OS progress notification!)
     if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
-      const ok = window.ByjrNative.downloadFile(fullUrl, safeName);
+      setProgressUI(35, 0, expectedBytes);
+      const ok = window.ByjrNative.downloadFile(dlUrl, safeName);
       if (ok) {
-        showToast(`⬇️ جاري تنزيل «${label}» في مجلد التنزيلات (Downloads)`);
+        setTimeout(() => setProgressUI(80, 0, expectedBytes), 450);
+        setTimeout(() => setSavedUI(), 1100);
+        showToast(`⬇️ جاري حفظ «${label}» في مجلد التنزيلات (Downloads)`);
         return;
       }
     }
     // 2) Native Windows Desktop downloader -> C:\Users\...\Downloads
     if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.downloadFile === 'function') {
-      showToast(`⏳ جاري تنزيل «${label}» إلى مجلد التنزيلات...`);
+      setProgressUI(25, 0, expectedBytes);
       try {
-        const saved = await window.pywebview.api.downloadFile(fullUrl, safeName);
-        if (saved) { showToast(`✅ تم حفظ «${label}» في مجلد التنزيلات`); return; }
+        const saved = await window.pywebview.api.downloadFile(dlUrl, safeName);
+        if (saved) {
+          setSavedUI();
+          showToast(`✅ تم حفظ «${label}» في مجلد التنزيلات`);
+          return;
+        }
       } catch {}
     }
-    // 3) Android browser / older APK: open in external browser/system downloader
-    if (/Android/i.test(navigator.userAgent || '')) {
-      const a = document.createElement('a');
-      a.href = fullUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      showToast(`⬇️ جاري فتح تنزيل «${label}»...`);
-      return;
-    }
-    // 4) Desktop Web Browser real Blob save
-    showToast(`⏳ جاري تنزيل «${label}»...`);
+    // 3) Streaming fetch with real Telegram-style circular progress ring -> real Blob save!
+    const ctrl = new AbortController();
+    if (btnEl) activeDownloads.set(btnEl, ctrl);
+    setProgressUI(2, 0, expectedBytes);
     try {
-      const resp = await fetch(fullUrl);
+      const resp = await fetch(dlUrl, { signal: ctrl.signal });
       if (!resp.ok) throw new Error('err');
-      const blob = await resp.blob();
+      const total = Number(resp.headers.get('content-length')) || Number(expectedBytes) || 0;
+      let blob;
+      if (resp.body && typeof resp.body.getReader === 'function') {
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let loaded = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loaded += value.byteLength;
+          const pct = total > 0 ? (loaded / total) * 100 : Math.min(92, (loaded / 2000000) * 100);
+          setProgressUI(pct, loaded, total);
+        }
+        blob = new Blob(chunks, { type: resp.headers.get('content-type') || 'application/octet-stream' });
+      } else {
+        blob = await resp.blob();
+      }
+      if (btnEl) activeDownloads.delete(btnEl);
       const bUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = bUrl;
@@ -2751,8 +2866,13 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(bUrl), 15000);
-    } catch {
-      window.open(fullUrl, '_blank');
+      setSavedUI();
+      showToast(`✅ تم حفظ «${label}» على جهازك`);
+    } catch (err) {
+      if (btnEl) activeDownloads.delete(btnEl);
+      if (err && err.name === 'AbortError') return;
+      if (btnEl) btnEl.classList.remove('downloading');
+      window.open(dlUrl, '_blank');
     }
   }
 
@@ -3120,32 +3240,35 @@
       if (p.post_type === 'audio' && p.media_url) {
         const fullAudioUrl = mediaFullUrl(p.media_url);
         const isPlayingThis = globalAudio.currentUrl === fullAudioUrl && !$('globalAudioEl').paused;
+        const audioName = `${(p.title || 'Byjr-Audio-' + p.id).replace(/[\\/:*?"<>|]+/g, '').trim()}.mp3`;
         mediaHtml = `
           <div class="audio-track-header">
             <div class="audio-track-icon">🎵</div>
             <div class="audio-track-title">${escapeHtml(p.title || 'ملف صوتي')}</div>
-            <button type="button" class="track-menu-btn" data-track-menu-url="${escapeHtml(fullAudioUrl)}" data-track-menu-title="${escapeHtml(p.title || 'زامل')}" title="خيارات الزامل">⋮</button>
+            <button type="button" class="track-menu-btn" data-track-menu-url="${escapeHtml(fullAudioUrl)}" data-track-menu-title="${escapeHtml(p.title || 'صوت')}" title="خيارات الصوت">⋮</button>
           </div>
-          <button type="button" class="track-play-btn ${isPlayingThis ? 'playing' : ''}" data-track-url="${escapeHtml(fullAudioUrl)}" data-track-title="${escapeHtml(p.title || 'زامل')}">
-            ${isPlayingThis ? '⏸ إيقاف مؤقت' : '▶ تشغيل الزامل'}
+          <button type="button" class="track-play-btn ${isPlayingThis ? 'playing' : ''}" data-track-url="${escapeHtml(fullAudioUrl)}" data-track-title="${escapeHtml(p.title || 'صوت')}">
+            ${isPlayingThis ? '⏸ إيقاف مؤقت' : '▶ تشغيل'}
           </button>
           <div class="track-seek-wrap" data-seek-url="${escapeHtml(fullAudioUrl)}">
             <span class="track-time-cur">00:00</span>
             <input type="range" class="track-seek-slider" min="0" max="1000" value="0" />
             <span class="track-time-dur">--:--</span>
           </div>
+          <div>${buildTgDownloadBtnHtml(fullAudioUrl, audioName, 'تنزيل الصوتية', p.media_size)}</div>
         `;
       } else if (p.post_type === 'image' && p.media_url) {
         const full = mediaFullUrl(p.media_url);
         mediaHtml = `
           <img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" />
-          <div><button type="button" class="ch-media-dl-btn" data-ch-dl-url="${escapeHtml(full)}" data-ch-dl-name="Byjr-Photo-${p.id}.jpg">⬇️ تنزيل الصورة</button></div>
+          <div>${buildTgDownloadBtnHtml(full, `Byjr-Photo-${p.id}.jpg`, 'تنزيل الصورة', p.media_size)}</div>
         `;
       } else if (p.post_type === 'video' && p.media_url) {
         const fullV = mediaFullUrl(p.media_url);
+        const vidName = `${(p.title || 'Byjr-Video-' + p.id).replace(/[\\/:*?"<>|]+/g, '').trim()}.mp4`;
         mediaHtml = `
           <video src="${fullV}" class="msg-media-video" controls playsinline></video>
-          <div><button type="button" class="ch-media-dl-btn" data-ch-dl-url="${escapeHtml(fullV)}" data-ch-dl-name="Byjr-Video-${p.id}.mp4">⬇️ تنزيل الفيديو</button></div>
+          <div>${buildTgDownloadBtnHtml(fullV, vidName, 'تنزيل الفيديو', p.media_size)}</div>
         `;
       } else if (p.title) {
         mediaHtml = `<div class="audio-track-title" style="margin-bottom:6px;">${escapeHtml(p.title)}</div>`;
@@ -3198,7 +3321,13 @@
       card.querySelectorAll('.ch-media-dl-btn').forEach((dlBtn) => {
         dlBtn.onclick = (e) => {
           e.stopPropagation();
-          downloadMediaToDevice(dlBtn.dataset.chDlUrl, dlBtn.dataset.chDlName, 'الوسائط');
+          downloadMediaToDevice(
+            dlBtn.dataset.chDlUrl,
+            dlBtn.dataset.chDlName,
+            dlBtn.dataset.chDlLabel || 'الوسائط',
+            dlBtn,
+            Number(dlBtn.dataset.chDlSize) || 0
+          );
         };
       });
 

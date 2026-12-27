@@ -124,6 +124,10 @@ class ConnectionManager:
         for uid in set(user_ids):
             await self.send_to_user(uid, payload)
 
+    async def broadcast_all(self, payload: dict[str, Any]) -> None:
+        for uid in list(self.user_sockets.keys()):
+            await self.send_to_user(uid, payload)
+
     async def broadcast_presence(self, user_id: int, is_online: bool) -> None:
         payload = {
             "event": "presence",
@@ -598,7 +602,7 @@ def send_admin_bot_message_sync(conn: sqlite3.Connection, target_user_id: int, c
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-05"
+APP_BUILD = "20261227-06"
 
 
 @app.get("/api/health")
@@ -2843,9 +2847,9 @@ def _fetch_telegram_public_posts(username: str) -> list[dict[str, Any]]:
     return posts
 
 
-def sync_telegram_channels_once() -> int:
-    """Pull latest posts from linked public Telegram channels without duplicates."""
-    inserted = 0
+def sync_telegram_channels_once() -> list[int]:
+    """Pull latest posts from linked public Telegram channels without duplicates. Returns updated channel IDs."""
+    updated_cids: list[int] = []
     for ch_title, tg_user in TELEGRAM_SYNC_CHANNELS:
         try:
             tg_posts = _fetch_telegram_public_posts(tg_user)
@@ -2865,6 +2869,7 @@ def sync_telegram_channels_once() -> int:
                     (ch["id"],),
                 ).fetchall()
             }
+            added_here = 0
             for p in tg_posts:
                 if p["external_id"] in existing_ext:
                     continue
@@ -2876,22 +2881,25 @@ def sync_telegram_channels_once() -> int:
                     """,
                     (ch["id"], ch["owner_id"], ptype, p["content"], p["media_url"], p["external_id"], p["created_at"]),
                 )
-                inserted += 1
-            if inserted:
+                added_here += 1
+            if added_here:
                 conn.commit()
+                updated_cids.append(ch["id"])
         finally:
             conn.close()
-    return inserted
+    return updated_cids
 
 
 async def _telegram_channels_sync_loop():
     await asyncio.sleep(3)
     while True:
         try:
-            await asyncio.to_thread(sync_telegram_channels_once)
+            cids = await asyncio.to_thread(sync_telegram_channels_once)
+            for cid in cids:
+                await manager.broadcast_all({"event": "channel_updated", "channel_id": cid})
         except Exception:
             pass
-        await asyncio.sleep(60)
+        await asyncio.sleep(25)
 
 
 # --- Telegram Media-Only Auto-Sync (Telethon MTProto for @Hassen_Al_hadi & @zwamlAllaitth) ---
@@ -2956,11 +2964,46 @@ def _classify_tg_media(msg):
     return kind, title[:180], int(getattr(doc, "size", 0) or 0), mime or ("audio/mpeg" if kind == "audio" else "video/mp4")
 
 
-async def sync_telegram_media_channels_once() -> int:
+async def _insert_tg_media_post(ch_title: str, tg_user: str, allowed_kinds: set[str], msg) -> Optional[int]:
+    info = _classify_tg_media(msg)
+    if not info:
+        return None
+    kind, title, size, _mime = info
+    if kind not in allowed_kinds:
+        return None
+    ext_id = f"tgm:{tg_user}:{msg.id}"
+    conn = get_conn()
+    try:
+        ch = conn.execute("SELECT id, owner_id FROM channels WHERE title = ?", (ch_title,)).fetchone()
+        if not ch:
+            return None
+        dup = conn.execute(
+            "SELECT id FROM channel_posts WHERE channel_id = ? AND external_id = ?",
+            (ch["id"], ext_id),
+        ).fetchone()
+        if dup:
+            return None
+        media_url = f"/api/tg/media/{tg_user}/{msg.id}"
+        dt = msg.date.astimezone(timezone.utc).isoformat() if getattr(msg, "date", None) else utc_now()
+        content = (getattr(msg, "message", "") or "").strip() if kind == "video" else ""
+        conn.execute(
+            """
+            INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, media_url, media_size, external_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (ch["id"], ch["owner_id"], kind, title, content, media_url, size, ext_id, dt),
+        )
+        conn.commit()
+        return ch["id"]
+    finally:
+        conn.close()
+
+
+async def sync_telegram_media_channels_once() -> list[int]:
     client = await _get_tg_media_client()
     if not client:
-        return 0
-    inserted = 0
+        return []
+    updated_cids: list[int] = []
     for ch_title, tg_user, allowed_kinds, target_count in TELEGRAM_MEDIA_CHANNELS:
         try:
             conn = get_conn()
@@ -3009,23 +3052,52 @@ async def sync_telegram_media_channels_once() -> int:
                         """,
                         (ch["id"], ch["owner_id"], kind, title, content, media_url, size, ext_id, dt),
                     )
-                    inserted += 1
                 conn.commit()
+                updated_cids.append(ch["id"])
             finally:
                 conn.close()
         except Exception:
             continue
-    return inserted
+    return updated_cids
+
+
+_tg_realtime_bound = False
 
 
 async def _telegram_media_sync_loop():
-    await asyncio.sleep(6)
+    global _tg_realtime_bound
+    await asyncio.sleep(5)
     while True:
         try:
-            await sync_telegram_media_channels_once()
+            client = await _get_tg_media_client()
+            if client and not _tg_realtime_bound:
+                from telethon import events
+                chats_map = {u.lower(): (ch_title, u, allowed) for ch_title, u, allowed, _ in TELEGRAM_MEDIA_CHANNELS}
+                chat_usernames = [u for _, u, _, _ in TELEGRAM_MEDIA_CHANNELS]
+
+                @client.on(events.NewMessage(chats=chat_usernames))
+                async def _on_tg_new_media(ev):
+                    try:
+                        chat = await ev.get_chat()
+                        uname = (getattr(chat, "username", "") or "").lower()
+                        cfg = chats_map.get(uname)
+                        if not cfg:
+                            return
+                        ch_title, canonical_u, allowed_kinds = cfg
+                        cid = await _insert_tg_media_post(ch_title, canonical_u, allowed_kinds, ev.message)
+                        if cid:
+                            await manager.broadcast_all({"event": "channel_updated", "channel_id": cid})
+                    except Exception:
+                        pass
+
+                _tg_realtime_bound = True
+
+            cids = await sync_telegram_media_channels_once()
+            for cid in cids:
+                await manager.broadcast_all({"event": "channel_updated", "channel_id": cid})
         except Exception:
             pass
-        await asyncio.sleep(180)
+        await asyncio.sleep(60)
 
 
 @app.get("/api/tg/media/{tg_username}/{msg_id}")

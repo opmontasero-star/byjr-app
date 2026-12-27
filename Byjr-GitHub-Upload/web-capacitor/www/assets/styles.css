@@ -2399,14 +2399,88 @@ html.byjr-logged-in #appShell.hidden {
 .ch-media-dl-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-  padding: 5px 11px;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 5px 12px 5px 6px;
   border-radius: 999px;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  background: rgba(14, 165, 255, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(14, 165, 255, 0.14);
   color: #e0f2fe;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+}
+.ch-media-dl-btn:active {
+  transform: scale(0.97);
+}
+.tg-dl-circle {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #229ED9, #0ea5ff);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(14, 165, 255, 0.35);
+}
+.tg-dl-svg {
+  position: absolute;
+  inset: 0;
+  width: 30px;
+  height: 30px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.tg-dl-svg circle {
+  fill: none;
+  stroke-width: 2.6;
+}
+.tg-dl-track {
+  stroke: rgba(255, 255, 255, 0.22);
+}
+.tg-dl-arc {
+  stroke: #ffffff;
+  stroke-linecap: round;
+  stroke-dasharray: 75.4;
+  stroke-dashoffset: 75.4;
+  transition: stroke-dashoffset 0.15s linear;
+}
+.tg-dl-icon {
+  position: relative;
+  z-index: 1;
+  line-height: 1;
+}
+.tg-dl-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+}
+.tg-dl-title {
+  font-size: 12px;
+  font-weight: 700;
+}
+.tg-dl-sub {
+  font-size: 10.5px;
+  opacity: 0.78;
+  font-weight: 600;
+}
+.ch-media-dl-btn.downloading {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(14, 165, 255, 0.24);
+}
+.ch-media-dl-btn.saved {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(22, 163, 74, 0.18);
+  color: #bbf7d0;
+}
+.ch-media-dl-btn.saved .tg-dl-circle {
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  box-shadow: 0 2px 8px rgba(34, 197, 94, 0.35);
 }
