@@ -612,6 +612,27 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void saveToken(String token, long userId) {
+            SharedPreferences prefs = getSharedPreferences("ByjrPrefs", Context.MODE_PRIVATE);
+            prefs.edit()
+                .putString("auth_token", token != null ? token : "")
+                .putLong("my_user_id", userId)
+                .apply();
+            if (token != null && !token.trim().isEmpty()) {
+                startBgSyncService();
+            }
+        }
+
+        @JavascriptInterface
+        public void clearToken() {
+            SharedPreferences prefs = getSharedPreferences("ByjrPrefs", Context.MODE_PRIVATE);
+            prefs.edit().remove("auth_token").remove("my_user_id").apply();
+            try {
+                stopService(new Intent(MainActivity.this, ByjrBackgroundService.class));
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
         public void clearNotifications() {
             try {
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -979,8 +1000,36 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    private void startBgSyncService() {
+        try {
+            SharedPreferences prefs = getSharedPreferences("ByjrPrefs", Context.MODE_PRIVATE);
+            String tok = prefs.getString("auth_token", "");
+            if (tok == null || tok.trim().isEmpty()) return;
+            Intent svc = new Intent(MainActivity.this, ByjrBackgroundService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        getSharedPreferences("ByjrPrefs", Context.MODE_PRIVATE).edit().putBoolean("app_in_foreground", true).apply();
+        startBgSyncService();
+    }
+
+    @Override
+    public void onPause() {
+        getSharedPreferences("ByjrPrefs", Context.MODE_PRIVATE).edit().putBoolean("app_in_foreground", false).apply();
+        super.onPause();
+    }
+
     @Override
     public void onDestroy() {
+        getSharedPreferences("ByjrPrefs", Context.MODE_PRIVATE).edit().putBoolean("app_in_foreground", false).apply();
         stopNearbyInternal();
         super.onDestroy();
     }

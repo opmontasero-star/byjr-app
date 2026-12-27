@@ -20,6 +20,11 @@ perms = [
     "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.VIBRATE",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.WAKE_LOCK",
+    "android.permission.USE_FULL_SCREEN_INTENT",
     "android.permission.READ_CONTACTS",
     "android.permission.READ_MEDIA_IMAGES",
     "android.permission.READ_MEDIA_VIDEO",
@@ -39,6 +44,23 @@ if inject:
     xml = xml.replace("<application", inject + "\n\n    <application", 1)
 if "android:usesCleartextTraffic" not in xml:
     xml = xml.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+bg_components = """
+        <service
+            android:name=".ByjrBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver
+            android:name=".ByjrBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+"""
+if "ByjrBackgroundService" not in xml:
+    xml = xml.replace("</application>", bg_components + "    </application>", 1)
 manifest.write_text(xml, encoding="utf-8")
 
 # Inject Google Play Services Nearby Connections dependency into app/build.gradle
@@ -66,11 +88,13 @@ for folder, sz in sizes.items():
     for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
         resized.save(d / name, format="PNG")
 
-# Copy custom MainActivity.java with Native Nearby (Bluetooth/Wi-Fi Direct + LAN) & Offline Fallback
-native_java = BASE / "native" / "MainActivity.java"
-target_java = BASE / "android" / "app" / "src" / "main" / "java" / "com" / "pager" / "chatapp" / "MainActivity.java"
-if native_java.exists() and target_java.parent.exists():
-    target_java.write_text(native_java.read_text(encoding="utf-8"), encoding="utf-8")
+# Copy custom Java sources (MainActivity + ByjrBackgroundService + ByjrBootReceiver)
+java_dest_dir = BASE / "android" / "app" / "src" / "main" / "java" / "com" / "pager" / "chatapp"
+if java_dest_dir.exists():
+    for fname in ("MainActivity.java", "ByjrBackgroundService.java", "ByjrBootReceiver.java"):
+        src_f = BASE / "native" / fname
+        if src_f.exists():
+            (java_dest_dir / fname).write_text(src_f.read_text(encoding="utf-8"), encoding="utf-8")
 
 (BASE / "android" / "local.properties").write_text("sdk.dir=D\\:\\\\AndroidSdk\n", encoding="utf-8")
 print("Android permissions, Nearby dependency, MainActivity, Byjr icons, and local.properties configured!")

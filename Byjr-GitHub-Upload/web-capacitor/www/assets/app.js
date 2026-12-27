@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.3.4';
-  const CLIENT_BUILD = '20261227-16';
+  const CLIENT_BUILD = '20261227-17';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1024,6 +1024,9 @@
       localStorage.setItem('pager_cached_user', JSON.stringify(state.user));
       saveVault(state.user);
       syncProfileToNative(state.user);
+      if (window.ByjrNative && typeof window.ByjrNative.saveToken === 'function' && state.token) {
+        try { window.ByjrNative.saveToken(state.token, Number(state.user.id) || 0); } catch {}
+      }
     }
     document.documentElement.classList.add('byjr-logged-in');
     $('authScreen').classList.add('hidden');
@@ -1068,6 +1071,9 @@
     localStorage.removeItem('pager_token');
     localStorage.removeItem('pager_cached_user');
     localStorage.removeItem('pager_vault');
+    if (window.ByjrNative && typeof window.ByjrNative.clearToken === 'function') {
+      try { window.ByjrNative.clearToken(); } catch {}
+    }
     if (state.ws) {
       try { state.ws.close(); } catch {}
       state.ws = null;
