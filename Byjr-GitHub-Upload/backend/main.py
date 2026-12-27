@@ -775,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-39"
+APP_BUILD = "20261227-40"
 
 
 @app.get("/api/health")
@@ -4227,20 +4227,24 @@ from email.utils import parsedate_to_datetime as _parsedate_to_dt
 
 import random as _random
 _X_RSS_SOURCES = [
-    ("aljazeera", "الجزيرة عاجل", "@AJArabic", "news", "#0ea5ff", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
-    ("bbc_ar", "BBC عربي", "@BBCArabic", "news", "#dc2626", "https://feeds.bbci.co.uk/arabic/rss.xml"),
-    ("skynews_ar", "سكاي نيوز عربية", "@skynewsarabia", "news", "#0284c7", "https://www.skynewsarabia.com/rss"),
-    ("rt_ar", "RT عربي", "@RTarabic", "news", "#16a34a", "https://arabic.rt.com/rss/"),
-    ("france24_ar", "فرانس 24", "@France24_ar", "news", "#00a7e1", "https://www.france24.com/ar/rss"),
-    ("aitnews", "البوابة التقنية", "@aitnews", "tech", "#7c3aed", "https://aitnews.com/feed/"),
-    ("techwd", "عالم التقنية", "@techwd", "tech", "#2563eb", "https://www.tech-wd.com/wd/feed/"),
-    ("arabhardware", "عرب هاردوير", "@Arabhardware", "tech", "#0891b2", "https://arabhardware.net/feed/"),
-    ("sna_sports", "سكاي نيوز رياضة", "@SNASports", "sports", "#ea580c", "https://www.skynewsarabia.com/rss/sport"),
-    ("sna_business", "اقتصاد وأعمال", "@SNABusiness", "economy", "#059669", "https://www.skynewsarabia.com/rss/business"),
-    ("sna_science", "علوم وفضاء", "@SNAScience", "science", "#6366f1", "https://www.skynewsarabia.com/rss/science"),
-    ("sna_variety", "ثقافة ومنوعات", "@SNA_Variety", "general", "#db2777", "https://www.skynewsarabia.com/rss/varieties"),
+    ("yemen_now", "متابعات اليمن", "@YemenPulse", "yemen", "https://www.google.com/s2/favicons?domain=aljazeera.net&sz=128", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
+    ("taiz_now", "أخبار وتعليقات تعز", "@TaizUpdates", "yemen", "https://www.google.com/s2/favicons?domain=bbc.com&sz=128", "https://news.google.com/rss/search?q=%D8%AA%D8%B9%D8%B2+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
+    ("regional_war", "تغطية إقليمية ودولية", "@RegionWatchAR", "yemen", "https://www.google.com/s2/favicons?domain=france24.com&sz=128", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D8%B1%D8%A8+%D8%A7%D9%84%D9%8A%D9%85%D9%86+%D8%A7%D9%84%D8%A8%D8%AD%D8%B1+%D8%A7%D9%84%D8%A3%D8%AD%D9%85%D8%B1&hl=ar&gl=EG&ceid=EG:ar"),
+    ("aljazeera", "الجزيرة عاجل", "@AJArabic", "news", "https://www.google.com/s2/favicons?domain=aljazeera.net&sz=128", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
+    ("bbc_ar", "BBC عربي", "@BBCArabic", "news", "https://www.google.com/s2/favicons?domain=bbc.com&sz=128", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+    ("skynews_ar", "سكاي نيوز عربية", "@skynewsarabia", "news", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss"),
+    ("rt_ar", "RT عربي", "@RTarabic", "news", "https://www.google.com/s2/favicons?domain=arabic.rt.com&sz=128", "https://arabic.rt.com/rss/"),
+    ("france24_ar", "فرانس 24", "@France24_ar", "news", "https://www.google.com/s2/favicons?domain=france24.com&sz=128", "https://www.france24.com/ar/rss"),
+    ("aitnews", "البوابة التقنية", "@aitnews", "tech", "https://www.google.com/s2/favicons?domain=aitnews.com&sz=128", "https://aitnews.com/feed/"),
+    ("techwd", "عالم التقنية", "@techwd", "tech", "https://www.google.com/s2/favicons?domain=tech-wd.com&sz=128", "https://www.tech-wd.com/wd/feed/"),
+    ("arabhardware", "عرب هاردوير", "@Arabhardware", "tech", "https://www.google.com/s2/favicons?domain=arabhardware.net&sz=128", "https://arabhardware.net/feed/"),
+    ("sna_sports", "سكاي نيوز رياضة", "@SNASports", "sports", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/sport"),
+    ("sna_business", "اقتصاد وأعمال", "@SNABusiness", "economy", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/business"),
+    ("sna_science", "علوم وفضاء", "@SNAScience", "science", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/science"),
+    ("sna_variety", "ثقافة ومنوعات", "@SNA_Variety", "general", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/varieties"),
 ]
 _X_CAT_TAG = {
+    "yemen": "#اليمن #تعز",
     "news": "#أخبار",
     "tech": "#تقنية",
     "sports": "#رياضة",
@@ -4344,7 +4348,7 @@ def _sync_x_external_feeds_once() -> int:
                 with urllib.request.urlopen(req, timeout=12) as resp:
                     xml_bytes = resp.read()
                 root = _ET.fromstring(xml_bytes)
-                max_per_src = 2 if cat == "news" else 5
+                max_per_src = 8 if cat == "yemen" else (3 if cat == "news" else 6)
                 items = root.findall(".//item")[:max_per_src]
                 for item in items:
                     title = _strip_html_clean(item.findtext("title") or "")
@@ -4442,7 +4446,7 @@ def _sync_x_external_feeds_once() -> int:
                     (
                         cr["ch_title"] or "قناة بيجر",
                         f"@{re.sub(r'[^A-Za-z0-9_]', '', cr['ch_title'] or '') or 'byjr_ch'}",
-                        cr["ch_color"] or "#0ea5ff",
+                        (cr["ch_avatar"] or cr["ch_color"] or "#0ea5ff"),
                         cguid,
                         body[:900],
                         murl,
@@ -4458,7 +4462,7 @@ def _sync_x_external_feeds_once() -> int:
         # Keep external feed table fast (keep newest 450 external items)
         try:
             old_rows = conn.execute(
-                "SELECT id FROM x_posts WHERE author_id = 0 ORDER BY created_at DESC LIMIT -1 OFFSET 450"
+                "SELECT id FROM x_posts WHERE author_id = 0 ORDER BY created_at DESC LIMIT -1 OFFSET 750"
             ).fetchall()
             if old_rows:
                 for r in old_rows:
@@ -4507,12 +4511,25 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
         else:
             author = {"id": 0, "display_name": "مستخدم بيجر", "handle": "@byjr", "avatar_color": "#0ea5ff", "avatar_url": "", "is_verified": False, "verified_badge": "", "is_external": False, "followers_count": 0, "is_following": False}
     else:
+        ext_av = (row["ext_author_avatar"] or "").strip()
+        is_av_url = ext_av.startswith("http") or ext_av.startswith("/")
+        if not is_av_url and row["ext_source"] == "byjr_channel":
+            ch_match = conn.execute("SELECT avatar_url FROM channels WHERE title = ? LIMIT 1", (row["ext_author_name"],)).fetchone()
+            if ch_match and ch_match["avatar_url"]:
+                ext_av = ch_match["avatar_url"]
+                is_av_url = True
+        elif not is_av_url:
+            src_av_map = {s[0]: s[4] for s in _X_RSS_SOURCES}
+            mapped = src_av_map.get(row["ext_source"] or "", "")
+            if mapped.startswith("http") or mapped.startswith("/"):
+                ext_av = mapped
+                is_av_url = True
         author = {
             "id": 0,
-            "display_name": row["ext_author_name"] or "أخبار بيجر",
+            "display_name": row["ext_author_name"] or "أخبار Byjr",
             "handle": row["ext_author_handle"] or "@byjr_news",
-            "avatar_color": row["ext_author_avatar"] or "#0ea5ff",
-            "avatar_url": "",
+            "avatar_color": "#0ea5ff" if is_av_url else (ext_av or "#0ea5ff"),
+            "avatar_url": ext_av if is_av_url else "",
             "is_verified": True,
             "verified_badge": "blue",
             "is_external": True,
@@ -4533,6 +4550,14 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
         if orig:
             repost_of = _serialize_x_post(conn, orig, viewer_id, include_repost=False)
 
+    recent_replies = []
+    if include_repost and replies_count > 0:
+        rep_rows = conn.execute(
+            "SELECT * FROM x_posts WHERE reply_to_id = ? ORDER BY created_at DESC, id DESC LIMIT 2",
+            (pid,),
+        ).fetchall()
+        recent_replies = [_serialize_x_post(conn, rr, viewer_id, include_repost=False) for rr in reversed(rep_rows)]
+
     return {
         "id": pid,
         "author": author,
@@ -4546,6 +4571,7 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
         "repost_of": repost_of,
         "likes_count": likes_count,
         "replies_count": replies_count,
+        "recent_replies": recent_replies,
         "reposts_count": reposts_count,
         "views_count": row["views_count"] or 1,
         "liked_by_me": liked_by_me,
@@ -4631,8 +4657,9 @@ def get_x_feed(
             pool_rows = []
             seen_ids = set()
             cat_quotas = [
+                ("ext_category = ?", ("yemen",), 32),
                 ("media_type = 'video'", (), 25),
-                ("media_url = ''", (), 25),
+                ("media_url = ''", (), 28),
                 ("author_id > 0", (), 30),
                 ("ext_category = ?", ("channels",), 40),
                 ("ext_category = ?", ("tech",), 24),
@@ -4640,7 +4667,7 @@ def get_x_feed(
                 ("ext_category = ?", ("science",), 20),
                 ("ext_category = ?", ("economy",), 20),
                 ("ext_category = ?", ("general",), 24),
-                ("ext_category = ?", ("news",), 12),
+                ("ext_category = ?", ("news",), 14),
             ]
             for cond, cparams, lim in cat_quotas:
                 q_sql = f"SELECT * FROM x_posts WHERE reply_to_id IS NULL AND {cond} ORDER BY created_at DESC, id DESC LIMIT ?"

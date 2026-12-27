@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-39';
+  const CLIENT_BUILD = '20261227-40';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -7359,6 +7359,17 @@
           <button type="button" class="x-action-btn x-bm-btn ${post.bookmarked_by_me ? 'bookmarked' : ''}" title="حفظ">${post.bookmarked_by_me ? '🔖' : '📑'}</button>
           <button type="button" class="x-action-btn x-share-btn" title="مشاركة">↗️</button>
         </div>
+        ${Array.isArray(post.recent_replies) && post.recent_replies.length ? `
+          <div class="x-inline-comments" style="margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(56,189,248,0.14);cursor:pointer;">
+            ${post.recent_replies.map((rr) => `
+              <div style="font-size:12.5px;line-height:1.5;margin-bottom:4px;">
+                <strong style="color:#7dd3fc;">${escapeHtml(rr.author?.display_name || '')}:</strong>
+                <span>${escapeHtml((rr.content || '').slice(0, 140))}</span>
+              </div>
+            `).join('')}
+            <div style="font-size:11.5px;color:#38bdf8;font-weight:700;margin-top:2px;">💬 عرض جميع التعليقات (${post.replies_count || post.recent_replies.length}) أو إضافة تعليق...</div>
+          </div>
+        ` : ''}
       `;
 
       renderAvatar(card.querySelector('.x-av-slot'), {
@@ -7456,8 +7467,10 @@
         } catch (err) { showToast(err.message); }
       };
 
-      // Reply button
+      // Reply button & inline comments preview
       card.querySelector('.x-reply-btn').onclick = () => openXRepliesModal(post);
+      const inlineCmt = card.querySelector('.x-inline-comments');
+      if (inlineCmt) inlineCmt.onclick = () => openXRepliesModal(post);
 
       // Share button
       card.querySelector('.x-share-btn').onclick = () => {
