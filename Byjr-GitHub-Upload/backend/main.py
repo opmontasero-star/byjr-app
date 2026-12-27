@@ -775,7 +775,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-37"
+APP_BUILD = "20261227-38"
 
 
 @app.get("/api/health")
@@ -4631,15 +4631,16 @@ def get_x_feed(
             pool_rows = []
             seen_ids = set()
             cat_quotas = [
-                ("media_type = 'video'", (), 35),
+                ("media_type = 'video'", (), 25),
+                ("media_url = ''", (), 25),
                 ("author_id > 0", (), 30),
-                ("ext_category = ?", ("channels",), 45),
+                ("ext_category = ?", ("channels",), 40),
                 ("ext_category = ?", ("tech",), 24),
                 ("ext_category = ?", ("sports",), 24),
                 ("ext_category = ?", ("science",), 20),
                 ("ext_category = ?", ("economy",), 20),
                 ("ext_category = ?", ("general",), 24),
-                ("ext_category = ?", ("news",), 18),
+                ("ext_category = ?", ("news",), 12),
             ]
             for cond, cparams, lim in cat_quotas:
                 q_sql = f"SELECT * FROM x_posts WHERE reply_to_id IS NULL AND {cond} ORDER BY created_at DESC, id DESC LIMIT ?"
@@ -4997,15 +4998,26 @@ def serve_download_page():
 def serve_app_preview():
     index_file = WEB_DIR / "index.html"
     if index_file.exists():
-        return FileResponse(str(index_file))
-    return JSONResponse({"app": "بيجر (Pager)", "status": "API running"})
+        return FileResponse(
+            str(index_file),
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
+    return JSONResponse({"app": "Byjr", "status": "API running"})
 
 
 @app.get("/manifest.json")
 def serve_manifest():
     f = WEB_DIR / "manifest.json"
     if f.exists():
-        return FileResponse(str(f), media_type="application/manifest+json")
+        return FileResponse(
+            str(f),
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        )
     raise HTTPException(status_code=404)
 
 
@@ -5013,5 +5025,9 @@ def serve_manifest():
 def serve_sw():
     f = WEB_DIR / "sw.js"
     if f.exists():
-        return FileResponse(str(f), media_type="application/javascript")
+        return FileResponse(
+            str(f),
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        )
     raise HTTPException(status_code=404)

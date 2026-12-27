@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-37';
+  const CLIENT_BUILD = '20261227-38';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -6241,11 +6241,11 @@
   let liveUpdateInProgress = false;
   async function checkForLiveUpdate() {
     if (liveUpdateInProgress || !navigator.onLine || liveStreamActive) return;
-    // Never interrupt user while inside a chat, channel, call, story, or typing!
-    const busyInRoom = !!(state.activeConv || state.activeChannel || state.call?.active);
+    // Never interrupt user during an active call, story, or while typing
+    const inCall = !!(state.call?.active);
     const storyOpen = $('storyViewerModal') && !$('storyViewerModal').classList.contains('hidden');
     const typingNow = document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA');
-    if (busyInRoom || storyOpen || typingNow) return;
+    if (inCall || storyOpen || typingNow) return;
     try {
       const resp = await fetch(`${apiBase()}/api/health?t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) return;
@@ -7345,7 +7345,7 @@
         ${mediaUrl ? `
           <div class="x-card-media" style="${post.media_type === 'audio' ? 'background:rgba(14,165,255,0.1);padding:10px;' : ''}">
             ${post.media_type === 'video'
-              ? `<video src="${escapeHtml(mediaUrl)}#t=0.5" controls playsinline preload="metadata"></video>`
+              ? `<div class="ch-video-poster x-vid-poster" data-play-vid-src="${escapeHtml(mediaUrl)}" style="min-height:185px;"><div class="ch-video-play-circle">▶</div><div style="font-weight:700;font-size:12.5px;color:#e0f2fe;">اضغط لتشغيل الفيديو</div></div>`
               : post.media_type === 'audio'
               ? `<audio src="${escapeHtml(mediaUrl)}" controls preload="none" style="width:100%;"></audio>`
               : `<img src="${escapeHtml(mediaUrl)}" loading="lazy" alt="post media" />`}
@@ -7464,6 +7464,25 @@
         const shareTxt = `${a.display_name} (${a.handle}):\n${post.content || ''}\n— عبر تطبيق بيجر 𝕏`;
         copyText(shareTxt, 'تم نسخ المنشور للمشاركة ✓');
       };
+
+      // On-demand lightweight video playback inside X cards
+      const xVidPoster = card.querySelector('.x-vid-poster');
+      if (xVidPoster) {
+        xVidPoster.onclick = (e) => {
+          e.stopPropagation();
+          api('/api/x/engage', { method: 'POST', body: JSON.stringify({ post_id: post.id, action: 'media_open' }) }).catch(() => {});
+          const vEl = document.createElement('video');
+          vEl.src = xVidPoster.dataset.playVidSrc;
+          vEl.controls = true;
+          vEl.playsInline = true;
+          vEl.autoplay = true;
+          vEl.preload = 'auto';
+          vEl.style.width = '100%';
+          vEl.style.maxHeight = '360px';
+          xVidPoster.replaceWith(vEl);
+          vEl.play().catch(() => {});
+        };
+      }
 
       // Full HD Lightbox for photos + engagement signal
       const imgEl = card.querySelector('.x-card-media img');
