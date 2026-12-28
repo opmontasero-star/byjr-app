@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-42';
+  const CLIENT_BUILD = '20261227-43';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -4392,6 +4392,7 @@
         if (s === 'vault') openVaultModal();
         if (s === 'sessions') openSessionsModal();
         if (s === 'byjr-ai') openByjrAiModal(false);
+        if (s === 'about-byjr') openAboutByjrModal();
         if (s === 'owner-broadcast') openOwnerBroadcastModal();
         if (s === 'owner-apk') openOwnerApkModal();
         if (s === 'logout') {
@@ -4740,11 +4741,36 @@
     };
   }
 
+  function openAboutByjrModal() {
+    openModal(
+      'ℹ️ حول Byjr',
+      `
+      <div class="modal-hero">
+        <div class="settings-hero-ring" style="width:76px;height:76px;margin-bottom:10px;">
+          <img src="assets/logo.jpg?v=2.4.1" alt="Byjr" />
+        </div>
+        <div style="font-size:22px;font-weight:900;color:#fff;">Byjr</div>
+        <div style="font-size:13px;color:#38bdf8;font-weight:700;margin-top:2px;">الإصدار ${CLIENT_VERSION}</div>
+        <div class="modal-hero-sub" style="margin-top:4px;">Connect • Share • Enjoy — تواصل بأمان وسرعة عالية</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
+        <a href="${apiBase()}/privacy" target="_blank" rel="noopener" class="btn btn-secondary btn-block" style="text-decoration:none;">🛡️ سياسة الخصوصية</a>
+        <a href="${apiBase()}/delete-account" target="_blank" rel="noopener" class="btn btn-secondary btn-block" style="text-decoration:none;">🗑️ إدارة وحذف الحساب</a>
+        <a href="${apiBase()}/download" target="_blank" rel="noopener" class="btn btn-primary btn-block" style="text-decoration:none;">🌐 صفحة التحميل الرسمية</a>
+      </div>
+      `
+    );
+  }
+
   function openNotificationsModal() {
     const s = state.user.settings || {};
     openModal(
       'الإشعارات',
       `
+      <div class="modal-hero">
+        <div class="modal-hero-badge">🔔</div>
+        <div class="modal-hero-sub">إدارة تنبيهات الرسائل والمكالمات والأصوات</div>
+      </div>
       <label class="toggle-row">
         <span>إشعارات الرسائل الجديدة</span>
         <input id="notifMsg" type="checkbox" ${s.notifications_messages !== false ? 'checked' : ''} />
@@ -4757,9 +4783,11 @@
         <span>الأصوات والاهتزاز</span>
         <input id="notifSound" type="checkbox" ${s.notifications_sound !== false ? 'checked' : ''} />
       </label>
-      <button id="saveNotifBtn" class="btn btn-primary btn-block" style="margin-top:14px;">حفظ الإعدادات</button>
+      <button id="openRingtoneFromNotif" type="button" class="btn btn-secondary btn-block" style="margin-top:8px;">🎵 تغيير نغمة الاتصال</button>
+      <button id="saveNotifBtn" class="btn btn-primary btn-block" style="margin-top:10px;">حفظ الإعدادات ✓</button>
       `
     );
+    if ($('openRingtoneFromNotif')) $('openRingtoneFromNotif').onclick = () => openRingtoneModal();
     $('saveNotifBtn').onclick = async () => {
       await updateUserSettings({
         notifications_messages: $('notifMsg').checked,

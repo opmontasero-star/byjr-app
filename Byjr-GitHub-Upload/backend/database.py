@@ -789,8 +789,8 @@ def init_db() -> None:
             # Owner-authorized verified accounts + VIP tiers
             # Tier 1: Red | Tier 2: Green | Channels: Blue | Tier 3: Gold VIP | Owner: VIP PREMIUM
             conn.execute(
-                "UPDATE users SET is_verified = 1, verified_badge = 'premium' WHERE is_owner = 1 OR pager_number = ?",
-                (OWNER_PAGER_NUMBER,),
+                "UPDATE users SET is_verified = 1, verified_badge = 'premium', avatar_url = ? WHERE is_owner = 1 OR pager_number = ?",
+                ("/assets/logo.jpg?v=2.4.1", OWNER_PAGER_NUMBER),
             )
             conn.execute(
                 "UPDATE users SET is_verified = 1, verified_badge = 'green' WHERE pager_number = ?",
