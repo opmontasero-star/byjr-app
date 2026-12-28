@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-49"
+APP_BUILD = "20261227-50"
 
 
 @app.get("/api/health")
@@ -4460,74 +4460,9 @@ def _sync_x_external_feeds_once() -> int:
                 conn.commit()
             except Exception:
                 continue
-        # Remove Almasirah, Military Media, and Rijal Allah from X (they belong EXCLUSIVELY in the Channels tab!)
+        # Keep Channels tab 100% separate from Byjr X (remove any old mirrored byjr_channel rows)
         try:
-            conn.execute(
-                """
-                DELETE FROM x_posts
-                WHERE ext_source = 'byjr_channel'
-                  AND (ext_author_name LIKE '%المسيرة%' OR ext_author_name LIKE '%الإعلام الحربي%' OR ext_author_name LIKE '%رجال الله%')
-                """
-            )
-            ch_rows = conn.execute(
-                """
-                SELECT cp.id, cp.title, cp.content, cp.media_url, cp.post_type, cp.created_at,
-                       c.title AS ch_title, c.avatar_url AS ch_avatar, c.avatar_color AS ch_color
-                FROM channel_posts cp
-                JOIN channels c ON c.id = cp.channel_id
-                WHERE c.title NOT LIKE '%المسيرة%'
-                  AND c.title NOT LIKE '%الإعلام الحربي%'
-                  AND c.title NOT LIKE '%رجال الله%'
-                ORDER BY CASE WHEN cp.post_type = 'video' THEN 0 ELSE 1 END, cp.id DESC
-                LIMIT 100
-                """
-            ).fetchall()
-            for cr in ch_rows:
-                cguid = f"byjr_ch:{cr['id']}"
-                if conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (cguid,)).fetchone():
-                    continue
-                title_part = (cr["title"] or "").strip()
-                content_part = (cr["content"] or "").strip()
-                body = f"{title_part}\n{content_part}".strip() if (title_part and content_part and title_part not in content_part) else (content_part or title_part)
-                murl = (cr["media_url"] or "").strip()
-                mtype = (cr["post_type"] or "").strip()
-                if mtype == "text":
-                    mtype = ""
-                if not body and not murl:
-                    continue
-                if not mtype and murl:
-                    low = murl.lower()
-                    if low.endswith(".mp4") or low.endswith(".webm") or low.endswith(".mov"):
-                        mtype = "video"
-                    elif low.endswith(".mp3") or low.endswith(".m4a") or low.endswith(".ogg"):
-                        mtype = "audio"
-                    else:
-                        mtype = "image"
-                ch_tag = "#" + re.sub(r"\s+", "_", (cr["ch_title"] or "قنوات_بيجر").strip())[:24]
-                if ch_tag not in body:
-                    body = f"{body}\n{ch_tag}".strip()
-                conn.execute(
-                    """
-                    INSERT INTO x_posts (
-                        author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
-                        ext_category, ext_guid, ext_link, content, media_url, media_type,
-                        reply_to_id, repost_of_id, views_count, created_at
-                    )
-                    VALUES (0, 'byjr_channel', ?, ?, ?, 'channels', ?, '', ?, ?, ?, NULL, NULL, ?, ?)
-                    """,
-                    (
-                        cr["ch_title"] or "قناة بيجر",
-                        f"@{re.sub(r'[^A-Za-z0-9_]', '', cr['ch_title'] or '') or 'byjr_ch'}",
-                        (cr["ch_avatar"] or cr["ch_color"] or "#0ea5ff"),
-                        cguid,
-                        body[:900],
-                        murl,
-                        mtype,
-                        secrets.randbelow(40) + 15,
-                        cr["created_at"] or utc_now(),
-                    ),
-                )
-                inserted += 1
+            conn.execute("DELETE FROM x_posts WHERE ext_source = 'byjr_channel'")
             conn.commit()
         except Exception:
             pass
