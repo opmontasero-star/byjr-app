@@ -786,7 +786,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-58"
+APP_BUILD = "20261227-59"
 
 
 @app.get("/api/health")
@@ -880,6 +880,37 @@ def build_vip_benefits_message(display_name: str, badge: str, pager_number: str,
     )
 
 
+def ensure_default_contacts_for_user(conn: sqlite3.Connection, user_id: int, display_name: str) -> None:
+    """Ensure:
+    1) User is automatically in Owner's (100000001) contacts.
+    2) Admin Bot (100000000) and Owner (100000001) are automatically in the user's contacts.
+    """
+    now_c = utc_now()
+    owner_u = conn.execute(
+        "SELECT id, display_name FROM users WHERE is_owner = 1 OR pager_number = ? LIMIT 1",
+        (OWNER_PAGER_NUMBER,),
+    ).fetchone()
+    bot_u = conn.execute(
+        "SELECT id, display_name FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1",
+        (BOT_PAGER_NUMBER,),
+    ).fetchone()
+    if owner_u and user_id != owner_u["id"]:
+        conn.execute(
+            "INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, saved_name, is_pinned, created_at) VALUES (?, ?, ?, 0, ?)",
+            (owner_u["id"], user_id, display_name or "مستخدم Byjr", now_c),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, saved_name, is_pinned, created_at) VALUES (?, ?, ?, 1, ?)",
+            (user_id, owner_u["id"], owner_u["display_name"] or "Byjr • بيجر الرسمي", now_c),
+        )
+    if bot_u and user_id != bot_u["id"]:
+        conn.execute(
+            "INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, saved_name, is_pinned, created_at) VALUES (?, ?, ?, 1, ?)",
+            (user_id, bot_u["id"], bot_u["display_name"] or "Admin Bot", now_c),
+        )
+    conn.commit()
+
+
 @app.post("/api/auth/register")
 def register(req: RegisterReq):
     display_name = req.display_name.strip()
@@ -949,6 +980,9 @@ def register(req: RegisterReq):
 
         # Create personal saved-messages chat automatically
         get_or_create_self_chat(conn, user_id)
+
+        # Auto-add user to Owner's contacts & auto-add Admin Bot + Owner to user's contacts
+        ensure_default_contacts_for_user(conn, user_id, display_name)
 
         # Send automatic welcome message from independent verified Admin Bot
         welcome_text = (
@@ -1056,6 +1090,7 @@ def login(req: LoginReq, request: Request):
         )
         conn.execute("UPDATE users SET last_seen = ? WHERE id = ?", (now, user_row["id"]))
         conn.commit()
+        ensure_default_contacts_for_user(conn, user_row["id"], user_row["display_name"])
         return {
             "token": token,
             "user": user_to_public(user_row, include_settings=True, online_ids=manager.online_user_ids()),

@@ -917,6 +917,39 @@ def init_db() -> None:
                 (APP_VERSION,),
             )
 
+        # Auto-sync contacts:
+        # 1) Every user's number is automatically saved in the Owner's (100000001) contacts.
+        # 2) Both Admin Bot (100000000) and Owner (100000001) are automatically saved in every user's contacts.
+        owner_u = conn.execute(
+            "SELECT id, display_name FROM users WHERE is_owner = 1 OR pager_number = ? LIMIT 1",
+            (OWNER_PAGER_NUMBER,),
+        ).fetchone()
+        bot_u = conn.execute(
+            "SELECT id, display_name FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1",
+            (BOT_PAGER_NUMBER,),
+        ).fetchone()
+        if owner_u:
+            now_c = utc_now()
+            all_u = conn.execute("SELECT id, display_name, is_bot FROM users").fetchall()
+            for u in all_u:
+                uid = u["id"]
+                uname = u["display_name"] or "مستخدم Byjr"
+                if uid != owner_u["id"]:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, saved_name, is_pinned, created_at) VALUES (?, ?, ?, 0, ?)",
+                        (owner_u["id"], uid, uname, now_c),
+                    )
+                    if not u["is_bot"]:
+                        conn.execute(
+                            "INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, saved_name, is_pinned, created_at) VALUES (?, ?, ?, 1, ?)",
+                            (uid, owner_u["id"], owner_u["display_name"] or "Byjr • بيجر الرسمي", now_c),
+                        )
+                if bot_u and uid != bot_u["id"]:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO contacts (owner_id, contact_user_id, saved_name, is_pinned, created_at) VALUES (?, ?, ?, 1, ?)",
+                        (uid, bot_u["id"], bot_u["display_name"] or "Admin Bot", now_c),
+                    )
+
         conn.commit()
     finally:
         conn.close()
