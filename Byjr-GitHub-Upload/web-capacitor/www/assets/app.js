@@ -12,7 +12,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-84';
+  const CLIENT_BUILD = '20261227-85';
 
   // Invisible Always-On Supabase Auth & Profile Sync Layer (zero-sleep fallback & instant cloud sync)
   function _sbEmail(pagerNum) {
@@ -1314,6 +1314,7 @@
         }
       }, 15000);
       if (state.activeConv) syncNewMessagesIncremental();
+      flushOfflineOutbox();
     };
 
     ws.onclose = () => {
@@ -1473,19 +1474,27 @@
     return !!(state.user.is_verified || state.user.is_owner || String(state.user.verified_badge || '').trim());
   }
 
+  function canAccessContentHub() {
+    if (!state.user) return false;
+    return !!(state.user.is_owner || String(state.user.pager_number || '') === '770303030');
+  }
+
   function updateXTabVisibility() {
     const canSeeX = isCurrentUserVerified();
     document.querySelectorAll('.nav-btn[data-tab="x"], .rail-item[data-rail-tab="x"]').forEach((el) => {
       el.classList.toggle('hidden', !canSeeX);
     });
-    const isOwner = !!(state.user && state.user.is_owner);
+    const canSeeContent = canAccessContentHub();
     document.querySelectorAll('.nav-btn[data-tab="content"], .rail-item[data-rail-tab="content"]').forEach((el) => {
-      el.classList.toggle('hidden', !isOwner);
+      el.classList.toggle('hidden', !canSeeContent);
     });
+    const isOwner = !!(state.user && state.user.is_owner);
+    if ($('contentAddAnimeBtn')) $('contentAddAnimeBtn').classList.toggle('hidden', !isOwner);
+    if ($('contentAddEpBtn')) $('contentAddEpBtn').classList.toggle('hidden', !isOwner);
     if (!canSeeX && state.activeTab === 'x') {
       activateTab('chats');
     }
-    if (!isOwner && state.activeTab === 'content') {
+    if (!canSeeContent && state.activeTab === 'content') {
       activateTab('chats');
     }
   }
@@ -1505,7 +1514,7 @@
       showToast('تبويب المنشورات 𝕏 مخصص للحسابات الموثقة فقط');
       return;
     }
-    if (tab === 'content' && !(state.user && state.user.is_owner)) {
+    if (tab === 'content' && !canAccessContentHub()) {
       return;
     }
     document.body.classList.toggle('content-cinema-mode', tab === 'content');
@@ -3022,7 +3031,47 @@
       }
     };
 
-    // Send Text (routes automatically: Nearby Bluetooth/Wi-Fi Direct/LAN when offline or nearby, Cloud when online!)
+    // Offline Outbox Queue (messages sent offline stay queued with 🕒 and deliver automatically when online!)
+    function getOfflineOutbox() {
+      try { return JSON.parse(localStorage.getItem('byjr_offline_outbox_v1') || '[]') || []; } catch { return []; }
+    }
+    function saveOfflineOutbox(arr) {
+      try { localStorage.setItem('byjr_offline_outbox_v1', JSON.stringify(arr || [])); } catch {}
+    }
+    window.flushOfflineOutbox = async function flushOfflineOutbox() {
+      if (!navigator.onLine || !state.token) return;
+      const queue = getOfflineOutbox();
+      if (!queue.length) return;
+      const remaining = [];
+      for (const item of queue) {
+        try {
+          const res = await api(`/api/conversations/${item.convId}/messages`, {
+            method: 'POST',
+            body: JSON.stringify({ content: item.content, reply_to_id: item.replyId || null }),
+          });
+          if (res && res.message) {
+            if (state.activeConv && state.activeConv.id === item.convId) {
+              const pendingEl = document.querySelector(`[data-msg-id="${item.localId}"]`);
+              if (pendingEl) pendingEl.remove();
+              appendMessageToUI(res.message, true);
+            }
+            bumpConversationToTop(item.convId, res.message);
+          }
+        } catch {
+          remaining.push(item);
+        }
+      }
+      saveOfflineOutbox(remaining);
+    };
+    window.addEventListener('online', () => {
+      $('offlineBanner')?.classList.add('hidden');
+      flushOfflineOutbox();
+    });
+    window.addEventListener('offline', () => {
+      $('offlineBanner')?.classList.remove('hidden');
+    });
+
+    // Send Text (Online: sends immediately; Offline: queues cleanly and delivers automatically when internet returns!)
     $('messageComposer').onsubmit = async (e) => {
       e.preventDefault();
       if (!state.activeConv) return;
@@ -3031,17 +3080,28 @@
       $('messageInput').value = '';
       $('messageInput').style.height = '40px';
 
-      const peerPager = getConvPeerPager(state.activeConv);
-      const isOfflineNow = !navigator.onLine || state.isOfflineShell;
-
-      if (state.activeConv.is_nearby || isOfflineNow) {
-        sendNearbyTextMessage(peerPager || String(state.activeConv.id), content, state.activeConv.id);
-        return;
-      }
-
       const replyId = state.replyToMsg ? state.replyToMsg.id : null;
       state.replyToMsg = null;
       if ($('replyPreviewBar')) $('replyPreviewBar').classList.add('hidden');
+
+      const isOfflineNow = !navigator.onLine || state.isOfflineShell;
+      if (isOfflineNow) {
+        const localId = 'pending_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        const q = getOfflineOutbox();
+        q.push({ localId, convId: state.activeConv.id, content, replyId, created_at: new Date().toISOString() });
+        saveOfflineOutbox(q);
+        appendMessageToUI({
+          id: localId,
+          sender_id: state.user?.id || 0,
+          sender_name: state.user?.display_name || 'أنا',
+          content: content + '  🕒',
+          msg_type: 'text',
+          created_at: new Date().toISOString(),
+          is_mine: true,
+        }, true);
+        showToast('🕒 لا يوجد إنترنت — ستُرسل الرسالة تلقائياً عند عودة الاتصال');
+        return;
+      }
 
       try {
         const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
@@ -6575,21 +6635,9 @@
   }
 
   function startNearbyMesh() {
-    const nb = getNativeBridge();
-    if (!nb) {
-      renderNearbyPanel();
-      return;
-    }
-    const me = state.user || loadNativeProfileFallback() || {
-      pager_number: String(Math.floor(200000000 + Math.random() * 700000000)),
-      display_name: 'مستخدم بيجر',
-      avatar_color: '#0ea5ff',
-    };
-    state.user = state.user || me;
-    syncProfileToNative(me);
-    nb.startNearby(me.pager_number, me.display_name, me.avatar_color || '#0ea5ff');
-    state.nearbyActive = true;
-    renderNearbyPanel();
+    // Nearby offline mesh disabled — app supports normal offline browsing + auto-send queue on reconnect
+    state.nearbyActive = false;
+    state.nearbyPeers = [];
   }
 
   function stopNearbyMesh() {
@@ -6806,7 +6854,7 @@
           if (window.ByjrNative.isOnline()) {
             window.ByjrNative.openOnlineApp();
           } else {
-            showToast('⚠️ لا يزال الإنترنت مقطوعاً — يمكنك متابعة مراسلة القريبين بدون نت 📡');
+            showToast('⚠️ لا يوجد اتصال بالإنترنت حالياً — ستُرسل الرسائل المعلقة تلقائياً عند عودة الاتصال');
           }
         } else {
           location.reload();
@@ -8520,7 +8568,7 @@
   }
 
   async function loadContentHub() {
-    if (!(state.user && state.user.is_owner)) return;
+    if (!canAccessContentHub()) return;
     bindContentHubEvents();
     const params = new URLSearchParams();
     if (contentState.q) params.set('q', contentState.q);

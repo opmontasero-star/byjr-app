@@ -3590,7 +3590,7 @@ img {
 
 /* Fix Channel Profile & User Profile overlay z-index + Channel Header Avatar visibility */
 #profileMediaView {
-  z-index: 360 !important;
+  z-index: 1200 !important;
 }
 #channelRoomAvatar,
 #chatPeerAvatar {

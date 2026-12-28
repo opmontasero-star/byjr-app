@@ -791,7 +791,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-84"
+APP_BUILD = "20261227-85"
 
 
 @app.get("/api/health")
@@ -6020,9 +6020,17 @@ def serve_app_preview():
 # OWNER-ONLY PERSONAL ANIME & CINEMA HUB («المحتوى»)
 # Strictly accessible ONLY to Owner (100000001 / is_owner = 1).
 # ---------------------------------------------------------------------------
+CONTENT_VIEWER_NUMBERS = {OWNER_PAGER_NUMBER, "770303030"}
+
+
+def _require_content_viewer(user: sqlite3.Row) -> None:
+    if not user["is_owner"] and str(user["pager_number"] or "") not in CONTENT_VIEWER_NUMBERS:
+        raise HTTPException(status_code=403, detail="قسم المحتوى غير متاح لهذا الحساب")
+
+
 def _require_owner_for_content(user: sqlite3.Row) -> None:
     if not user["is_owner"] and str(user["pager_number"] or "") != OWNER_PAGER_NUMBER:
-        raise HTTPException(status_code=403, detail="قسم المحتوى حصري لمالك التطبيق فقط")
+        raise HTTPException(status_code=403, detail="هذا الإجراء حصري لمالك التطبيق فقط")
 
 
 class AnimeItemCreateReq(BaseModel):
@@ -6057,7 +6065,7 @@ def content_home(
     favorites_only: bool = False,
     user: sqlite3.Row = Depends(current_user),
 ):
-    _require_owner_for_content(user)
+    _require_content_viewer(user)
     conn = get_conn()
     try:
         fav_ids = {
@@ -6153,7 +6161,7 @@ def content_home(
 
 @app.get("/api/content/items/{anime_id}")
 def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)):
-    _require_owner_for_content(user)
+    _require_content_viewer(user)
     conn = get_conn()
     try:
         r = conn.execute("SELECT * FROM anime_items WHERE id = ?", (anime_id,)).fetchone()
@@ -6355,7 +6363,7 @@ def content_delete_episode(ep_id: int, user: sqlite3.Row = Depends(current_user)
 
 @app.post("/api/content/items/{anime_id}/favorite")
 def content_toggle_favorite(anime_id: int, user: sqlite3.Row = Depends(current_user)):
-    _require_owner_for_content(user)
+    _require_content_viewer(user)
     conn = get_conn()
     try:
         exists = conn.execute(
@@ -6378,7 +6386,7 @@ def content_toggle_favorite(anime_id: int, user: sqlite3.Row = Depends(current_u
 
 @app.post("/api/content/progress")
 def content_save_progress(req: AnimeProgressReq, user: sqlite3.Row = Depends(current_user)):
-    _require_owner_for_content(user)
+    _require_content_viewer(user)
     conn = get_conn()
     try:
         conn.execute(
