@@ -4465,8 +4465,8 @@
     "category": "Mystery • Crime",
     "year": 1996,
     "rating": 8.1,
-    "has_sub": true,
-    "has_dub": false,
+    "has_sub": false,
+    "has_dub": true,
     "scenes": [
       "https://s4.anilist.co/file/anilistcdn/media/anime/banner/235-MTmiz0uB0fMd.jpg",
       "https://img1.ak.crunchyroll.com/i/spire3-tmb/5153b924a46b1d9b8211f7fa61897b9a1626485635_full.jpg",
@@ -4480,404 +4480,353 @@
         "season_num": 1,
         "episode_num": 1,
         "title": "Episode 1",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201101.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201101.mp4",
         "file_size": 144326882
       },
       {
         "season_num": 1,
         "episode_num": 2,
         "title": "Episode 2",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201102.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201102.mp4",
         "file_size": 144246302
       },
       {
         "season_num": 1,
         "episode_num": 3,
         "title": "Episode 3",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201133.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201133.mp4",
         "file_size": 40501248
       },
       {
         "season_num": 1,
         "episode_num": 4,
         "title": "Episode 4",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201141.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201141.mp4",
         "file_size": 34471936
       },
       {
         "season_num": 1,
         "episode_num": 5,
         "title": "Episode 5",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201142.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201142.mp4",
         "file_size": 42467328
       },
       {
         "season_num": 1,
         "episode_num": 6,
         "title": "Episode 6",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201143.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201143.mp4",
         "file_size": 53608448
       },
       {
         "season_num": 1,
         "episode_num": 7,
         "title": "Episode 7",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201144.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201144.mp4",
         "file_size": 84541440
       },
       {
         "season_num": 1,
         "episode_num": 8,
         "title": "Episode 8",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201151.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201151.mp4",
         "file_size": 47054848
       },
       {
         "season_num": 1,
         "episode_num": 9,
         "title": "Episode 9",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201154.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201154.mp4",
         "file_size": 33423360
       },
       {
         "season_num": 1,
         "episode_num": 10,
         "title": "Episode 10",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201163.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201163.mp4",
         "file_size": 137337165
       },
       {
         "season_num": 1,
         "episode_num": 11,
         "title": "Episode 11",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201164.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201164.mp4",
         "file_size": 47972352
       },
       {
         "season_num": 1,
         "episode_num": 12,
         "title": "Episode 12",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201167.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201167.mp4",
         "file_size": 29360128
       },
       {
         "season_num": 1,
         "episode_num": 13,
         "title": "Episode 13",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201169.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201169.mp4",
         "file_size": 139555586
       },
       {
         "season_num": 1,
         "episode_num": 14,
         "title": "Episode 14",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201170.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201170.mp4",
         "file_size": 83764878
       },
       {
         "season_num": 1,
         "episode_num": 15,
         "title": "Episode 15",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201172.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201172.mp4",
         "file_size": 77463552
       },
       {
         "season_num": 1,
         "episode_num": 16,
         "title": "Episode 16",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201173.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201173.mp4",
         "file_size": 99221504
       },
       {
         "season_num": 1,
         "episode_num": 17,
         "title": "Episode 17",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201174.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201174.mp4",
         "file_size": 141228829
       },
       {
         "season_num": 1,
         "episode_num": 18,
         "title": "Episode 18",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201178.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201178.mp4",
         "file_size": 149296941
       },
       {
         "season_num": 1,
         "episode_num": 19,
         "title": "Episode 19",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201181.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201181.mp4",
         "file_size": 162922496
       },
       {
         "season_num": 1,
         "episode_num": 20,
         "title": "Episode 20",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201183.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201183.mp4",
         "file_size": 115605504
       },
       {
         "season_num": 1,
         "episode_num": 21,
         "title": "Episode 21",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201184.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201184.mp4",
         "file_size": 17694720
       },
       {
         "season_num": 1,
         "episode_num": 22,
         "title": "Episode 22",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201190.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201190.mp4",
         "file_size": 99339550
       },
       {
         "season_num": 1,
         "episode_num": 23,
         "title": "Episode 23",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201200.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201200.mp4",
         "file_size": 100925440
       },
       {
         "season_num": 1,
         "episode_num": 24,
         "title": "Episode 24",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201201.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201201.mp4",
         "file_size": 142315448
       },
       {
         "season_num": 1,
         "episode_num": 25,
         "title": "Episode 25",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201203.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201203.mp4",
         "file_size": 24772608
       },
       {
         "season_num": 1,
         "episode_num": 26,
         "title": "Episode 26",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201204.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201204.mp4",
         "file_size": 147188376
       },
       {
         "season_num": 1,
         "episode_num": 27,
         "title": "Episode 27",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201205.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201205.mp4",
         "file_size": 33423360
       },
       {
         "season_num": 1,
         "episode_num": 28,
         "title": "Episode 28",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201206.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201206.mp4",
         "file_size": 145485521
       },
       {
         "season_num": 1,
         "episode_num": 29,
         "title": "Episode 29",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201207.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201207.mp4",
         "file_size": 144831293
       },
       {
         "season_num": 1,
         "episode_num": 30,
         "title": "Episode 30",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201208.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201208.mp4",
         "file_size": 146714799
       },
       {
         "season_num": 1,
         "episode_num": 31,
         "title": "Episode 31",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201209.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201209.mp4",
         "file_size": 144902288
       },
       {
         "season_num": 1,
         "episode_num": 32,
         "title": "Episode 32",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201210.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201210.mp4",
         "file_size": 149187616
       },
       {
         "season_num": 1,
         "episode_num": 33,
         "title": "Episode 33",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201211.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201211.mp4",
         "file_size": 141430031
       },
       {
         "season_num": 1,
         "episode_num": 34,
         "title": "Episode 34",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201212.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201212.mp4",
         "file_size": 95540853
       },
       {
         "season_num": 1,
         "episode_num": 35,
         "title": "Episode 35",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201213.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201213.mp4",
         "file_size": 135604985
       },
       {
         "season_num": 1,
         "episode_num": 36,
         "title": "Episode 36",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201214.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201214.mp4",
         "file_size": 90177536
       },
       {
         "season_num": 1,
         "episode_num": 37,
         "title": "Episode 37",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201215.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201215.mp4",
         "file_size": 52035584
       },
       {
         "season_num": 1,
         "episode_num": 38,
         "title": "Episode 38",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201216.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201216.mp4",
         "file_size": 129368064
       },
       {
         "season_num": 1,
         "episode_num": 39,
         "title": "Episode 39",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201217.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201217.mp4",
         "file_size": 123600896
       },
       {
         "season_num": 1,
         "episode_num": 40,
         "title": "Episode 40",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201219.MP4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201219.MP4",
         "file_size": 83067914
       },
       {
         "season_num": 1,
         "episode_num": 41,
         "title": "Episode 41",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201220.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201220.mp4",
         "file_size": 118489088
       },
       {
         "season_num": 1,
         "episode_num": 42,
         "title": "Episode 42",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201221.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201221.mp4",
         "file_size": 60948480
       },
       {
         "season_num": 1,
         "episode_num": 43,
         "title": "Episode 43",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201222.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201222.mp4",
         "file_size": 214361678
       },
       {
         "season_num": 1,
         "episode_num": 44,
         "title": "Episode 44",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201223.mp4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A7%D8%AA/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201223.mp4",
         "file_size": 86996161
-      }
-    ]
-  },
-  {
-    "slug": "conan_movies",
-    "title": "Detective Conan: Movies",
-    "title_en": "Detective Conan: Movies",
-    "poster_url": "https://media.kitsu.app/anime/poster_images/698/large.jpg",
-    "banner_url": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/n779-6gM60BQ03PQZ.jpg",
-    "synopsis": "مجموعة أفلام المحقق كونان السينمائية.",
-    "item_type": "movie",
-    "category": "Movie • Mystery • Action",
-    "year": 2024,
-    "rating": 7.7,
-    "has_sub": true,
-    "has_dub": false,
-    "scenes": [
-      "https://s4.anilist.co/file/anilistcdn/media/anime/banner/n779-6gM60BQ03PQZ.jpg"
-    ],
-    "episodes": [
-      {
-        "season_num": 1,
-        "episode_num": 13,
-        "title": "Movie 13",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2013.mp4",
-        "file_size": 721147614
-      },
-      {
-        "season_num": 1,
-        "episode_num": 14,
-        "title": "Movie 14",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2014.mp4",
-        "file_size": 197525504
-      },
-      {
-        "season_num": 1,
-        "episode_num": 15,
-        "title": "Movie 15",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2015.mp4",
-        "file_size": 192282624
-      },
-      {
-        "season_num": 1,
-        "episode_num": 16,
-        "title": "Movie 16",
-        "version_type": "sub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2016.mkv",
-        "file_size": 178126848
       }
     ]
   },
@@ -6998,6 +6947,118 @@
         "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D9%8A%D9%86%D9%84%D8%A7%D9%86%D8%AF%20%D8%B3%D8%A7%D8%BA%D8%A7/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%86%D9%8A/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D9%8A%D9%86%D9%84%D8%A7%D9%86%D8%AF%20%D8%B3%D8%A7%D8%BA%D8%A7%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2024.mp4",
         "file_size": 49886417
+      }
+    ]
+  },
+  {
+    "slug": "conan_m13",
+    "title": "Detective Conan Movie 13: The Raven Chaser",
+    "title_en": "Detective Conan Movie 13: The Raven Chaser",
+    "poster_url": "https://media.kitsu.app/anime/poster_images/4107/large.jpg",
+    "banner_url": "https://media.kitsu.app/anime/poster_images/4107/large.jpg",
+    "synopsis": "الفيلم الثالث عشر: المطارد الأسود — مواجهة نارية بين كونان والمنظمة السوداء (مدبلج عربي).",
+    "item_type": "movie",
+    "category": "Movie • Mystery • Action",
+    "year": 2009,
+    "rating": 7.9,
+    "has_sub": false,
+    "has_dub": true,
+    "scenes": [
+      "https://media.kitsu.app/anime/poster_images/4107/large.jpg",
+      "https://media.kitsu.app/anime/poster_images/4107/large.jpg"
+    ],
+    "episodes": [
+      {
+        "season_num": 1,
+        "episode_num": 1,
+        "title": "Detective Conan Movie 13: The Raven Chaser",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2013%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC.mp4",
+        "file_size": 721147614
+      }
+    ]
+  },
+  {
+    "slug": "conan_m14",
+    "title": "Detective Conan Movie 14: The Lost Ship in the Sky",
+    "title_en": "Detective Conan Movie 14: The Lost Ship in the Sky",
+    "poster_url": "https://media.kitsu.app/anime/poster_images/4572/large.jpg",
+    "banner_url": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/6467-H4dNQgO4LqIp.jpg",
+    "synopsis": "الفيلم الرابع عشر: السفينة الضائعة في السماء — مغامرة كونان وكايتو كيد على متن منطاد عملاق.",
+    "item_type": "movie",
+    "category": "Movie • Mystery • Action",
+    "year": 2010,
+    "rating": 7.8,
+    "has_sub": true,
+    "has_dub": false,
+    "scenes": [
+      "https://s4.anilist.co/file/anilistcdn/media/anime/banner/6467-H4dNQgO4LqIp.jpg",
+      "https://media.kitsu.app/anime/poster_images/4572/large.jpg"
+    ],
+    "episodes": [
+      {
+        "season_num": 1,
+        "episode_num": 1,
+        "title": "Detective Conan Movie 14: The Lost Ship in the Sky",
+        "version_type": "sub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2014.mp4",
+        "file_size": 197525504
+      }
+    ]
+  },
+  {
+    "slug": "conan_m15",
+    "title": "Detective Conan Movie 15: Quarter of Silence",
+    "title_en": "Detective Conan Movie 15: Quarter of Silence",
+    "poster_url": "https://media.kitsu.app/anime/poster_images/5967/large.jpg",
+    "banner_url": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/9963-zsQuOBFKNXc2.jpg",
+    "synopsis": "الفيلم الخامس عشر: ربع ساعة من الصمت — تحقيق كونان في تفجير نفق وسد ثلجي.",
+    "item_type": "movie",
+    "category": "Movie • Mystery • Action",
+    "year": 2011,
+    "rating": 7.7,
+    "has_sub": true,
+    "has_dub": false,
+    "scenes": [
+      "https://s4.anilist.co/file/anilistcdn/media/anime/banner/9963-zsQuOBFKNXc2.jpg",
+      "https://media.kitsu.app/anime/poster_images/5967/large.jpg"
+    ],
+    "episodes": [
+      {
+        "season_num": 1,
+        "episode_num": 1,
+        "title": "Detective Conan Movie 15: Quarter of Silence",
+        "version_type": "sub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2015.mp4",
+        "file_size": 192282624
+      }
+    ]
+  },
+  {
+    "slug": "conan_m16",
+    "title": "Detective Conan Movie 16: The Eleventh Striker",
+    "title_en": "Detective Conan Movie 16: The Eleventh Striker",
+    "poster_url": "https://media.kitsu.app/anime/poster_images/6666/large.jpg",
+    "banner_url": "https://media.kitsu.app/anime/poster_images/6666/large.jpg",
+    "synopsis": "الفيلم السادس عشر: المهاجم الحادي عشر — سباق مع الزمن لإيقاف تفجيرات في ملعب كرة القدم.",
+    "item_type": "movie",
+    "category": "Movie • Mystery • Action",
+    "year": 2012,
+    "rating": 7.4,
+    "has_sub": true,
+    "has_dub": false,
+    "scenes": [
+      "https://media.kitsu.app/anime/poster_images/6666/large.jpg",
+      "https://media.kitsu.app/anime/poster_images/6666/large.jpg"
+    ],
+    "episodes": [
+      {
+        "season_num": 1,
+        "episode_num": 1,
+        "title": "Detective Conan Movie 16: The Eleventh Striker",
+        "version_type": "sub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A3%D9%81%D9%84%D8%A7%D9%85/%D9%81%D9%8A%D9%84%D9%85%20%D8%A7%D9%84%D9%85%D8%AD%D9%82%D9%82%20%D9%83%D9%88%D9%86%D8%A7%D9%86%20%D8%A7%D9%84%2016.mkv",
+        "file_size": 178126848
       }
     ]
   }
