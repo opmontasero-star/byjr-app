@@ -1082,6 +1082,11 @@ def init_db() -> None:
                                     ep["version_type"], ep["video_url"], int(ep.get("file_size") or 0), now_loc,
                                 ),
                             )
+                        else:
+                            conn.execute(
+                                "UPDATE anime_episodes SET video_url = ?, title = ?, file_size = ? WHERE id = ? AND video_url LIKE 'http://127.0.0.1:8765%'",
+                                (ep["video_url"], ep["title"], int(ep.get("file_size") or 0), ex_ep["id"]),
+                            )
 
         conn.commit()
     finally:
