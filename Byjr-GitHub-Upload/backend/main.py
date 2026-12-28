@@ -791,7 +791,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-81"
+APP_BUILD = "20261227-82"
 
 
 @app.get("/api/health")
@@ -945,7 +945,7 @@ def register(req: RegisterReq):
         if promo_badge:
             pager_number = generate_vip_pager_number(conn, promo_badge)
             conn.execute(
-                "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('vip_promo_claimed_count', ?)",
+                "INSERT INTO app_meta (key, value) VALUES ('vip_promo_claimed_count', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (str(claimed + 1),),
             )
         else:

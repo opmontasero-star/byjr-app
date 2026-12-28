@@ -143,6 +143,10 @@ class _PgConnWrapper:
             s = s.replace("INSERT OR REPLACE INTO sessions", "INSERT INTO sessions")
             if "ON CONFLICT" not in s:
                 s = s.rstrip().rstrip(";") + " ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, device_name = EXCLUDED.device_name, created_at = EXCLUDED.created_at"
+        if "INSERT OR REPLACE INTO app_meta" in s:
+            s = s.replace("INSERT OR REPLACE INTO app_meta", "INSERT INTO app_meta")
+            if "ON CONFLICT" not in s:
+                s = s.rstrip().rstrip(";") + " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
         return s
 
     def execute(self, sql: str, params=()):

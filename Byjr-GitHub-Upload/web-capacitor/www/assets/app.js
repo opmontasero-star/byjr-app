@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-81';
+  const CLIENT_BUILD = '20261227-82';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -8299,18 +8299,30 @@
   // =========================================================================
   const contentState = { tab: 'home', version: '', genre: '', q: '', bound: false, activeDetail: null, playingEpId: null, progressMap: {} };
 
+  function getPrimaryAnimeGenre(item) {
+    const hay = `${item.title || ''} ${item.title_en || ''}`.toLowerCase();
+    // Strict 1-to-1 primary genre per anime (zero mixing between shelves!)
+    if (/re:zero/.test(hay)) return 'isekai';
+    if (/berserk/.test(hay)) return 'fantasy';
+    if (/death note|detective conan|conan/.test(hay)) return 'mystery';
+    if (/kaiju|parasyte|fool night/.test(hay)) return 'scifi';
+    if (/one-punch|mashle|sakamoto|dan da dan/.test(hay)) return 'comedy';
+    if (/solo leveling|wind breaker|vinland/.test(hay)) return 'action';
+    if (/jujutsu|dragon ball|attack on titan|fire force|hell's paradise|gachiakuta/.test(hay)) return 'shonen';
+    const cat = String(item.category || '').toLowerCase();
+    if (/isekai|إيسيكاي/.test(cat)) return 'isekai';
+    if (/fantasy|فانتازيا/.test(cat)) return 'fantasy';
+    if (/mystery|thriller|غموض/.test(cat)) return 'mystery';
+    if (/sci-fi|خيال علمي/.test(cat)) return 'scifi';
+    if (/comedy|كوميديا/.test(cat)) return 'comedy';
+    if (/shonen|شونين/.test(cat)) return 'shonen';
+    return 'action';
+  }
+
   function matchAnimeGenre(item, g) {
     if (!g) return true;
     if (g === 'new2025') return Number(item.year || 0) >= 2025;
-    const hay = `${item.title || ''} ${item.title_en || ''} ${item.category || ''} ${item.synopsis || ''}`.toLowerCase();
-    if (g === 'shonen') return /jujutsu|dragon ball|kaiju|fire force|wind breaker|gachiakuta|attack on titan|one-punch|sakamoto|mashle|hell's paradise|dan da dan/.test(hay);
-    if (g === 'isekai') return /re:zero|solo leveling/.test(hay);
-    if (g === 'fantasy') return /fantasy|supernatural|magic|mashle|berserk|re:zero|solo|hell's paradise|jujutsu|fire force|gachiakuta/.test(hay);
-    if (g === 'action') return /action|martial|fighting|war|shonen/.test(hay);
-    if (g === 'mystery') return /mystery|thriller|suspense|crime|psychological|death note|conan|parasyte/.test(hay);
-    if (g === 'comedy') return /comedy|mashle|sakamoto|one-punch|dan da dan/.test(hay);
-    if (g === 'scifi') return /sci-fi|parasyte|kaiju|dan da dan|fool night/.test(hay);
-    return true;
+    return getPrimaryAnimeGenre(item) === g;
   }
 
   function bindContentHubEvents() {
@@ -8548,12 +8560,13 @@
           .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.rating || 0) - (a.rating || 0));
         const shelves = [
           { title: 'أنميات جديدة هذا العام (2025 – 2026)', genre: 'new2025', items: newThisYear },
-          { title: 'الأكثر تقييماً وشهرة', genre: '', items: [...animeOnly].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 12) },
-          { title: 'الأنميات المدبلجة بالعربية', ver: 'dub', items: animeOnly.filter((x) => x.has_dub) },
-          { title: 'أكشن وشونين', genre: 'shonen', items: animeOnly.filter((x) => matchAnimeGenre(x, 'shonen')) },
-          { title: 'فانتازيا وإيسيكاي', genre: 'fantasy', items: animeOnly.filter((x) => matchAnimeGenre(x, 'fantasy')) },
-          { title: 'غموض، إثارة وخيال علمي', genre: 'mystery', items: animeOnly.filter((x) => matchAnimeGenre(x, 'mystery') || matchAnimeGenre(x, 'scifi')) },
-          { title: 'كوميديا ومغامرات', genre: 'comedy', items: animeOnly.filter((x) => matchAnimeGenre(x, 'comedy')) },
+          { title: 'شونين (Shonen)', genre: 'shonen', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'shonen') },
+          { title: 'أكشن (Action)', genre: 'action', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'action') },
+          { title: 'فانتازيا (Fantasy)', genre: 'fantasy', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'fantasy') },
+          { title: 'إيسيكاي (Isekai)', genre: 'isekai', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'isekai') },
+          { title: 'غموض وإثارة (Mystery)', genre: 'mystery', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'mystery') },
+          { title: 'خيال علمي (Sci-Fi)', genre: 'scifi', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'scifi') },
+          { title: 'كوميديا (Comedy)', genre: 'comedy', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'comedy') },
           { title: 'أفلام الأنمي', tab: 'movie', items: moviesOnly },
         ].filter((s) => s.items && s.items.length > 0);
 
