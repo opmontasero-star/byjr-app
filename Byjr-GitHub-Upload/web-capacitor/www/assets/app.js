@@ -1986,6 +1986,15 @@
       color: conv.avatar_color,
       url: conv.avatar_url,
     });
+    const peerAvEl = $('chatPeerAvatar');
+    if (peerAvEl) {
+      peerAvEl.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
+      const pvb = String(conv.verified_badge || '').toLowerCase();
+      if (pvb === 'premium') peerAvEl.classList.add('avatar-vip-premium');
+      else if (pvb === 'gold') peerAvEl.classList.add('avatar-vip-gold');
+      else if (pvb === 'green') peerAvEl.classList.add('avatar-vip-green');
+      else if (pvb === 'red') peerAvEl.classList.add('avatar-vip-red');
+    }
     $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified, conv.verified_badge);
     $('chatPeerStatus').textContent =
       conv.type === 'self'
@@ -3324,10 +3333,19 @@
         ? `background-image:url('${mediaFullUrl(c.avatar_url)}');background-color:${c.avatar_color}`
         : `background-color:${c.avatar_color}`;
       const srcBadge = `<span class="contact-source-badge">بيجر</span>`;
+      const cVipCls = c.verified_badge === 'premium'
+        ? ' avatar-vip-premium'
+        : c.verified_badge === 'gold'
+        ? ' avatar-vip-gold'
+        : c.verified_badge === 'green'
+        ? ' avatar-vip-green'
+        : c.verified_badge === 'red'
+        ? ' avatar-vip-red'
+        : '';
 
       row.innerHTML = `
         ${checkHtml}
-        <div class="avatar" style="${avStyle}">
+        <div class="avatar${cVipCls}" style="${avStyle}">
           ${c.avatar_url ? '' : escapeHtml((c.saved_name || 'م').charAt(0))}
           ${c.is_online ? '<span class="online-badge"></span>' : ''}
         </div>
@@ -4492,6 +4510,13 @@
         color: state.user.avatar_color,
         url: state.user.avatar_url,
       });
+      const railAv = $('railUserAvatar');
+      railAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
+      const rvb = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
+      if (rvb === 'premium') railAv.classList.add('avatar-vip-premium');
+      else if (rvb === 'gold') railAv.classList.add('avatar-vip-gold');
+      else if (rvb === 'green') railAv.classList.add('avatar-vip-green');
+      else if (rvb === 'red') railAv.classList.add('avatar-vip-red');
     }
     if ($('desktopNavRail')) $('desktopNavRail').classList.remove('hidden');
     updateXTabVisibility();
