@@ -156,7 +156,11 @@ class _PgConnWrapper:
             and "RETURNING" not in pg_sql.upper()
             and any(
                 f"INSERT INTO {tbl}" in pg_sql
-                for tbl in ("users", "contacts", "blocks", "conversations", "messages", "call_logs", "channels", "channel_posts", "support_tickets")
+                for tbl in (
+                    "users", "contacts", "blocks", "conversations", "messages", "call_logs",
+                    "channels", "channel_posts", "support_tickets", "stories", "vault_files",
+                    "scheduled_messages", "x_posts", "anime_items", "anime_episodes",
+                )
             )
             and "ON CONFLICT DO NOTHING" not in pg_sql.upper()
         )
