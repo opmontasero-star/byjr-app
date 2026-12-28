@@ -790,7 +790,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-65"
+APP_BUILD = "20261227-66"
 
 
 @app.get("/api/health")
@@ -4476,6 +4476,15 @@ _X_RSS_SOURCES = [
     ("yt_thmanyah", "إذاعة ثمانية", "@thmanyah", "video", "https://www.google.com/s2/favicons?domain=thmanyah.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCwjLh640nGXSGa9iHRS31ag"),
     ("yt_ajplus", "AJ+ ساحة", "@AJPlusArabi", "video", "https://www.google.com/s2/favicons?domain=ajplus.net&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCEg4_mU2CqqtQxWwzL_uh-w"),
     ("yt_tech", "مراجعات تقنية", "@TechReviews", "video", "https://www.google.com/s2/favicons?domain=youtube.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCMiJRAwDNSNzuYeN2uWa0pA"),
+    ("yt_joe", "جو شو", "@JoeShowTv", "video", "https://www.google.com/s2/favicons?domain=youtube.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCkYMPYBKMRN8AHjXxZDO28Q"),
+    ("yt_beinsports", "beIN SPORTS", "@beINSPORTS", "sports", "https://www.google.com/s2/favicons?domain=beinsports.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCJUCcJUeh0Cz2xyKwkw5Q1w"),
+    ("yt_alarabiya", "العربية فيديو", "@AlArabiya", "video", "https://www.google.com/s2/favicons?domain=alarabiya.net&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCahpxixMCwoANAftn6IxkTg"),
+    ("yt_skynews", "سكاي نيوز عربية", "@skynewsarabia", "video", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCIJXOvggjKtCagMfxvcCzAA"),
+    ("yt_mrbeast", "MrBeast", "@MrBeast", "video", "https://www.google.com/s2/favicons?domain=youtube.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCX6OQ3DkcsbYNE6H8uQQuVA"),
+    ("yt_mkbhd", "MKBHD تقنية", "@mkbhd", "tech", "https://www.google.com/s2/favicons?domain=youtube.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCBJycsmduvYEL83R_U4JriQ"),
+    ("yt_fifa", "FIFA كرة القدم", "@fifa", "sports", "https://www.google.com/s2/favicons?domain=fifa.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCpcTrCXblq78GZrTUTLWeBw"),
+    ("yt_ted", "TED أفكار", "@TED", "video", "https://www.google.com/s2/favicons?domain=ted.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCAuUUnT6oDeKwE6v1NGQxug"),
+    ("yt_veritasium", "Veritasium علوم", "@veritasium", "video", "https://www.google.com/s2/favicons?domain=youtube.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCHnyfMqiRRG1u-2MsSQLbXA"),
     ("gn_arab", "العالم العربي", "@arab_world", "news", "", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=ar&gl=EG&ceid=EG:ar"),
     ("gn_tech", "التقنية والذكاء الاصطناعي", "@tech_ar", "tech", "", "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=ar&gl=SA&ceid=SA:ar"),
     ("gn_ai", "الذكاء الاصطناعي", "@ai_pulse", "tech", "", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B0%D9%83%D8%A7%D8%A1+%D8%A7%D9%84%D8%A7%D8%B5%D8%B7%D9%86%D8%A7%D8%B9%D9%8A&hl=ar&gl=SA&ceid=SA:ar"),
