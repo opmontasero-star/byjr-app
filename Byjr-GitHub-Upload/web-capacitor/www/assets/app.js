@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-79';
+  const CLIENT_BUILD = '20261227-81';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -378,7 +378,13 @@
     window.location.protocol === 'capacitor:';
   const apiBase = () => {
     let raw = String(state.serverUrl || '').trim().replace(/\/+$/, '').replace(/\/app$/i, '');
-    if (raw && /pager-chat-backend\.onrender\.com/i.test(raw)) {
+    const isBrokenSavedUrl =
+      !raw ||
+      /pager-chat-backend\.onrender\.com/i.test(raw) ||
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(raw) ||
+      (isCapacitorLocal() && /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(raw)) ||
+      !/^https?:\/\//i.test(raw);
+    if (isBrokenSavedUrl && (isCapacitorLocal() || /onrender\.com/i.test(window.location.origin))) {
       raw = DEFAULT_CLOUD_SERVER;
       state.serverUrl = DEFAULT_CLOUD_SERVER;
       try { localStorage.setItem('pager_server_url', DEFAULT_CLOUD_SERVER); } catch {}
@@ -878,11 +884,6 @@
     if (!navigator.onLine) {
       throw new Error(state.lang === 'en' ? 'No internet connection' : 'لا يوجد اتصال بالإنترنت');
     }
-    if (isCapacitorLocal() && !state.serverUrl) {
-      const box = $('serverConfigBox');
-      if (box) box.open = true;
-      throw new Error(t('serverUnreachable'));
-    }
     const headers = Object.assign({}, options.headers || {});
     if (state.token) {
       headers['Authorization'] = `Bearer ${state.token}`;
@@ -890,19 +891,37 @@
     if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
-    let res;
-    try {
-      res = await fetch(apiBase() + path, {
-        ...options,
-        headers,
-      });
-    } catch {
-      const box = $('serverConfigBox');
-      if (box) box.open = true;
-      throw new Error(t('serverUnreachable'));
-    }
-    const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (!contentType.includes('application/json')) {
+    const maxAttempts = options.noRetry ? 1 : 3;
+    let res = null;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      let base = apiBase();
+      if (attempt === maxAttempts && base !== DEFAULT_CLOUD_SERVER && (isCapacitorLocal() || /onrender\.com/i.test(window.location.origin))) {
+        base = DEFAULT_CLOUD_SERVER;
+        state.serverUrl = DEFAULT_CLOUD_SERVER;
+        try { localStorage.setItem('pager_server_url', DEFAULT_CLOUD_SERVER); } catch {}
+      }
+      try {
+        res = await fetch(base + path, {
+          ...options,
+          headers,
+        });
+      } catch (e) {
+        lastErr = e;
+        res = null;
+      }
+      const contentType = res ? (res.headers.get('content-type') || '').toLowerCase() : '';
+      const isWakeupOrTransient = !res || res.status === 502 || res.status === 503 || res.status === 504 || !contentType.includes('application/json');
+      if (!isWakeupOrTransient) {
+        break;
+      }
+      if (attempt < maxAttempts) {
+        if (attempt === 1) {
+          showToast(state.lang === 'en' ? 'Waking up server, please wait...' : 'جاري إيقاظ الخادم والاتصال...');
+        }
+        await new Promise((r) => setTimeout(r, 2500));
+        continue;
+      }
       const box = $('serverConfigBox');
       if (box) box.open = true;
       throw new Error(t('serverUnreachable'));
@@ -1055,8 +1074,9 @@
 
     $('loginForm').onsubmit = async (e) => {
       e.preventDefault();
-      const pager_number = normalizeDigits($('loginNumber').value).replace(/\D/g, '');
-      const password = $('loginPassword').value;
+      const stripBidi = (s) => String(s || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+      const pager_number = normalizeDigits(stripBidi($('loginNumber').value)).replace(/\D/g, '');
+      const password = stripBidi($('loginPassword').value);
       try {
         const res = await api('/api/auth/login', {
           method: 'POST',

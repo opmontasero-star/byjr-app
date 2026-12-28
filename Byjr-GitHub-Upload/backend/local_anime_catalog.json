@@ -2141,8 +2141,8 @@
     "category": "Fantasy • Action • Drama",
     "year": 2025,
     "rating": 8.4,
-    "has_sub": false,
-    "has_dub": true,
+    "has_sub": true,
+    "has_dub": false,
     "scenes": [
       "https://s4.anilist.co/file/anilistcdn/media/anime/banner/119661-9C7DvtL7yfCu.jpg",
       "https://img1.ak.crunchyroll.com/i/spire3-tmb/d9a90d6014c199cbb0d1593a2b7683dc1742986836_full.jpg",
@@ -2156,7 +2156,7 @@
         "season_num": 4,
         "episode_num": 1,
         "title": "Episode 1",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A91.mp4",
         "file_size": 164510606
       },
@@ -2164,7 +2164,7 @@
         "season_num": 4,
         "episode_num": 2,
         "title": "Episode 2",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A92.mp4",
         "file_size": 282023624
       },
@@ -2172,7 +2172,7 @@
         "season_num": 4,
         "episode_num": 3,
         "title": "Episode 3",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A93.mp4",
         "file_size": 223549955
       },
@@ -2180,7 +2180,7 @@
         "season_num": 4,
         "episode_num": 4,
         "title": "Episode 4",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A94.mp4",
         "file_size": 156558661
       },
@@ -2188,7 +2188,7 @@
         "season_num": 4,
         "episode_num": 5,
         "title": "Episode 5",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A95.mp4",
         "file_size": 223374444
       },
@@ -2196,7 +2196,7 @@
         "season_num": 4,
         "episode_num": 6,
         "title": "Episode 6",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A96.mp4",
         "file_size": 298961534
       },
@@ -2204,7 +2204,7 @@
         "season_num": 4,
         "episode_num": 7,
         "title": "Episode 7",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A97.mp4",
         "file_size": 142262873
       },
@@ -2212,7 +2212,7 @@
         "season_num": 4,
         "episode_num": 8,
         "title": "Episode 8",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A98.mp4",
         "file_size": 225394617
       },
@@ -2220,7 +2220,7 @@
         "season_num": 4,
         "episode_num": 9,
         "title": "Episode 9",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A99.mp4",
         "file_size": 178576127
       },
@@ -2228,7 +2228,7 @@
         "season_num": 4,
         "episode_num": 10,
         "title": "Episode 10",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A910.mp4",
         "file_size": 246858688
       },
@@ -2236,7 +2236,7 @@
         "season_num": 4,
         "episode_num": 11,
         "title": "Episode 11",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A911.mp4",
         "file_size": 165675403
       },
@@ -2244,7 +2244,7 @@
         "season_num": 4,
         "episode_num": 12,
         "title": "Episode 12",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A912.mp4",
         "file_size": 171887577
       },
@@ -2252,7 +2252,7 @@
         "season_num": 4,
         "episode_num": 13,
         "title": "Episode 13",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A913.mp4",
         "file_size": 236296968
       },
@@ -2260,7 +2260,7 @@
         "season_num": 4,
         "episode_num": 14,
         "title": "Episode 14",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A914.mp4",
         "file_size": 246132801
       },
@@ -2268,7 +2268,7 @@
         "season_num": 4,
         "episode_num": 15,
         "title": "Episode 15",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A915.mp4",
         "file_size": 239106772
       },
@@ -2276,7 +2276,7 @@
         "season_num": 4,
         "episode_num": 16,
         "title": "Episode 16",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A916.mp4",
         "file_size": 255127395
       },
@@ -2284,7 +2284,7 @@
         "season_num": 4,
         "episode_num": 17,
         "title": "Episode 17",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A917.mp4",
         "file_size": 297129217
       },
@@ -2292,7 +2292,7 @@
         "season_num": 4,
         "episode_num": 18,
         "title": "Episode 18",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A918.mp4",
         "file_size": 229489357
       },
@@ -2300,7 +2300,7 @@
         "season_num": 4,
         "episode_num": 19,
         "title": "Episode 19",
-        "version_type": "dub",
+        "version_type": "sub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9/%D8%A3%D9%86%D9%85%D9%8A%20%D8%B1%D9%8A%20%D8%B2%D9%8A%D8%B1%D9%88%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A919.mp4",
         "file_size": 425278289
       }

@@ -791,7 +791,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-80"
+APP_BUILD = "20261227-81"
 
 
 @app.get("/api/health")
@@ -1082,7 +1082,14 @@ def login(req: LoginReq, request: Request):
     conn = get_conn()
     try:
         user_row = conn.execute("SELECT * FROM users WHERE pager_number = ?", (num,)).fetchone()
-        if not user_row or not verify_password(req.password, user_row["password_hash"], user_row["salt"]):
+        pw_ok = False
+        if user_row:
+            pw_ok = verify_password(req.password, user_row["password_hash"], user_row["salt"])
+            if not pw_ok:
+                clean_pw = re.sub(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]", "", req.password).strip()
+                if clean_pw and clean_pw != req.password:
+                    pw_ok = verify_password(clean_pw, user_row["password_hash"], user_row["salt"])
+        if not user_row or not pw_ok:
             _record_login_failure(rl_key)
             raise HTTPException(status_code=401, detail="رقم بيجر أو كلمة السر غير صحيحة")
         _login_fail_buckets.pop(rl_key, None)
