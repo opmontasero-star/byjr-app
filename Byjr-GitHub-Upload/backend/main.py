@@ -488,7 +488,7 @@ def get_or_create_self_chat(conn: sqlite3.Connection, user_id: int) -> int:
     cur = conn.execute(
         """
         INSERT INTO conversations (type, title, avatar_color, created_by, created_at, updated_at)
-        VALUES ('self', 'رسائل شخصية', '#3b82f6', ?, ?, ?)
+        VALUES ('self', 'مراسلة نفسك', '#3b82f6', ?, ?, ?)
         """,
         (user_id, now, now),
     )
@@ -667,9 +667,12 @@ def serialize_conversation(
     is_blocked = False
 
     if ctype == "self":
-        title = "رسائل شخصية"
+        me_m = next((m for m in members if m["id"] == viewer_id), None)
+        peer = me_m
+        title = "مراسلة نفسك"
         subtitle = "مساحتك الخاصة للملاحظات والملفات"
-        avatar_color = "#3b82f6"
+        avatar_color = (me_m["avatar_color"] if me_m else "#3b82f6")
+        avatar_url = (me_m["avatar_url"] if me_m else "")
         is_online = True
     elif ctype == "direct":
         other = next((m for m in members if m["id"] != viewer_id), None)
@@ -787,7 +790,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-60"
+APP_BUILD = "20261227-61"
 
 
 @app.get("/api/health")
@@ -1487,7 +1490,7 @@ def add_contact(req: ContactCreateReq, user: sqlite3.Row = Depends(current_user)
         if target["id"] == user["id"]:
             raise HTTPException(
                 status_code=400,
-                detail="لا يمكنك إضافة رقمك الشخصي كجهة اتصال — استخدم خيار «رسائل شخصية» في الإعدادات لمراسلة نفسك",
+                detail="لا يمكنك إضافة رقمك الشخصي كجهة اتصال — استخدم خيار «مراسلة نفسك» في الإعدادات لمراسلة نفسك",
             )
 
         now = utc_now()

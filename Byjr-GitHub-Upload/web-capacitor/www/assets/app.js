@@ -1635,7 +1635,11 @@
       const isEncPreview = typeof rawPreview === 'string' && rawPreview.startsWith(E2EE_PREFIX);
       const lastPreview = isEncPreview ? 'رسالة جديدة' : rawPreview;
       const lastTime = conv.last_message ? formatTime(conv.last_message.created_at) : '';
-      const initial = conv.type === 'self' ? '🔖' : conv.type === 'group' ? '👥' : (conv.title || 'ب').charAt(0);
+      const initial = conv.type === 'self'
+        ? (state.user?.display_name || 'م').charAt(0)
+        : conv.type === 'group'
+        ? '👥'
+        : (conv.title || 'ب').charAt(0);
       const avatarStyle = conv.avatar_url
         ? `background-image:url('${mediaFullUrl(conv.avatar_url)}');background-color:${conv.avatar_color}`
         : `background-color:${conv.avatar_color}`;
@@ -1645,7 +1649,9 @@
         ? `<span class="unread-badge-green">${unreadNum > 99 ? '99+' : unreadNum}</span>`
         : '';
 
-      const vipAvatarCls = conv.verified_badge === 'gold'
+      const vipAvatarCls = conv.verified_badge === 'premium'
+        ? ' avatar-vip-premium'
+        : conv.verified_badge === 'gold'
         ? ' avatar-vip-gold'
         : conv.verified_badge === 'green'
         ? ' avatar-vip-green'
@@ -1976,14 +1982,14 @@
     state.activeConv = conv;
     $('chatRoomView').classList.remove('hidden');
     renderAvatar($('chatPeerAvatar'), {
-      name: conv.type === 'self' ? '🔖' : conv.type === 'group' ? '👥' : conv.title,
+      name: conv.type === 'self' ? (state.user?.display_name || 'مراسلة نفسك') : conv.type === 'group' ? '👥' : conv.title,
       color: conv.avatar_color,
       url: conv.avatar_url,
     });
     $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified, conv.verified_badge);
     $('chatPeerStatus').textContent =
       conv.type === 'self'
-        ? 'رسائلك الشخصية'
+        ? 'مراسلة نفسك • مساحتك الخاصة'
         : conv.type === 'group'
         ? conv.subtitle
         : conv.is_online
@@ -4502,15 +4508,39 @@
     const bcBtn = $('ownerBroadcastSettingBtn');
     if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
 
-    // VIP Tier Glowing Avatar & Exclusive Perks Control Card (VIP PREMIUM / Gold / Green / Red)
+    // VIP Tier Gradient Avatar Ring + Hero Ring + Sleek Tier Pill (VIP PREMIUM / VIP / Green / Red)
     const sa = $('settingsAvatar');
+    const saRing = $('settingsAvatarRing');
+    const heroRing = $('settingsHeroRing');
+    const tierPill = $('settingsTierPill');
+    const vb = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
+    const ringCls = vb === 'premium' ? 'ring-vip-premium'
+      : vb === 'gold' ? 'ring-vip-gold'
+      : vb === 'green' ? 'ring-vip-green'
+      : vb === 'red' ? 'ring-vip-red'
+      : 'ring-standard';
+    if (saRing) {
+      saRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
+      saRing.classList.add(ringCls);
+    }
+    if (heroRing) {
+      heroRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
+      heroRing.classList.add(ringCls);
+    }
     if (sa) {
       sa.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
-      const vb = String(state.user.verified_badge || '').toLowerCase();
-      if (vb === 'premium' || state.user.is_owner) sa.classList.add('avatar-vip-premium');
-      else if (vb === 'gold') sa.classList.add('avatar-vip-gold');
-      else if (vb === 'green') sa.classList.add('avatar-vip-green');
-      else if (vb === 'red') sa.classList.add('avatar-vip-red');
+    }
+    if (tierPill) {
+      tierPill.classList.remove('hidden', 'tier-premium', 'tier-gold', 'tier-green', 'tier-red');
+      if (vb === 'premium') {
+        tierPill.textContent = 'VIP PREMIUM';
+        tierPill.classList.add('tier-premium');
+      } else if (vb === 'gold') {
+        tierPill.textContent = 'VIP';
+        tierPill.classList.add('tier-gold');
+      } else {
+        tierPill.classList.add('hidden');
+      }
     }
     const oldVip = document.getElementById('vipPerksBannerCard');
     if (oldVip) oldVip.remove();

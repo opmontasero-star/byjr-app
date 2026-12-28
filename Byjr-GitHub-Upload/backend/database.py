@@ -950,6 +950,9 @@ def init_db() -> None:
                         (uid, bot_u["id"], bot_u["display_name"] or "Admin Bot", now_c),
                     )
 
+        # Rename legacy self-chat title to "مراسلة نفسك" for all users
+        conn.execute("UPDATE conversations SET title = 'مراسلة نفسك' WHERE type = 'self'")
+
         conn.commit()
     finally:
         conn.close()
