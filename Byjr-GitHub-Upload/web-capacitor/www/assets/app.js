@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-78';
+  const CLIENT_BUILD = '20261227-79';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -8281,6 +8281,7 @@
 
   function matchAnimeGenre(item, g) {
     if (!g) return true;
+    if (g === 'new2025') return Number(item.year || 0) >= 2025;
     const hay = `${item.title || ''} ${item.title_en || ''} ${item.category || ''} ${item.synopsis || ''}`.toLowerCase();
     if (g === 'shonen') return /jujutsu|dragon ball|kaiju|fire force|wind breaker|gachiakuta|attack on titan|one-punch|sakamoto|mashle|hell's paradise|dan da dan/.test(hay);
     if (g === 'isekai') return /re:zero|solo leveling/.test(hay);
@@ -8522,7 +8523,11 @@
       if (shelvesBox) {
         const animeOnly = data.anime || [];
         const moviesOnly = data.movies || [];
+        const newThisYear = [...animeOnly]
+          .filter((x) => Number(x.year || 0) >= 2025)
+          .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.rating || 0) - (a.rating || 0));
         const shelves = [
+          { title: 'أنميات جديدة هذا العام (2025 – 2026)', genre: 'new2025', items: newThisYear },
           { title: 'الأكثر تقييماً وشهرة', genre: '', items: [...animeOnly].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 12) },
           { title: 'الأنميات المدبلجة بالعربية', ver: 'dub', items: animeOnly.filter((x) => x.has_dub) },
           { title: 'أكشن وشونين', genre: 'shonen', items: animeOnly.filter((x) => matchAnimeGenre(x, 'shonen')) },
