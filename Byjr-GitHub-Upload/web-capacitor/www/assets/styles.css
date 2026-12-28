@@ -4136,3 +4136,71 @@ body.light .attach-opt:hover {
   border: 1px solid rgba(56, 189, 248, 0.28) !important;
   border-radius: 14px !important;
 }
+
+/* Inline SVG Icon Alignment Across All Tabs */
+.tab-svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+.btn-svg-inline,
+.x-subtab,
+.x-action-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+}
+
+/* Compact Modern Desktop Sidebar Rail (78px instead of 210px -> +132px wider workspace!) */
+@media (min-width: 900px) {
+  .desktop-nav-rail {
+    width: 78px !important;
+    padding: 14px 6px !important;
+    align-items: center !important;
+  }
+  .rail-brand {
+    padding-bottom: 12px !important;
+    gap: 4px !important;
+  }
+  .rail-logo-wrap {
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 13px !important;
+  }
+  .rail-brand-text {
+    font-size: 12.5px !important;
+  }
+  .rail-nav {
+    width: 100%;
+    gap: 4px !important;
+    align-items: center;
+  }
+  .rail-item {
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    padding: 9px 4px !important;
+    border-radius: 14px !important;
+    font-size: 10px !important;
+    text-align: center !important;
+    line-height: 1.15 !important;
+  }
+  .rail-item svg {
+    width: 21px !important;
+    height: 21px !important;
+  }
+  .app-shell,
+  html[dir="ltr"] .app-shell {
+    left: 78px !important;
+    width: 370px !important;
+    max-width: 370px !important;
+  }
+  .desktop-welcome-pane,
+  html[dir="ltr"] .desktop-welcome-pane,
+  .fullscreen-view,
+  html[dir="ltr"] .fullscreen-view {
+    left: 448px !important;
+  }
+}

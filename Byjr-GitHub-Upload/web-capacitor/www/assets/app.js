@@ -7848,7 +7848,7 @@
             </div>
           </div>
           ${canFollow ? `<button type="button" class="x-follow-btn ${a.is_following ? 'following' : ''}">${a.is_following ? 'متابَع ✓' : 'متابعة'}</button>` : ''}
-          ${canDelete ? `<button type="button" class="icon-btn x-del-btn" title="حذف المنشور" style="font-size:14px;">🗑️</button>` : ''}
+          ${canDelete ? `<button type="button" class="icon-btn x-del-btn" title="حذف المنشور"><svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>` : ''}
         </div>
         ${post.content ? `<div class="x-card-body">${formatXContent(post.content)}</div>` : ''}
         ${mediaUrl ? `
@@ -7863,11 +7863,25 @@
           </div>
         ` : ''}
         <div class="x-actions">
-          <button type="button" class="x-action-btn x-reply-btn">💬 <span>${post.replies_count || 0}</span></button>
-          <button type="button" class="x-action-btn x-repost-btn ${post.reposted_by_me ? 'reposted' : ''}">🔁 <span>${post.reposts_count || 0}</span></button>
-          <button type="button" class="x-action-btn x-like-btn ${post.liked_by_me ? 'liked' : ''}">${post.liked_by_me ? '❤️' : '🤍'} <span>${post.likes_count || 0}</span></button>
-          <span class="x-action-btn" style="cursor:default;">👁️ <span>${post.views_count || 1}</span></span>
-          <button type="button" class="x-action-btn x-bm-btn ${post.bookmarked_by_me ? 'bookmarked' : ''}" title="حفظ">${post.bookmarked_by_me ? '🔖' : '📑'}</button>
+          <button type="button" class="x-action-btn x-reply-btn">
+            <svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>${post.replies_count || 0}</span>
+          </button>
+          <button type="button" class="x-action-btn x-repost-btn ${post.reposted_by_me ? 'reposted' : ''}">
+            <svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <span>${post.reposts_count || 0}</span>
+          </button>
+          <button type="button" class="x-action-btn x-like-btn ${post.liked_by_me ? 'liked' : ''}">
+            <svg class="tab-svg" viewBox="0 0 24 24" fill="${post.liked_by_me ? '#f43f5e' : 'none'}" stroke="${post.liked_by_me ? '#f43f5e' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span>${post.likes_count || 0}</span>
+          </button>
+          <span class="x-action-btn" style="cursor:default;">
+            <svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>${post.views_count || 1}</span>
+          </span>
+          <button type="button" class="x-action-btn x-bm-btn ${post.bookmarked_by_me ? 'bookmarked' : ''}" title="حفظ">
+            <svg class="tab-svg" viewBox="0 0 24 24" fill="${post.bookmarked_by_me ? '#38bdf8' : 'none'}" stroke="${post.bookmarked_by_me ? '#38bdf8' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          </button>
           <button type="button" class="x-action-btn x-share-btn" title="مشاركة">↗️</button>
         </div>
         ${Array.isArray(post.recent_replies) && post.recent_replies.length ? `
