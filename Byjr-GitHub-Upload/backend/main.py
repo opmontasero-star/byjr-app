@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-50"
+APP_BUILD = "20261227-51"
 
 
 @app.get("/api/health")
@@ -4264,6 +4264,15 @@ import random as _random
 _X_RSS_SOURCES = [
     ("gn_yemen", "اليمن الآن", "@yemen_live", "yemen", "", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
     ("gn_taiz", "أخبار تعز", "@taiz_live", "yemen", "", "https://news.google.com/rss/search?q=%D8%AA%D8%B9%D8%B2+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
+    ("gn_taiz_people", "آراء ومواطنون تعز", "@taiz_voices", "yemen", "", "https://news.google.com/rss/search?q=%D8%AA%D8%B9%D8%B2+%D9%85%D9%88%D8%A7%D8%B7%D9%86%D9%8A%D9%86+%D8%A3%D9%88+%D8%AA%D8%BA%D8%B1%D9%8A%D8%AF%D8%A7%D8%AA&hl=ar&gl=YE&ceid=YE:ar"),
+    ("gn_saudi", "السعودية اليوم", "@saudi_live", "saudi", "", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9&hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_saudi_social", "تفاعل السعوديين", "@saudi_trends", "saudi", "", "https://news.google.com/rss/search?q=%D8%AA%D8%BA%D8%B1%D9%8A%D8%AF%D8%A7%D8%AA+%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D9%8A%D9%86+%D8%A3%D9%88+%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6&hl=ar&gl=SA&ceid=SA:ar"),
+    ("yt_aj", "الجزيرة فيديو", "@AJVideo", "video", "https://www.google.com/s2/favicons?domain=aljazeera.net&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCfiwzLy-8yKzIbsmZTzxDgw"),
+    ("yt_bbc_ar", "BBC عربي فيديو", "@BBCArabicVideo", "video", "https://www.google.com/s2/favicons?domain=bbc.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCelk6aHijZq-GJBBB9YpReA"),
+    ("yt_alhadath", "الحدث فيديو", "@AlHadath", "video", "https://www.google.com/s2/favicons?domain=alhadath.net&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCrj5BGAhtWxDfqbza9T9hqA"),
+    ("yt_thmanyah", "إذاعة ثمانية", "@thmanyah", "video", "https://www.google.com/s2/favicons?domain=thmanyah.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCwjLh640nGXSGa9iHRS31ag"),
+    ("yt_ajplus", "AJ+ ساحة", "@AJPlusArabi", "video", "https://www.google.com/s2/favicons?domain=ajplus.net&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCEg4_mU2CqqtQxWwzL_uh-w"),
+    ("yt_tech", "مراجعات تقنية", "@TechReviews", "video", "https://www.google.com/s2/favicons?domain=youtube.com&sz=128", "https://www.youtube.com/feeds/videos.xml?channel_id=UCMiJRAwDNSNzuYeN2uWa0pA"),
     ("gn_arab", "العالم العربي", "@arab_world", "news", "", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=ar&gl=EG&ceid=EG:ar"),
     ("gn_tech", "التقنية والذكاء الاصطناعي", "@tech_ar", "tech", "", "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=ar&gl=SA&ceid=SA:ar"),
     ("gn_ai", "الذكاء الاصطناعي", "@ai_pulse", "tech", "", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B0%D9%83%D8%A7%D8%A1+%D8%A7%D9%84%D8%A7%D8%B5%D8%B7%D9%86%D8%A7%D8%B9%D9%8A&hl=ar&gl=SA&ceid=SA:ar"),
@@ -4289,6 +4298,8 @@ _X_RSS_SOURCES = [
 ]
 _X_CAT_TAG = {
     "yemen": "#اليمن #تعز",
+    "saudi": "#السعودية",
+    "video": "#فيديو",
     "news": "#أخبار",
     "tech": "#تقنية",
     "sports": "#رياضة",
@@ -4392,6 +4403,41 @@ def _sync_x_external_feeds_once() -> int:
                 with urllib.request.urlopen(req, timeout=12) as resp:
                     xml_bytes = resp.read()
                 root = _ET.fromstring(xml_bytes)
+                # Handle YouTube Atom video feeds (abundant real HD videos!)
+                if src_id.startswith("yt_"):
+                    atom_ns = "{http://www.w3.org/2005/Atom}"
+                    yt_ns = "{http://www.youtube.com/xml/schemas/2015}"
+                    ch_title = (root.findtext(f"{atom_ns}title") or src_name).strip()[:50]
+                    entries = root.findall(f"{atom_ns}entry")[:10]
+                    for ent in entries:
+                        vid_id = (ent.findtext(f"{yt_ns}videoId") or "").strip()
+                        v_title = _strip_html_clean(ent.findtext(f"{atom_ns}title") or "")
+                        if not vid_id or not v_title:
+                            continue
+                        ext_guid = f"yt:{vid_id}"
+                        if conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (ext_guid,)).fetchone():
+                            continue
+                        pub_iso = (ent.findtext(f"{atom_ns}published") or "").strip() or utc_now()
+                        body = f"{v_title}\n#فيديو"
+                        conn.execute(
+                            """
+                            INSERT INTO x_posts (
+                                author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                                ext_category, ext_guid, ext_link, content, media_url, media_type,
+                                reply_to_id, repost_of_id, views_count, created_at
+                            )
+                            VALUES (0, ?, ?, ?, ?, 'video', ?, ?, ?, ?, 'youtube', NULL, NULL, ?, ?)
+                            """,
+                            (
+                                src_id, ch_title, src_handle, color, ext_guid,
+                                f"https://www.youtube.com/watch?v={vid_id}",
+                                body[:900], f"yt:{vid_id}",
+                                secrets.randbelow(220) + 40, pub_iso,
+                            ),
+                        )
+                        inserted += 1
+                    conn.commit()
+                    continue
                 max_per_src = 14 if src_id.startswith("gn_") else 4
                 items = root.findall(".//item")[:max_per_src]
                 for item in items:
@@ -4531,14 +4577,24 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
             if mapped.startswith("http") or mapped.startswith("/"):
                 ext_av = mapped
                 is_av_url = True
+        # Only major verified outlets get a blue checkmark; normal/local/independent accounts appear unverified like real X!
+        disp_name = row["ext_author_name"] or "حساب عام"
+        major_verified = any(
+            k in disp_name.lower()
+            for k in (
+                "الجزيرة", "العربية", "الحدث", "سكاي نيوز", "بي بي سي", "bbc", "cnn",
+                "رويترز", "فرانس 24", "france", "rt", "الشرق", "ثمانية", "aj+", "كووورة",
+                "عالم التقنية", "البوابة التقنية", "عرب هاردوير",
+            )
+        )
         author = {
             "id": 0,
-            "display_name": row["ext_author_name"] or "أخبار Byjr",
-            "handle": row["ext_author_handle"] or "@byjr_news",
-            "avatar_color": "#0ea5ff" if is_av_url else (ext_av or "#0ea5ff"),
+            "display_name": disp_name,
+            "handle": row["ext_author_handle"] or "@user",
+            "avatar_color": "#06b6d4" if is_av_url else (ext_av or "#06b6d4"),
             "avatar_url": ext_av if is_av_url else "",
-            "is_verified": True,
-            "verified_badge": "blue",
+            "is_verified": major_verified,
+            "verified_badge": "blue" if major_verified else "",
             "is_external": True,
             "followers_count": 0,
             "is_following": False,
@@ -4664,17 +4720,17 @@ def get_x_feed(
             pool_rows = []
             seen_ids = set()
             cat_quotas = [
-                ("ext_category = ?", ("yemen",), 32),
-                ("media_type = 'video'", (), 25),
+                ("media_type IN ('video', 'youtube')", (), 42),
+                ("ext_category = ?", ("yemen",), 36),
+                ("ext_category = ?", ("saudi",), 34),
                 ("media_url = ''", (), 28),
                 ("author_id > 0", (), 30),
-                ("ext_category = ?", ("channels",), 40),
                 ("ext_category = ?", ("tech",), 24),
                 ("ext_category = ?", ("sports",), 24),
                 ("ext_category = ?", ("science",), 20),
                 ("ext_category = ?", ("economy",), 20),
-                ("ext_category = ?", ("general",), 24),
-                ("ext_category = ?", ("news",), 14),
+                ("ext_category = ?", ("general",), 26),
+                ("ext_category = ?", ("news",), 16),
             ]
             for cond, cparams, lim in cat_quotas:
                 q_sql = f"SELECT * FROM x_posts WHERE reply_to_id IS NULL AND {cond} ORDER BY created_at DESC, id DESC LIMIT ?"

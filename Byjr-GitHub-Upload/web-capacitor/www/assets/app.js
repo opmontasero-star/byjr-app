@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-50';
+  const CLIENT_BUILD = '20261227-51';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -7704,7 +7704,9 @@
       const card = document.createElement('article');
       card.className = 'x-card';
       card.dataset.xPostId = String(post.id);
-      const mediaUrl = post.media_url ? (post.media_url.startsWith('http') ? post.media_url : `${apiBase()}${post.media_url}`) : '';
+      const mediaUrl = post.media_url
+        ? (post.media_url.startsWith('yt:') || post.media_url.startsWith('http') ? post.media_url : `${apiBase()}${post.media_url}`)
+        : '';
 
       card.innerHTML = `
         ${isRepost ? `<div class="x-repost-banner">🔁 أعاد ${escapeHtml(rawPost.author?.display_name || 'مستخدم')} النشر</div>` : ''}
@@ -7724,7 +7726,9 @@
         ${post.content ? `<div class="x-card-body">${formatXContent(post.content)}</div>` : ''}
         ${mediaUrl ? `
           <div class="x-card-media" style="${post.media_type === 'audio' ? 'background:rgba(14,165,255,0.1);padding:10px;' : ''}">
-            ${post.media_type === 'video'
+            ${post.media_type === 'youtube' && mediaUrl.startsWith('yt:')
+              ? `<div class="ch-video-poster x-yt-poster" data-yt-id="${escapeHtml(mediaUrl.slice(3))}" style="min-height:210px;background:#000 url('https://i.ytimg.com/vi/${escapeHtml(mediaUrl.slice(3))}/hqdefault.jpg') center/cover no-repeat;"><div class="ch-video-play-circle">▶</div><div style="font-weight:800;font-size:12px;color:#fff;background:rgba(0,0,0,0.65);padding:3px 10px;border-radius:999px;">فيديو HD • اضغط للتشغيل</div></div>`
+              : post.media_type === 'video'
               ? `<div class="ch-video-poster x-vid-poster" data-play-vid-src="${escapeHtml(mediaUrl)}" style="min-height:185px;"><div class="ch-video-play-circle">▶</div><div style="font-weight:700;font-size:12.5px;color:#e0f2fe;">اضغط لتشغيل الفيديو</div></div>`
               : post.media_type === 'audio'
               ? `<audio src="${escapeHtml(mediaUrl)}" controls preload="none" style="width:100%;"></audio>`
@@ -7854,6 +7858,24 @@
         const shareTxt = `${a.display_name} (${a.handle}):\n${post.content || ''}\n— عبر تطبيق بيجر 𝕏`;
         copyText(shareTxt, 'تم نسخ المنشور للمشاركة ✓');
       };
+
+      // On-demand lightweight YouTube HD embed inside X cards
+      const xYtPoster = card.querySelector('.x-yt-poster');
+      if (xYtPoster) {
+        xYtPoster.onclick = (e) => {
+          e.stopPropagation();
+          const vid = xYtPoster.dataset.ytId;
+          api('/api/x/engage', { method: 'POST', body: JSON.stringify({ post_id: post.id, action: 'media_open' }) }).catch(() => {});
+          const ifr = document.createElement('iframe');
+          ifr.src = `https://www.youtube.com/embed/${encodeURIComponent(vid)}?autoplay=1&rel=0`;
+          ifr.style.width = '100%';
+          ifr.style.height = '240px';
+          ifr.style.border = '0';
+          ifr.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen';
+          ifr.allowFullscreen = true;
+          xYtPoster.replaceWith(ifr);
+        };
+      }
 
       // On-demand lightweight video playback inside X cards
       const xVidPoster = card.querySelector('.x-vid-poster');
