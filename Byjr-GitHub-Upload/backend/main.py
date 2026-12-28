@@ -35,6 +35,7 @@ from .database import (
     APP_VERSION,
     AVATAR_COLORS,
     BOT_PAGER_NUMBER,
+    OWNER_PAGER_NUMBER,
     DEFAULT_SETTINGS,
     RELEASES_DIR,
     UPLOAD_DIR,
@@ -786,7 +787,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-59"
+APP_BUILD = "20261227-60"
 
 
 @app.get("/api/health")
