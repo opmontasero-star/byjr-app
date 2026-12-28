@@ -7,7 +7,7 @@
   <title>Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-89" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-90" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -19,8 +19,8 @@
 <body>
   <!-- Offline / Reconnecting Banner -->
   <div id="offlineBanner" class="offline-banner hidden">
-    <span id="offlineBannerText">📡 لا يوجد اتصال بالإنترنت — يمكنك تصفح رسائلك، وستُرسل الرسائل الجديدة تلقائياً عند عودة الاتصال</span>
-    <button id="reconnectOnlineBtn" type="button" class="offline-reconnect-btn hidden">🌐 إعادة الاتصال</button>
+    <span id="offlineBannerText"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> لا يوجد اتصال بالإنترنت — يمكنك تصفح رسائلك، وستُرسل الرسائل الجديدة تلقائياً عند عودة الاتصال</span>
+    <button id="reconnectOnlineBtn" type="button" class="offline-reconnect-btn hidden"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> إعادة الاتصال</button>
   </div>
 
   <!-- Toast Notification -->
@@ -41,7 +41,7 @@
   <section id="authScreen" class="auth-screen">
     <div class="auth-card">
       <div class="auth-top-bar">
-        <button id="authLangBtn" type="button" class="lang-pill">🌐 English</button>
+        <button id="authLangBtn" type="button" class="lang-pill"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> English</button>
       </div>
       <div class="brand-header">
         <img src="assets/logo.jpg?v=2.4.1" alt="بيجر Byjr" class="brand-logo" />
@@ -112,8 +112,8 @@
       <p class="muted">تم إنشاء حسابك بنجاح. هذا هو رقمك الخاص المكون من 9 أرقام — احتفظ به لتسجيل الدخول ومشاركته مع أصدقائك:</p>
       <div id="welcomePagerNumber" class="big-number-box" dir="ltr">000 000 000</div>
       <div class="btn-row">
-        <button id="welcomeCopyBtn" class="btn btn-secondary" type="button">📋 نسخ الرقم</button>
-        <button id="welcomeShareBtn" class="btn btn-secondary" type="button">📤 مشاركة الرقم</button>
+        <button id="welcomeCopyBtn" class="btn btn-secondary" type="button"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> نسخ الرقم</button>
+        <button id="welcomeShareBtn" class="btn btn-secondary" type="button"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> مشاركة الرقم</button>
       </div>
       <button id="welcomeContinueBtn" class="btn btn-primary btn-block" type="button" style="margin-top:12px;">ابدأ استخدام بيجر</button>
     </div>
@@ -181,9 +181,9 @@
       <!-- Multi-select toolbar (works on Chats & Contacts!) -->
       <div id="selectToolbar" class="select-toolbar hidden">
         <span id="selectedCountLabel">0 محدد</span>
-        <button id="pinSelectedBtn" class="icon-btn" title="تثبيت / إلغاء التثبيت">📌</button>
-        <button id="blockSelectedBtn" class="icon-btn" title="حظر / إلغاء الحظر">🚫</button>
-        <button id="deleteSelectedBtn" class="icon-btn danger" title="حذف المحدد">🗑️</button>
+        <button id="pinSelectedBtn" class="icon-btn" title="تثبيت / إلغاء التثبيت"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button id="blockSelectedBtn" class="icon-btn" title="حظر / إلغاء الحظر"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg></button>
+        <button id="deleteSelectedBtn" class="icon-btn danger" title="حذف المحدد"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
         <button id="cancelSelectBtn" class="icon-btn" title="إلغاء التحديد">✕</button>
       </div>
 
@@ -781,8 +781,8 @@
         </div>
       </div>
       <div class="x-prof-tabs">
-        <button type="button" class="x-prof-tab active" data-xptab="posts">📝 المنشورات</button>
-        <button type="button" class="x-prof-tab" data-xptab="media">🎬 الوسائط</button>
+        <button type="button" class="x-prof-tab active" data-xptab="posts"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> المنشورات</button>
+        <button type="button" class="x-prof-tab" data-xptab="media"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg> الوسائط</button>
       </div>
       <div id="xProfPostsList" class="x-feed-list"></div>
     </div>
@@ -848,11 +848,11 @@
 
     <!-- Disappearing Messages Indicator -->
     <div id="disappearBanner" class="disappear-banner hidden">
-      <span id="disappearBannerText">⏳ الرسائل ذاتية الاختفاء مفعّلة</span>
+      <span id="disappearBannerText"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg> الرسائل ذاتية الاختفاء مفعّلة</span>
     </div>
 
     <div id="pinnedMsgBar" class="pinned-msg-bar hidden">
-      <span>📌</span>
+      <span><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
       <span id="pinnedMsgText" class="pinned-msg-text">...</span>
     </div>
 
@@ -876,7 +876,7 @@
         <span class="rec-dot"></span>
         <span>جاري التسجيل... <strong id="recTimer">00:00</strong></span>
       </div>
-      <button id="sendVoiceBtn" class="btn btn-primary btn-sm" type="button">إرسال 🎤</button>
+      <button id="sendVoiceBtn" class="btn btn-primary btn-sm" type="button">إرسال <svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
     </div>
 
     <!-- Reply Quote Preview Bar -->
@@ -980,7 +980,7 @@
     <!-- Owner-Only Channel Composer (Text + Audio/Music/Media) -->
     <form id="channelComposer" class="chat-composer hidden">
       <input id="channelMediaInput" type="file" accept="audio/*,image/*,video/*" class="hidden" />
-      <button id="channelAttachBtn" type="button" class="icon-btn" title="رفع ملف صوتي / صورة / فيديو">🎵</button>
+      <button id="channelAttachBtn" type="button" class="icon-btn" title="رفع ملف صوتي / صورة / فيديو"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
       <input id="channelPostInput" type="text" placeholder="اكتب منشوراً للقناة..." autocomplete="off" />
       <button type="submit" class="send-btn" title="نشر">➤</button>
     </form>
@@ -1017,11 +1017,11 @@
       </div>
 
       <div class="dialer-actions">
-        <button id="dialerAudioCallBtn" class="btn btn-primary">📞 اتصال صوتي</button>
-        <button id="dialerVideoCallBtn" class="btn btn-accent">📹 اتصال فيديو</button>
+        <button id="dialerAudioCallBtn" class="btn btn-primary"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> اتصال صوتي</button>
+        <button id="dialerVideoCallBtn" class="btn btn-accent"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg> اتصال فيديو</button>
       </div>
       <button id="dialerAddContactBtn" class="btn btn-secondary btn-block" style="margin-top:12px;">
-        ➕ إضافة هذا الرقم إلى جهات الاتصال
+        <svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> إضافة هذا الرقم إلى جهات الاتصال
       </button>
     </div>
   </section>
@@ -1036,7 +1036,7 @@
     </header>
     <div class="action-cards-body">
       <button id="actionAddContactCard" class="action-big-card">
-        <span class="action-big-icon">👤➕</span>
+        <span class="action-big-icon">👤<svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
         <div>
           <h4>إضافة جهة اتصال</h4>
           <p>أضف شخصاً باستخدام اسمه ورقمه المكون من 9 أرقام المسجل في بيجر</p>
@@ -1052,7 +1052,7 @@
       </button>
 
       <button id="actionGroupCallCard" class="action-big-card">
-        <span class="action-big-icon">📹👥</span>
+        <span class="action-big-icon"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>👥</span>
         <div>
           <h4>مكالمة جماعية</h4>
           <p>ابدأ مكالمة صوتية أو فيديو جماعية مع إحدى مجموعاتك</p>
@@ -1107,7 +1107,7 @@
         <span class="call-btn-label">رفض</span>
       </div>
       <div class="call-btn-wrap">
-        <button id="acceptCallBtn" class="call-btn accept" title="رد">📞</button>
+        <button id="acceptCallBtn" class="call-btn accept" title="رد"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
         <span class="call-btn-label">رد</span>
       </div>
     </div>
@@ -1115,7 +1115,7 @@
     <!-- Active Call Controls -->
     <div id="activeCallControls" class="call-controls call-dock hidden">
       <div class="call-btn-wrap">
-        <button id="toggleMuteBtn" class="call-btn" title="كتم الصوت">🎤</button>
+        <button id="toggleMuteBtn" class="call-btn" title="كتم الصوت"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
         <span class="call-btn-label">الميكروفون</span>
       </div>
       <div class="call-btn-wrap">
@@ -1123,7 +1123,7 @@
         <span class="call-btn-label">مكبر الصوت</span>
       </div>
       <div id="toggleCamWrap" class="call-btn-wrap">
-        <button id="toggleCamBtn" class="call-btn" title="الكاميرا">📹</button>
+        <button id="toggleCamBtn" class="call-btn" title="الكاميرا"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg></button>
         <span class="call-btn-label">الكاميرا</span>
       </div>
       <div class="call-btn-wrap">
@@ -1217,7 +1217,7 @@
         <strong id="storyViewerName" style="display:block;font-size:14px;color:#fff;">...</strong>
         <span id="storyViewerTime" style="font-size:11px;color:rgba(255,255,255,0.75);">...</span>
       </div>
-      <button id="storyDeleteBtn" type="button" class="icon-btn hidden" title="حذف الحالة">🗑️</button>
+      <button id="storyDeleteBtn" type="button" class="icon-btn hidden" title="حذف الحالة"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
       <button id="storyCloseBtn" type="button" class="icon-btn" title="إغلاق">✕</button>
     </div>
     <div id="storyViewerStage" class="story-viewer-stage"></div>
@@ -1252,6 +1252,6 @@
     <div id="contentDetailBody" class="cinema-detail-body"></div>
   </section>
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-89"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-90"></script>
 </body>
 </html>

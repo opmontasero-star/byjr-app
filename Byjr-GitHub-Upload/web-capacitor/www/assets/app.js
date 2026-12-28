@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-89';
+  const CLIENT_BUILD = '20261227-90';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -2183,10 +2183,11 @@
     $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified, conv.verified_badge);
     updateChatPeerStatusDisplay(conv, false);
 
-    // Hide call/block buttons for self chat
+    // Hide call/block buttons for self chat and official Bot
     const isSelf = conv.type === 'self';
-    $('chatAudioCallBtn').classList.toggle('hidden', isSelf);
-    $('chatVideoCallBtn').classList.toggle('hidden', isSelf);
+    const isBotConv = !!((conv.peer && conv.peer.is_bot) || getConvPeerPager(conv) === '100000000');
+    $('chatAudioCallBtn').classList.toggle('hidden', isSelf || isBotConv);
+    $('chatVideoCallBtn').classList.toggle('hidden', isSelf || isBotConv);
     $('chatBlockToggleBtn').classList.toggle('hidden', conv.type !== 'direct');
     if (conv.type === 'direct') {
       $('chatBlockToggleBtn').textContent = conv.is_blocked ? '✅ إلغاء حظر المستخدم' : '🚫 حظر المستخدم';
@@ -2237,6 +2238,12 @@
     if (conv.type === 'group') {
       el.classList.remove('status-online');
       el.textContent = conv.subtitle || 'مجموعة';
+      return;
+    }
+    const isBotPeer = !!((conv.peer && conv.peer.is_bot) || getConvPeerPager(conv) === '100000000');
+    if (isBotPeer) {
+      el.classList.remove('status-online');
+      el.textContent = 'بوت رسمي';
       return;
     }
     const statusText = conv.is_online ? 'متصل الآن' : formatArabicLastSeen(conv.peer && conv.peer.last_seen);
@@ -2796,11 +2803,11 @@
               <option value="tr">Türkçe (التركية)</option>
               <option value="ru">Русский (الروسية)</option>
             </select>
-            <button id="trRunBtn" type="button" class="btn btn-primary btn-sm">ترجمة 🌐</button>
+            <button id="trRunBtn" type="button" class="btn btn-primary btn-sm">ترجمة <svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></button>
           </div>
           <div id="trResultBox" style="padding:12px;border-radius:12px;background:rgba(6,182,212,0.12);border:1px solid rgba(34,211,238,0.3);min-height:48px;font-size:14px;line-height:1.6;">⏳ جاري الترجمة...</div>
           <div style="display:flex;gap:8px;margin-top:10px;">
-            <button id="trCopyBtn" type="button" class="btn btn-secondary btn-sm" style="flex:1;">📋 نسخ الترجمة</button>
+            <button id="trCopyBtn" type="button" class="btn btn-secondary btn-sm" style="flex:1;"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> نسخ الترجمة</button>
             <button id="trAttachBubbleBtn" type="button" class="btn btn-primary btn-sm" style="flex:1;">إظهار أسفل الرسالة ✓</button>
           </div>
           `
@@ -2960,8 +2967,8 @@
             ? 'اختر طريقة الحذف:'
             : 'رسائل الطرف الآخر أو البوت يمكن حذفها من عندك فقط:'
         }</p>
-        <button id="delForMeBtn" class="btn btn-secondary btn-block" style="margin-bottom:10px;">🗑️ حذف من عندي فقط</button>
-        ${allMine ? '<button id="delForEveryoneBtn" class="btn btn-danger btn-block">🗑️ حذف من كلا الجهتين (للجميع)</button>' : ''}
+        <button id="delForMeBtn" class="btn btn-secondary btn-block" style="margin-bottom:10px;"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> حذف من عندي فقط</button>
+        ${allMine ? '<button id="delForEveryoneBtn" class="btn btn-danger btn-block"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> حذف من كلا الجهتين (للجميع)</button>' : ''}
         `
       );
       const doDelete = async (scope) => {
@@ -3029,10 +3036,10 @@
           `
           <p class="muted" style="font-size:12.5px;margin-bottom:12px;">كتم إشعارات هذه المحادثة مؤقتاً دون تعطيل باقي إشعارات Byjr:</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="1">🔕 كتم لمدة ساعة واحدة</button>
-            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="8">🔕 كتم لمدة 8 ساعات</button>
-            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="24">🔕 كتم لمدة 24 ساعة</button>
-            <button type="button" class="btn btn-primary btn-block" data-mute-hrs="0">🔔 إلغاء الكتم وتفعيل الإشعارات</button>
+            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="1"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg> كتم لمدة ساعة واحدة</button>
+            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="8"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg> كتم لمدة 8 ساعات</button>
+            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="24"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg> كتم لمدة 24 ساعة</button>
+            <button type="button" class="btn btn-primary btn-block" data-mute-hrs="0"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> إلغاء الكتم وتفعيل الإشعارات</button>
           </div>
           `
         );
@@ -4557,7 +4564,7 @@
             `
             <button id="tmDownloadBtn" type="button" class="btn btn-primary btn-block" style="margin-bottom:10px;">⬇️ تنزيل الزامل على الجهاز (MP3)</button>
             <button id="tmPlayBtn" type="button" class="btn btn-secondary btn-block" style="margin-bottom:10px;">▶ تشغيل في الخلفية</button>
-            <button id="tmShareBtn" type="button" class="btn btn-secondary btn-block">📤 مشاركة رابط الزامل</button>
+            <button id="tmShareBtn" type="button" class="btn btn-secondary btn-block"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> مشاركة رابط الزامل</button>
             `
           );
           $('tmDownloadBtn').onclick = async () => {
@@ -4709,7 +4716,7 @@
           <label>صورة (لوغو) القناة من المعرض</label>
           <input id="chAvatarInput" type="file" accept="image/*" />
         </div>
-        <button type="submit" class="btn btn-primary btn-block">إنشاء القناة 📢</button>
+        <button type="submit" class="btn btn-primary btn-block">إنشاء القناة <svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></button>
       </form>
       `
     );
@@ -5230,8 +5237,8 @@
           <div class="row-sub">${escapeHtml(g.subtitle)}</div>
         </div>
         <div class="row-actions">
-          <button class="icon-btn" data-gc-audio="${g.id}" data-gc-title="${escapeHtml(g.title)}">📞</button>
-          <button class="icon-btn" data-gc-video="${g.id}" data-gc-title="${escapeHtml(g.title)}">📹</button>
+          <button class="icon-btn" data-gc-audio="${g.id}" data-gc-title="${escapeHtml(g.title)}"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
+          <button class="icon-btn" data-gc-video="${g.id}" data-gc-title="${escapeHtml(g.title)}"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg></button>
         </div>
       </div>
     `
@@ -5260,8 +5267,8 @@
       <div class="center-text" style="margin-bottom:14px;">
         <div class="big-number-box" style="font-size:20px;margin:8px 0;" dir="ltr">${formatNumberDisplay(state.user.pager_number)}</div>
         <div class="btn-row">
-          <button id="profCopyBtn" class="btn btn-secondary btn-sm" type="button">📋 نسخ الرقم</button>
-          <button id="profShareBtn" class="btn btn-secondary btn-sm" type="button">📤 مشاركة الرقم</button>
+          <button id="profCopyBtn" class="btn btn-secondary btn-sm" type="button"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> نسخ الرقم</button>
+          <button id="profShareBtn" class="btn btn-secondary btn-sm" type="button"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> مشاركة الرقم</button>
         </div>
       </div>
       <form id="profileForm">
@@ -5590,7 +5597,7 @@
       <div id="ringtoneListWrap">${cardsHtml}</div>
       <input id="customRingtoneFileInput" type="file" accept="audio/*" class="hidden" />
       <button id="pickPhoneRingtoneBtn" type="button" class="btn btn-primary btn-block" style="margin-top:12px;">
-        📁 اختيار نغمة من الهاتف / الجهاز
+        <svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> اختيار نغمة من الهاتف / الجهاز
       </button>
       <div style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px;">
         يدعم ملفات الصوت MP3, M4A, WAV, OGG حتى 20 ميجابايت
@@ -7051,10 +7058,10 @@
       <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
         <input id="storyMediaFile" type="file" accept="*/*" class="hidden" />
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button id="storyPickImgBtn" type="button" class="btn btn-secondary btn-sm">🖼️ صورة من الاستوديو</button>
-          <button id="storyPickVidBtn" type="button" class="btn btn-secondary btn-sm">🎬 فيديو من الاستوديو</button>
+          <button id="storyPickImgBtn" type="button" class="btn btn-secondary btn-sm"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> صورة من الاستوديو</button>
+          <button id="storyPickVidBtn" type="button" class="btn btn-secondary btn-sm"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg> فيديو من الاستوديو</button>
         </div>
-        <button id="storyPickMediaBtn" type="button" class="btn btn-secondary btn-block">📁 تصفح الاستوديو والملفات (كل الصور والفيديوهات)</button>
+        <button id="storyPickMediaBtn" type="button" class="btn btn-secondary btn-block"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> تصفح الاستوديو والملفات (كل الصور والفيديوهات)</button>
       </div>
       `
     );
@@ -7273,7 +7280,7 @@
       <form id="schedMsgForm" style="margin-bottom:14px;">
         <div class="form-group"><label>نص الرسالة</label><textarea id="schedContent" rows="2" style="width:100%;" required placeholder="اكتب الرسالة المجدولة..."></textarea></div>
         <div class="form-group"><label>تاريخ ووقت الإرسال</label><input id="schedTime" type="datetime-local" value="${localIso}" required dir="ltr" /></div>
-        <button type="submit" class="btn btn-primary btn-block">⏰ حفظ الجدولة</button>
+        <button type="submit" class="btn btn-primary btn-block"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> حفظ الجدولة</button>
       </form>
       <h4 style="margin-bottom:8px;font-size:13px;">الرسائل المجدولة في هذه المحادثة:</h4>
       <div>${listHtml}</div>
@@ -7311,9 +7318,9 @@
       `
       <p class="muted" style="font-size:12.5px;margin-bottom:12px;">اختر المدة التي تختفي بعدها الرسائل الجديدة تلقائياً في هذه المحادثة:</p>
       <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="0">إيقاف (لا تختفي)</button>
-      <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="86400">⏳ 24 ساعة</button>
-      <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="604800">⏳ 7 أيام</button>
-      <button type="button" class="btn btn-secondary btn-block" data-dis="2592000">⏳ 30 يوماً</button>
+      <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="86400"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg> 24 ساعة</button>
+      <button type="button" class="btn btn-secondary btn-block" style="margin-bottom:8px;" data-dis="604800"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg> 7 أيام</button>
+      <button type="button" class="btn btn-secondary btn-block" data-dis="2592000"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg> 30 يوماً</button>
       `
     );
     document.querySelectorAll('[data-dis]').forEach((b) => {
@@ -7379,7 +7386,7 @@
             <div class="muted" style="font-size:11px;">📁 ${escapeHtml(f.folder)} • ${(f.file_size / 1024).toFixed(1)} KB</div>
           </div>
           <a href="${mediaFullUrl(f.file_url)}" target="_blank" download="${escapeHtml(f.file_name)}" class="btn btn-secondary btn-sm">⬇️</a>
-          <button type="button" class="btn btn-danger btn-sm" data-del-vault="${f.id}">🗑️</button>
+          <button type="button" class="btn btn-danger btn-sm" data-del-vault="${f.id}"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
         </div>`).join('')
       : '<p class="muted center-text" style="padding:14px 0;">خزنتك الشخصية فارغة حالياً.</p>';
 
@@ -7517,9 +7524,9 @@
       </div>
       ${inChat ? `
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-        <button type="button" class="btn btn-secondary btn-sm" id="aiSumShortBtn">📝 ملخص سريع</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="aiSumDetBtn">📋 ملخص مفصّل</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="aiRepliesBtn">💡 ردود مقترحة</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="aiSumShortBtn"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> ملخص سريع</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="aiSumDetBtn"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> ملخص مفصّل</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="aiRepliesBtn"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg> ردود مقترحة</button>
       </div>` : ''}
       <div class="form-group" style="margin-bottom:10px;">
         <textarea id="aiWorkInput" rows="3" style="width:100%;" placeholder="اكتب أو الصق النص هنا لتحسينه، تصحيحه، ترجمته، شرحه أو استخراج المهام...">${escapeHtml(curDraft)}</textarea>
@@ -8921,7 +8928,7 @@
               <button type="button" id="crMoreMenuBtn" class="cr-more-btn">⋮ المزيد</button>
               <div id="crMoreDropdown" class="cr-more-dropdown hidden">
                 <button type="button" id="crMarkWatchedBtn">✓ وضع علامة كمشاهد</button>
-                ${isOwnerUser ? '<button type="button" id="deleteAnimeItemBtn" style="color:#f87171;">🗑 حذف العمل</button>' : ''}
+                ${isOwnerUser ? '<button type="button" id="deleteAnimeItemBtn" style="color:#f87171;"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> حذف العمل</button>' : ''}
               </div>
             </div>
             <div class="cr-detail-hero-inner">
@@ -8942,7 +8949,7 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                   <span>${escapeHtml(ctaText)}</span>
                 </button>
-                <button type="button" id="crHeroFavBtn" class="cr-icon-circle ${item.is_favorite ? 'active' : ''}" title="المفضلة">🔖</button>
+                <button type="button" id="crHeroFavBtn" class="cr-icon-circle ${item.is_favorite ? 'active' : ''}" title="المفضلة"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
                 <button type="button" id="crHeroShareBtn" class="cr-icon-circle" title="نسخ اسم الأنمي">⤴</button>
               </div>
               <div class="cr-detail-bottom-grid">
