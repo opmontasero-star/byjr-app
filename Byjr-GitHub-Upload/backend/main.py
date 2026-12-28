@@ -403,7 +403,15 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
         # 2. Fallback to persistent HMAC-signed token (survives Render restarts/updates & VIP number upgrades!)
         pager_number = verify_signed_token(token)
         if pager_number:
-            vip_alias = {"286507072": "777000777", "539437962": "555000555", "728465798": "888000888"}
+            vip_alias = {
+                "286507072": "221111111",
+                "777000777": "221111111",
+                "539437962": "773333333",
+                "555000555": "773333333",
+                "340576017": "773333330",
+                "728465798": "555555555",
+                "888000888": "555555555",
+            }
             lookup_num = vip_alias.get(pager_number, pager_number)
             user = conn.execute("SELECT * FROM users WHERE pager_number = ? OR pager_number = ?", (lookup_num, pager_number)).fetchone()
             if user:
@@ -777,7 +785,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-55"
+APP_BUILD = "20261227-56"
 
 
 @app.get("/api/health")
@@ -788,6 +796,90 @@ def health():
 # ---------------------------------------------------------------------------
 # Authentication Endpoints
 # ---------------------------------------------------------------------------
+def generate_vip_pager_number(conn: sqlite3.Connection, badge: str) -> str:
+    """Generate a unique VIP pager number matching Byjr tier rules:
+    - gold: starts with 22 + repeated 1s (e.g. 221111111, 221111110, 221111112...)
+    - green: starts with 77 + repeated 3s (e.g. 773333333, 773333330, 773333331...)
+    - red: starts with 55 + repeated digits (e.g. 555555555, 555555550, 550000000...)
+    """
+    b = (badge or "").lower().strip()
+    candidates: list[str] = []
+    if b == "gold":
+        candidates.append("221111111")
+        for d in "023456789":
+            candidates.append(f"22111111{d}")
+        for d in "023456789":
+            candidates.append(f"2211111{d}1")
+        for d in "023456789":
+            candidates.append(f"221111{d}11")
+    elif b == "green":
+        candidates.append("773333333")
+        for d in "012456789":
+            candidates.append(f"77333333{d}")
+        for d in "012456789":
+            candidates.append(f"7733333{d}3")
+        for d in "012456789":
+            candidates.append(f"773333{d}33")
+    elif b == "red":
+        candidates.append("555555555")
+        for d in "012346789":
+            candidates.append(f"55555555{d}")
+        for d in "089764321":
+            candidates.append(f"55{d * 7}")
+        for d in "012346789":
+            candidates.append(f"5555555{d}5")
+    for cand in candidates:
+        exists = conn.execute("SELECT 1 FROM users WHERE pager_number = ?", (cand,)).fetchone()
+        if not exists:
+            return cand
+    return generate_unique_9_digit_number(conn)
+
+
+def build_vip_benefits_message(display_name: str, badge: str, pager_number: str, is_upgrade: bool = False) -> str:
+    b = (badge or "").lower().strip()
+    tier_map = {
+        "premium": ("💎 VIP PREMIUM (المالك)", "500 ميجابايت", "رقم رسمي حصري"),
+        "gold": ("👑 التوثيق الذهبي VIP (المستوى الثالث)", "300 ميجابايت", "رقم مميز يبدأ بـ 22 مع تكرار 1"),
+        "green": ("💚 التوثيق الأخضر (المستوى الثاني)", "200 ميجابايت", "رقم مميز يبدأ بـ 77 مع تكرار 3"),
+        "red": ("❤️ التوثيق الأحمر (المستوى الأول)", "150 ميجابايت", "رقم مميز يبدأ بـ 55 وأرقام مكررة"),
+    }
+    tier_title, max_mb, num_desc = tier_map.get(b, ("✅ حساب موثق", "150 ميجابايت", "رقم مميز"))
+    header = (
+        f"🎉 مبروك يا {display_name}! تم ترقية رقمك وتحديث مزايا التوثيق الخاص بحسابك في Byjr"
+        if is_upgrade
+        else f"🎉 مبروك يا {display_name}! حصلت تلقائياً على توثيق حسابك ورقمك المميز في Byjr"
+    )
+    return (
+        f"{header}\n\n"
+        f"🏅 مستوى التوثيق: {tier_title}\n"
+        f"🔢 رقمك المميز في Byjr: {pager_number} ({num_desc})\n"
+        f"📦 حد إرسال الملفات والفيديوهات لحسابك: حتى {max_mb}\n\n"
+        "✨ دليل مزايا الحسابات الموثقة في Byjr:\n"
+        "━━━━━━━━━━━━━━━\n"
+        "❤️ التوثيق الأحمر (المستوى الأول):\n"
+        "• رقم مميز يبدأ بـ 55 وأرقام مكررة\n"
+        "• رفع حد إرسال الملفات والفيديوهات إلى 150 ميجابايت\n"
+        "• تثبيت حتى 5 محادثات مهمة\n"
+        "• معرفة من شاهد حالاتك (القصص)\n"
+        "• وصول حصري لتبويب المنشورات (𝕏)\n\n"
+        "💚 التوثيق الأخضر (المستوى الثاني):\n"
+        "• رقم مميز يبدأ بـ 77 وتكرار الرقم 3\n"
+        "• رفع حد إرسال الملفات والفيديوهات إلى 200 ميجابايت\n"
+        "• تثبيت غير محدود للمحادثات\n"
+        "• وضع التخفي (إخفاء آخر ظهور ومؤشر القراءة)\n"
+        "• ميزة الرد التلقائي + ثيمات VIP الحصرية\n"
+        "• جميع مزايا التوثيق الأحمر + تبويب المنشورات (𝕏)\n\n"
+        "👑 التوثيق الذهبي VIP (المستوى الثالث):\n"
+        "• رقم مميز يبدأ بـ 22 وتكرار الرقم 1\n"
+        "• رفع حد إرسال الملفات والفيديوهات إلى 300 ميجابايت\n"
+        "• أولوية استلام جميع التحديثات والميزات الجديدة قبل الجميع\n"
+        "• جميع مزايا التوثيق الأخضر والأحمر + تبويب المنشورات (𝕏)\n"
+        "━━━━━━━━━━━━━━━\n"
+        "💡 ملاحظة: يمكنك تسجيل الدخول دائماً برقمك المميز الجديد، ولن تحتاج لإعادة تسجيل الدخول حالياً.\n"
+        "استمتع بتجربة Byjr الحصرية! 🚀"
+    )
+
+
 @app.post("/api/auth/register")
 def register(req: RegisterReq):
     display_name = req.display_name.strip()
@@ -798,14 +890,41 @@ def register(req: RegisterReq):
 
     conn = get_conn()
     try:
-        pager_number = generate_unique_9_digit_number(conn)
+        # Auto-verification promo for the next 3 new registrations:
+        # 1st -> Gold (22+1s), 2nd -> Green (77+3s), 3rd -> Red (55+repeated), 4th+ -> Standard random
+        promo_row = conn.execute("SELECT value FROM app_meta WHERE key = 'vip_promo_claimed_count'").fetchone()
+        claimed = int(promo_row["value"]) if promo_row and str(promo_row["value"]).isdigit() else 0
+        promo_badge = ""
+        is_verified_flag = 0
+        if claimed == 0:
+            promo_badge = "gold"
+            is_verified_flag = 1
+        elif claimed == 1:
+            promo_badge = "green"
+            is_verified_flag = 1
+        elif claimed == 2:
+            promo_badge = "red"
+            is_verified_flag = 1
+
+        if promo_badge:
+            pager_number = generate_vip_pager_number(conn, promo_badge)
+            conn.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('vip_promo_claimed_count', ?)",
+                (str(claimed + 1),),
+            )
+        else:
+            pager_number = generate_unique_9_digit_number(conn)
+
         pw_hash, salt = hash_password(req.password)
         now = utc_now()
         avatar_color = secrets.choice(AVATAR_COLORS)
         cur = conn.execute(
             """
-            INSERT INTO users (pager_number, display_name, password_hash, salt, avatar_color, settings_json, last_seen, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO users (
+                pager_number, display_name, password_hash, salt, avatar_color,
+                is_verified, verified_badge, settings_json, last_seen, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 pager_number,
@@ -813,6 +932,8 @@ def register(req: RegisterReq):
                 pw_hash,
                 salt,
                 avatar_color,
+                is_verified_flag,
+                promo_badge,
                 json.dumps(DEFAULT_SETTINGS),
                 now,
                 now,
@@ -836,6 +957,11 @@ def register(req: RegisterReq):
             f"من خلال هذا الحساب الرسمي (Admin Bot) ستصلك جميع التحديثات والمميزات الجديدة أولاً بأول تلقائياً ✨"
         )
         send_admin_bot_message_sync(conn, user_id, welcome_text)
+
+        # If this new user received VIP verification, also send the exclusive VIP benefits explanation!
+        if promo_badge:
+            vip_msg = build_vip_benefits_message(display_name, promo_badge, pager_number, is_upgrade=False)
+            send_admin_bot_message_sync(conn, user_id, vip_msg)
         # During the launch week of v2.3.4 (until 2027-01-03), also send the animated E2EE promo video automatically!
         if datetime.now(timezone.utc) <= datetime(2027, 1, 3, 23, 59, 59, tzinfo=timezone.utc):
             promo_caption = (
@@ -2684,6 +2810,44 @@ async def owner_send_account_cards(user: sqlite3.Row = Depends(current_user)):
                     {"event": "new_message", "conversation_id": conv_id, "message": payload_msg},
                 )
         return {"ok": True, "sent_count": sent}
+    finally:
+        conn.close()
+
+
+@app.post("/api/owner/send-vip-benefits")
+async def owner_send_vip_benefits(user: sqlite3.Row = Depends(current_user)):
+    """Send VIP benefits explanation + new VIP number ONLY to verified users (never to unverified users)."""
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="Owner only")
+    conn = get_conn()
+    try:
+        bot = conn.execute("SELECT id FROM users WHERE is_bot = 1 OR pager_number = ? LIMIT 1", (BOT_PAGER_NUMBER,)).fetchone()
+        bot_id = bot["id"] if bot else -1
+        targets = conn.execute(
+            """
+            SELECT id, display_name, pager_number, verified_badge, is_owner
+            FROM users
+            WHERE is_verified = 1 AND is_bot = 0 AND id != ?
+            ORDER BY id ASC
+            """,
+            (bot_id,),
+        ).fetchall()
+        sent_to = []
+        for row in targets:
+            uid = row["id"]
+            pnum = row["pager_number"]
+            dname = row["display_name"]
+            badge = (row["verified_badge"] or ("premium" if row["is_owner"] else "red")).lower()
+            msg_txt = build_vip_benefits_message(dname, badge, pnum, is_upgrade=True)
+            res = send_admin_bot_message_sync(conn, uid, msg_txt)
+            if res:
+                conv_id, payload_msg = res
+                sent_to.append({"id": uid, "name": dname, "pager": pnum, "badge": badge})
+                await manager.send_to_user(
+                    uid,
+                    {"event": "new_message", "conversation_id": conv_id, "message": payload_msg},
+                )
+        return {"ok": True, "sent_count": len(sent_to), "recipients": sent_to}
     finally:
         conn.close()
 

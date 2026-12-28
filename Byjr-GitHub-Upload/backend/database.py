@@ -786,28 +786,29 @@ def init_db() -> None:
                     ("/assets/channel-masirah-live.jpg", ch_masirah_live["id"]),
                 )
 
-            # Owner-authorized verified accounts + VIP tiers
+            # Owner-authorized verified accounts + VIP tiers (New VIP Number Scheme: Gold=22+1s, Green=77+3s, Red=55+repeated)
             # Tier 1: Red | Tier 2: Green | Channels: Blue | Tier 3: Gold VIP | Owner: VIP PREMIUM
             conn.execute(
                 "UPDATE users SET is_verified = 1, verified_badge = 'premium', avatar_url = ? WHERE is_owner = 1 OR pager_number = ?",
                 ("/assets/logo.jpg?v=2.4.1", OWNER_PAGER_NUMBER),
             )
-            conn.execute(
-                "UPDATE users SET is_verified = 1, verified_badge = 'green' WHERE pager_number = ?",
-                ("340576017",),
-            )
             vip_upgrades = [
-                ("286507072", "777000777", "gold"),   # abas (Tier 3 VIP)
-                ("539437962", "555000555", "green"),  # شهاري (Tier 2 Green)
-                ("728465798", "888000888", "red"),    # حيدر (Tier 1 Red)
+                (["286507072", "777000777"], "221111111", "gold"),   # abas (Tier 3 Gold VIP: 22 + repeated 1)
+                (["539437962", "555000555"], "773333333", "green"),  # شهاري (Tier 2 Green: 77 + repeated 3)
+                (["340576017"], "773333330", "green"),               # FR (Tier 2 Green: 77 + repeated 3)
+                (["728465798", "888000888"], "555555555", "red"),    # فتحي (Tier 1 Red: 55 + repeated)
             ]
-            for old_num, vip_num, badge_color in vip_upgrades:
+            for old_nums, vip_num, badge_color in vip_upgrades:
                 has_vip = conn.execute("SELECT id FROM users WHERE pager_number = ?", (vip_num,)).fetchone()
                 if not has_vip:
-                    conn.execute(
-                        "UPDATE users SET pager_number = ?, is_verified = 1, verified_badge = ? WHERE pager_number = ?",
-                        (vip_num, badge_color, old_num),
-                    )
+                    for old_num in old_nums:
+                        row_old = conn.execute("SELECT id FROM users WHERE pager_number = ?", (old_num,)).fetchone()
+                        if row_old:
+                            conn.execute(
+                                "UPDATE users SET pager_number = ?, is_verified = 1, verified_badge = ? WHERE id = ?",
+                                (vip_num, badge_color, row_old["id"]),
+                            )
+                            break
                 else:
                     conn.execute(
                         "UPDATE users SET is_verified = 1, verified_badge = ? WHERE pager_number = ?",
