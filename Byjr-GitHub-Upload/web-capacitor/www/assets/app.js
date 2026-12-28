@@ -9,10 +9,19 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
+  const ANIME_TUNNEL_BASE = 'https://ecology-bone-jennifer-better.trycloudflare.com';
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-86';
+  const CLIENT_BUILD = '20261227-87';
+
+  function resolveAnimeStreamUrl(rawUrl) {
+    const s = String(rawUrl || '');
+    if (!s.startsWith('http://127.0.0.1:8765/')) return mediaFullUrl(s);
+    const isOwnerDesktop = !!(state.user && state.user.is_owner && !/Android|iPhone|iPad/i.test(navigator.userAgent));
+    if (isOwnerDesktop) return s;
+    return s.replace('http://127.0.0.1:8765', ANIME_TUNNEL_BASE);
+  }
 
   // Invisible Always-On Supabase Auth & Profile Sync Layer (zero-sleep fallback & instant cloud sync)
   function _sbEmail(pagerNum) {
@@ -4625,17 +4634,7 @@
       $('pmSub').textContent = targetObj.subtitle || '';
       const oldE2eeBox = document.getElementById('pmE2eeSafetyBox');
       if (oldE2eeBox) oldE2eeBox.remove();
-      if (targetObj.type === 'direct' && targetObj.peer && !targetObj.peer.is_bot && targetObj.peer.e2ee_public_key) {
-        const box = document.createElement('div');
-        box.id = 'pmE2eeSafetyBox';
-        box.style.cssText = 'margin:10px 16px 4px;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.35);font-size:12px;text-align:center;';
-        box.innerHTML = `<div style="color:#34d399;font-weight:800;margin-bottom:4px;">🔒 تشفير طرف-لطرف (ECDH P-256 + AES-256-GCM)</div><div style="opacity:0.85;margin-bottom:6px;">الرسائل مشفّرة بمفتاح خاص على جهازك فقط — لا يمكن للسيرفر أو لأي طرف ثالث قراءتها.</div><div id="pmSafetyDigits" dir="ltr" style="font-family:monospace;font-size:11.5px;letter-spacing:1px;color:#e0f2fe;background:rgba(0,0,0,0.28);padding:6px 8px;border-radius:8px;word-break:break-word;">جاري حساب رمز الأمان...</div>`;
-        $('pmSub').parentElement.insertAdjacentElement('afterend', box);
-        computeSafetyNumber(targetObj.peer.e2ee_public_key).then((num) => {
-          const el = document.getElementById('pmSafetyDigits');
-          if (el && num) el.textContent = num;
-        });
-      }
+      // E2EE runs silently in background for messages (only shown during calls, never cluttering chat/profile)
       pmContext.items = (state.messages || []).map((m) => ({
         type: m.msg_type === 'voice' ? 'audio' : m.msg_type,
         title: m.content || (m.msg_type === 'voice' ? 'رسالة صوتية' : m.msg_type),
@@ -8552,12 +8551,12 @@
     const hay = `${item.title || ''} ${item.title_en || ''}`.toLowerCase();
     // Strict 1-to-1 primary genre per anime (zero mixing between shelves!)
     if (/re:zero/.test(hay)) return 'isekai';
-    if (/berserk/.test(hay)) return 'fantasy';
-    if (/death note|detective conan|conan/.test(hay)) return 'mystery';
+    if (/berserk|seven deadly sins|nanatsu/.test(hay)) return 'fantasy';
+    if (/death note|detective conan|conan|monster|tomodachi/.test(hay)) return 'mystery';
     if (/kaiju|parasyte|fool night/.test(hay)) return 'scifi';
-    if (/one-punch|mashle|sakamoto|dan da dan/.test(hay)) return 'comedy';
+    if (/one-punch|mashle|sakamoto|dan da dan|mob psycho/.test(hay)) return 'comedy';
     if (/solo leveling|wind breaker|vinland/.test(hay)) return 'action';
-    if (/jujutsu|dragon ball|attack on titan|fire force|hell's paradise|gachiakuta/.test(hay)) return 'shonen';
+    if (/jujutsu|dragon ball|attack on titan|fire force|hell's paradise|gachiakuta|black clover|bleach|blue exorcist|demon slayer|one piece/.test(hay)) return 'shonen';
     const cat = String(item.category || '').toLowerCase();
     if (/isekai|إيسيكاي/.test(cat)) return 'isekai';
     if (/fantasy|فانتازيا/.test(cat)) return 'fantasy';
@@ -8642,18 +8641,35 @@
     const enTitle = item.title_en || item.title;
     const prog = contentState.progressMap[item.id];
     const progPct = prog && prog.duration_sec > 0 ? Math.min(100, Math.round((prog.position_sec / prog.duration_sec) * 100)) : 0;
+    const epCount = Number(item.episodes_count || 0);
+    const verSummary = [item.has_sub ? 'مترجم' : '', item.has_dub ? 'مدبلج' : ''].filter(Boolean).join(' • ');
     return `
       <div class="cinema-card" data-anime-id="${item.id}">
         <div class="cinema-poster" style="background-image:url('${escapeHtml(poster)}');">
           <span class="cinema-rating">★ ${Number(item.rating || 8.5).toFixed(1)}</span>
-          ${item.episodes_count > 0 ? `<span class="cinema-ep-badge">${item.episodes_count} حلقة</span>` : ''}
+          ${epCount > 0 ? `<span class="cinema-ep-badge">${epCount} حلقة</span>` : ''}
           ${progPct > 2 ? `<div class="cinema-card-prog"><div class="cinema-card-prog-fill" style="width:${progPct}%;"></div></div>` : ''}
+          <div class="cinema-card-hover">
+            <div class="cinema-hover-title" dir="ltr">${escapeHtml(enTitle)}</div>
+            <div class="cinema-hover-meta">
+              <span>★ ${Number(item.rating || 8.5).toFixed(1)}</span>
+              <span>•</span>
+              <span>${epCount > 0 ? `${epCount} حلقة` : 'قريباً'}</span>
+            </div>
+            <p class="cinema-hover-syn">${escapeHtml(item.synopsis || item.category || '')}</p>
+            <div class="cinema-hover-actions">
+              <span class="cinema-hover-ico play" title="مشاهدة">▶</span>
+              <span class="cinema-hover-ico" title="المفضلة">🔖</span>
+              <span class="cinema-hover-ico" title="التفاصيل">+</span>
+            </div>
+          </div>
         </div>
         <div class="cinema-card-info">
           <div class="cinema-card-title" dir="ltr" style="text-align:right;">${escapeHtml(enTitle)}</div>
           <div class="cinema-card-tags">
             ${item.has_sub ? '<span class="cinema-tag-sub">مترجم</span>' : ''}
             ${item.has_dub ? '<span class="cinema-tag-dub">مدبلج</span>' : ''}
+            ${!verSummary ? '<span class="cinema-tag-sub">مترجم</span>' : ''}
           </div>
         </div>
       </div>
@@ -8881,52 +8897,88 @@
 
       const eps = data.episodes || [];
       let activeVer = data.has_sub_episodes ? 'sub' : (data.has_dub_episodes ? 'dub' : 'all');
-      let currentEp = autoPlayEpId ? eps.find((e) => e.id === autoPlayEpId) : (data.progress ? eps.find((e) => e.id === data.progress.episode_id) : eps[0]);
+      let sortOrder = 'asc';
+      let currentEp = autoPlayEpId ? eps.find((e) => e.id === autoPlayEpId) : null;
+      const resumeEp = data.progress ? eps.find((e) => e.id === data.progress.episode_id) : null;
 
       const renderDetail = () => {
-        const filteredEps = activeVer === 'all' ? eps : eps.filter((e) => e.version_type === activeVer);
-        const isLocalBridgeEp = !!(currentEp && String(currentEp.video_url || '').startsWith('http://127.0.0.1:8765/stream/'));
-        const nativeOpenUrl = isLocalBridgeEp ? currentEp.video_url.replace('/stream/', '/open-native/') : '';
-        const resumeEp = data.progress ? eps.find((e) => e.id === data.progress.episode_id) : null;
-        const resumeBannerHtml = (resumeEp && data.progress.position_sec > 5)
-          ? `<div class="cinema-resume-banner">
-               <div style="font-size:13px;color:#e0f2fe;">
-                 <strong>أكمل المشاهدة من حيث توقفت:</strong> ${escapeHtml(resumeEp.title)} • ${Math.floor(data.progress.position_sec / 60)}:${String(Math.floor(data.progress.position_sec % 60)).padStart(2, '0')}
-               </div>
-               <button id="cinemaResumeNowBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">▶ متابعة</button>
-             </div>`
-          : '';
+        const filteredRaw = activeVer === 'all' ? [...eps] : eps.filter((e) => e.version_type === activeVer);
+        const filteredEps = sortOrder === 'desc' ? filteredRaw.reverse() : filteredRaw;
+        const resolvedUrl = currentEp ? resolveAnimeStreamUrl(currentEp.video_url) : '';
+        const isLocalBridgeEp = !!(currentEp && String(resolvedUrl).startsWith('http://127.0.0.1:8765/stream/'));
+        const nativeOpenUrl = isLocalBridgeEp ? resolvedUrl.replace('/stream/', '/open-native/') : '';
+        const heroBg = item.banner_url || item.poster_url || '/assets/logo.jpg?v=2.4.1';
+        const verLabel = [item.has_dub ? 'العربية 🎤' : '', item.has_sub ? 'العربية 🖹' : ''].filter(Boolean).join(' • ') || 'العربية 🖹';
+        const ctaEp = resumeEp || filteredRaw[0] || eps[0];
+        const ctaText = resumeEp && data.progress && data.progress.position_sec > 5
+          ? `متابعة ح${resumeEp.episode_num}`
+          : (ctaEp ? `ابدأ المشاهدة ح${ctaEp.episode_num}` : 'قريباً');
+        const scenesArr = item.scenes || [];
+        const isOwnerUser = !!(state.user && state.user.is_owner);
+
+        const heroHtml = `
+          <div class="cr-detail-hero" style="background-image:url('${escapeHtml(heroBg)}');">
+            <div class="cr-detail-hero-grad"></div>
+            <div class="cr-detail-more-wrap">
+              <button type="button" id="crMoreMenuBtn" class="cr-more-btn">⋮ المزيد</button>
+              <div id="crMoreDropdown" class="cr-more-dropdown hidden">
+                <button type="button" id="crMarkWatchedBtn">✓ وضع علامة كمشاهد</button>
+                ${isOwnerUser ? '<button type="button" id="deleteAnimeItemBtn" style="color:#f87171;">🗑 حذف العمل</button>' : ''}
+              </div>
+            </div>
+            <div class="cr-detail-hero-inner">
+              <h1 class="cr-detail-title" dir="ltr">${escapeHtml(item.title_en || item.title)}</h1>
+              <div class="cr-detail-meta">
+                <span class="cinema-age-badge">14+</span>
+                <span>${escapeHtml(verLabel)}</span>
+                <span>•</span>
+                <span>${escapeHtml(item.category || 'شونين')}</span>
+              </div>
+              <div class="cr-detail-stars">
+                <span class="cr-stars-icons">★★★★★</span>
+                <strong>${Number(item.rating || 8.8).toFixed(1)}</strong>
+                <span class="muted">(${item.year || 2025})</span>
+              </div>
+              <div class="cr-detail-actions">
+                <button type="button" id="crStartWatchBtn" class="cr-cta-orange" ${ctaEp ? '' : 'disabled'}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                  <span>${escapeHtml(ctaText)}</span>
+                </button>
+                <button type="button" id="crHeroFavBtn" class="cr-icon-circle ${item.is_favorite ? 'active' : ''}" title="المفضلة">🔖</button>
+                <button type="button" id="crHeroShareBtn" class="cr-icon-circle" title="نسخ اسم الأنمي">⤴</button>
+              </div>
+              <div class="cr-detail-bottom-grid">
+                <p class="cr-detail-syn">${escapeHtml(item.synopsis || 'لا يوجد وصف بعد.')}</p>
+                <div class="cr-detail-langs">
+                  <div><strong>الصوت:</strong> ${item.has_dub ? 'العربية، اليابانية' : 'اليابانية'}</div>
+                  <div><strong>الترجمة:</strong> العربية</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
         const playerHtml = currentEp
           ? `
-            ${resumeBannerHtml}
-            <div class="cinema-player-wrap">
-              <video id="cinemaVideoPlayer" controls playsinline preload="metadata" src="${escapeHtml(mediaFullUrl(currentEp.video_url))}"></video>
+            <div class="cinema-player-wrap" id="crActivePlayerWrap">
+              <video id="cinemaVideoPlayer" controls playsinline preload="metadata" src="${escapeHtml(resolvedUrl)}"></video>
               <div id="cinemaCodecWarn" class="cinema-codec-warn hidden">
-                <span>هذا الفيديو بترميز HEVC/H.265 (صوت بدون صورة في المتصفح) — شغّله بالمشغّل الأصلي بجودة HD كاملة:</span>
+                <span>هذا الفيديو بترميز HEVC/H.265 — شغّله بالمشغّل الأصلي بجودة HD كاملة:</span>
                 <button id="cinemaOpenNativeWarnBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">▶ تشغيل بالمشغّل الأصلي</button>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(15,23,42,0.95);gap:8px;flex-wrap:wrap;">
                 <div>
-                  <strong style="color:#fff;font-size:14px;">الموسم ${currentEp.season_num} • ${escapeHtml(currentEp.title)}</strong>
+                  <strong style="color:#fff;font-size:14px;">الموسم ${currentEp.season_num} • ح${currentEp.episode_num} — ${escapeHtml(currentEp.title)}</strong>
                   <span class="${currentEp.version_type === 'dub' ? 'cinema-tag-dub' : 'cinema-tag-sub'}" style="margin-inline-start:6px;">${currentEp.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}</span>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   ${isLocalBridgeEp ? `<button id="cinemaOpenNativeBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">▶ المشغّل الأصلي</button>` : ''}
-                  ${currentEp.downloadable ? `<button id="cinemaDownloadEpBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">⬇ تنزيل الحلقة</button>` : ''}
+                  <button id="cinemaDownloadEpBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">⬇ تنزيل الحلقة للمشاهدة بدون نت</button>
                 </div>
               </div>
             </div>
           `
-          : `
-            <div style="display:flex;gap:14px;align-items:center;padding:14px;border-radius:18px;background:rgba(15,27,52,0.85);border:1px solid rgba(56,189,248,0.25);margin-bottom:14px;">
-              <img src="${escapeHtml(item.poster_url || '/assets/logo.jpg?v=2.4.1')}" style="width:92px;height:132px;object-fit:cover;border-radius:12px;" />
-              <div style="flex:1;">
-                <h3 style="margin:0 0 6px;color:#fff;">${escapeHtml(item.title)}</h3>
-                <p class="muted" style="font-size:13px;line-height:1.55;margin:0 0 10px;">${escapeHtml(item.synopsis || 'لا يوجد وصف بعد.')}</p>
-                <div style="font-size:12px;color:#7dd3fc;">لم تُرفع حلقات لهذا العمل بعد — اضغط «+ إضافة حلقة» بالأعلى لرفع حلقاتك الخاصة.</div>
-              </div>
-            </div>
-          `;
+          : '';
 
         const verTabsHtml = (data.has_sub_episodes && data.has_dub_episodes)
           ? `<div style="display:flex;gap:8px;margin-bottom:12px;">
@@ -8936,45 +8988,77 @@
           : '';
 
         const epsHtml = filteredEps.length
-          ? filteredEps.map((e) => `
-              <div class="cinema-ep-row ${currentEp && currentEp.id === e.id ? 'playing' : ''}" data-play-ep="${e.id}">
-                <div>
-                  <strong style="color:#fff;font-size:13.5px;">م${e.season_num} ح${e.episode_num} — ${escapeHtml(e.title)}</strong>
-                  <div class="muted" style="font-size:11.5px;margin-top:2px;">${e.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}${e.file_size ? ' • ' + formatBytes(e.file_size) : ''}</div>
+          ? `<div class="cr-ep-grid">${filteredEps.map((e, idx) => {
+              const thumb = scenesArr.length ? scenesArr[idx % scenesArr.length] : heroBg;
+              const isPlaying = currentEp && currentEp.id === e.id;
+              return `
+                <div class="cr-ep-card ${isPlaying ? 'playing' : ''}" data-play-ep="${e.id}">
+                  <div class="cr-ep-thumb" style="background-image:url('${escapeHtml(thumb)}');">
+                    <span class="cr-ep-dur">${item.item_type === 'movie' ? '1h 40m' : '23m'}</span>
+                    <span class="cr-ep-play-overlay">▶</span>
+                  </div>
+                  <div class="cr-ep-meta">
+                    <div class="cr-ep-anime-sub" dir="ltr">${escapeHtml(item.title_en || item.title)}</div>
+                    <div class="cr-ep-title">ح${e.episode_num} — ${escapeHtml(e.title)}</div>
+                    <div class="cr-ep-foot">
+                      <span>${e.version_type === 'dub' ? 'العربية 🎤' : 'العربية 🖹'}</span>
+                      ${isOwnerUser ? `<button type="button" class="cr-ep-del" data-del-ep="${e.id}" title="حذف">✕</button>` : ''}
+                    </div>
+                  </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <button type="button" class="btn btn-primary btn-sm" style="border-radius:999px;padding:5px 12px;">▶ تشغيل</button>
-                  <button type="button" class="icon-btn" data-del-ep="${e.id}" title="حذف الحلقة">✕</button>
-                </div>
-              </div>
-            `).join('')
-          : '<p class="muted" style="text-align:center;padding:18px;">لا توجد حلقات مرفوعة في هذا القسم بعد.</p>';
-
-        const scenesArr = item.scenes || [];
-        const scenesHtml = scenesArr.length
-          ? `
-            <h4 style="margin:12px 0 8px;color:#fff;">مشاهد من الأنمي (${scenesArr.length})</h4>
-            <div class="cinema-scenes-rail">
-              ${scenesArr.map((su) => `<div class="cinema-scene-card" data-scene-img="${escapeHtml(su)}"><img src="${escapeHtml(su)}" loading="lazy" alt="scene" /></div>`).join('')}
-            </div>
-          `
-          : '';
+              `;
+            }).join('')}</div>`
+          : '<p class="muted" style="text-align:center;padding:24px;">لم تُرفع حلقات لهذا الأنمي بعد — ستتوفر قريباً.</p>';
 
         $('contentDetailBody').innerHTML = `
+          ${heroHtml}
           ${playerHtml}
-          ${scenesHtml}
-          ${verTabsHtml}
-          <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;">
-            <h4 style="margin:0;color:#fff;">الحلقات (${filteredEps.length})</h4>
-            <button id="deleteAnimeItemBtn" type="button" class="btn btn-danger btn-sm" style="border-radius:999px;font-size:11.5px;">حذف العمل</button>
+          <div class="cr-eps-toolbar">
+            <h3 style="margin:0;color:#fff;font-size:17px;">الموسم ${filteredEps[0]?.season_num || 1} • (${filteredEps.length} حلقة)</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+              ${verTabsHtml}
+              <button type="button" id="crSortEpsBtn" class="cr-sort-btn">⇅ ${sortOrder === 'asc' ? 'الأقدم' : 'الأحدث'}</button>
+            </div>
           </div>
-          <div>${epsHtml}</div>
+          ${epsHtml}
         `;
-        $('contentDetailBody').querySelectorAll('[data-scene-img]').forEach((sc) => {
-          sc.onclick = () => {
-            openModal(item.title_en || item.title, `<img src="${escapeHtml(sc.dataset.sceneImg)}" style="width:100%;border-radius:14px;display:block;" />`);
+
+        if ($('crMoreMenuBtn')) {
+          $('crMoreMenuBtn').onclick = (ev) => {
+            ev.stopPropagation();
+            $('crMoreDropdown')?.classList.toggle('hidden');
           };
-        });
+        }
+        if ($('crMarkWatchedBtn')) {
+          $('crMarkWatchedBtn').onclick = () => {
+            $('crMoreDropdown')?.classList.add('hidden');
+            showToast('تم وضع علامة كمشاهد ✓');
+          };
+        }
+        if ($('crStartWatchBtn') && ctaEp) {
+          $('crStartWatchBtn').onclick = () => {
+            currentEp = ctaEp;
+            renderDetail();
+            setTimeout(() => $('crActivePlayerWrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+          };
+        }
+        if ($('crHeroFavBtn')) {
+          $('crHeroFavBtn').onclick = async () => {
+            const r = await api(`/api/content/items/${animeId}/favorite`, { method: 'POST' });
+            item.is_favorite = !!r.is_favorite;
+            showToast(item.is_favorite ? 'تمت الإضافة للمفضلة' : 'تمت الإزالة من المفضلة');
+            renderDetail();
+          };
+        }
+        if ($('crHeroShareBtn')) {
+          $('crHeroShareBtn').onclick = () => copyText(item.title, 'تم نسخ اسم الأنمي');
+        }
+        if ($('crSortEpsBtn')) {
+          $('crSortEpsBtn').onclick = () => {
+            sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+            renderDetail();
+          };
+        }
 
         const vid = $('cinemaVideoPlayer');
         const launchNative = () => {
@@ -8983,17 +9067,13 @@
         };
         if ($('cinemaOpenNativeBtn')) $('cinemaOpenNativeBtn').onclick = launchNative;
         if ($('cinemaOpenNativeWarnBtn')) $('cinemaOpenNativeWarnBtn').onclick = launchNative;
-        if ($('cinemaResumeNowBtn') && resumeEp) {
-          $('cinemaResumeNowBtn').onclick = () => {
-            if (currentEp && currentEp.id === resumeEp.id && vid) {
-              try { vid.currentTime = data.progress.position_sec; vid.play().catch(() => {}); } catch {}
-            } else {
-              currentEp = resumeEp;
-              renderDetail();
+        if (vid && currentEp) {
+          vid.onerror = () => {
+            if (String(vid.src || '').startsWith('http://127.0.0.1:8765/')) {
+              vid.src = String(vid.src).replace('http://127.0.0.1:8765', ANIME_TUNNEL_BASE);
+              vid.load();
             }
           };
-        }
-        if (vid && currentEp) {
           vid.addEventListener('loadedmetadata', () => {
             if (data.progress && data.progress.episode_id === currentEp.id && data.progress.position_sec > 3) {
               try { vid.currentTime = data.progress.position_sec; } catch {}

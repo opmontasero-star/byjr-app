@@ -4812,3 +4812,357 @@ body.light .attach-opt:hover {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+
+/* ==========================================================================
+   CRUNCHYROLL-STYLE HOVER CARD OVERLAY, DETAIL HERO & 4-COLUMN EPISODE GRID
+   ========================================================================== */
+.cinema-poster {
+  position: relative;
+  overflow: hidden;
+}
+.cinema-card-hover {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 14, 24, 0.92) 0%, rgba(10, 14, 24, 0.96) 100%);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+  z-index: 6;
+}
+.cinema-card:hover .cinema-card-hover {
+  opacity: 1;
+}
+.cinema-hover-title {
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: right;
+  margin-bottom: 4px;
+}
+.cinema-hover-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  margin-bottom: 6px;
+}
+.cinema-hover-syn {
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: rgba(226, 232, 240, 0.88);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  flex: 1;
+}
+.cinema-hover-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.cinema-hover-ico {
+  color: #f97316;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cinema-hover-ico.play {
+  font-size: 18px;
+}
+
+/* Crunchyroll Detail Page Hero */
+.cr-detail-hero {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center 22%;
+  min-height: 360px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: flex-end;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cr-detail-hero-grad {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(6, 9, 18, 0.96) 0%, rgba(6, 9, 18, 0.72) 55%, rgba(6, 9, 18, 0.28) 100%),
+              linear-gradient(180deg, rgba(6, 9, 18, 0.15) 0%, rgba(6, 9, 18, 0.96) 92%);
+}
+.cr-detail-more-wrap {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 5;
+}
+.cr-more-btn {
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cr-more-dropdown {
+  position: absolute;
+  top: 38px;
+  left: 0;
+  min-width: 170px;
+  background: #141821;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+.cr-more-dropdown button {
+  display: block;
+  width: 100%;
+  text-align: right;
+  background: transparent;
+  border: 0;
+  color: #e2e8f0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cr-more-dropdown button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cr-detail-hero-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 28px 24px 22px;
+}
+.cr-detail-title {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 3.4vw, 38px);
+  font-weight: 900;
+  color: #fff;
+  text-align: right;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.75);
+}
+.cr-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #cbd5e1;
+  margin-bottom: 8px;
+}
+.cr-detail-stars {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  color: #fff;
+}
+.cr-stars-icons {
+  color: #f97316;
+  letter-spacing: 2px;
+  font-size: 16px;
+}
+.cr-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.cr-cta-orange {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #f97316;
+  color: #090d16;
+  border: 0;
+  border-radius: 999px;
+  padding: 11px 22px;
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(249, 115, 22, 0.35);
+}
+.cr-cta-orange:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.cr-icon-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(249, 115, 22, 0.75);
+  background: rgba(15, 23, 42, 0.65);
+  color: #f97316;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cr-icon-circle.active {
+  background: #f97316;
+  color: #090d16;
+}
+.cr-detail-bottom-grid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding-top: 14px;
+}
+@media (max-width: 720px) {
+  .cr-detail-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.cr-detail-syn {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+.cr-detail-langs {
+  font-size: 12.5px;
+  color: #94a3b8;
+  line-height: 1.75;
+}
+.cr-detail-langs strong {
+  color: #e2e8f0;
+}
+
+/* Crunchyroll 4-Column Visual Episode Grid */
+.cr-eps-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cr-sort-btn {
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cr-ep-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 1100px) {
+  .cr-ep-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .cr-ep-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cr-ep-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.cr-ep-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(249, 115, 22, 0.55);
+}
+.cr-ep-card.playing {
+  border-color: #f97316;
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.55);
+}
+.cr-ep-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background-size: cover;
+  background-position: center;
+  background-color: #0b1220;
+}
+.cr-ep-dur {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  background: rgba(0, 0, 0, 0.82);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.cr-ep-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  color: #f97316;
+  font-size: 28px;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.cr-ep-card:hover .cr-ep-play-overlay {
+  opacity: 1;
+}
+.cr-ep-meta {
+  padding: 9px 10px 10px;
+}
+.cr-ep-anime-sub {
+  font-size: 10.5px;
+  color: #94a3b8;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+.cr-ep-title {
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  margin: 3px 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cr-ep-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.cr-ep-del {
+  background: transparent;
+  border: 0;
+  color: #f87171;
+  cursor: pointer;
+  font-size: 12px;
+}
