@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-48';
+  const CLIENT_BUILD = '20261227-49';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -2118,6 +2118,32 @@
       bodyHtml += `<img src="${full}" class="msg-media-img" alt="صورة" onclick="window.__openLightbox('${full}')" />`;
     } else if (msg.msg_type === 'video' && msg.media_url) {
       bodyHtml += `<video src="${mediaFullUrl(msg.media_url)}" class="msg-media-video" controls playsinline></video>`;
+    } else if (msg.msg_type === 'audio' && msg.media_url) {
+      const aUrl = mediaFullUrl(msg.media_url);
+      const aName = (msg.content || 'Byjr-Audio.mp3').trim();
+      const sz = _fmtBytesMB(msg.media_size) || '';
+      bodyHtml += `
+        <div style="margin-bottom:6px;">
+          <div style="font-size:12.5px;font-weight:700;margin-bottom:5px;">🎵 ${escapeHtml(aName)} ${sz ? `<span style="opacity:.7;font-size:11px;">(${sz})</span>` : ''}</div>
+          <audio src="${escapeHtml(aUrl)}" controls preload="metadata" style="width:230px;max-width:100%;height:36px;"></audio>
+          <div style="margin-top:5px;">
+            <a href="${escapeHtml(aUrl)}?download=1&name=${encodeURIComponent(aName)}" class="btn btn-secondary btn-sm" style="text-decoration:none;font-size:11.5px;padding:4px 10px;" onclick="event.stopPropagation(); event.preventDefault(); return window.__byjrOpenLink('${escapeHtml(aUrl)}?download=1&name=${encodeURIComponent(aName)}', '${escapeHtml(aName)}');">⬇️ تنزيل الصوتية</a>
+          </div>
+        </div>`;
+    } else if (msg.msg_type === 'file' && msg.media_url) {
+      const fUrl = mediaFullUrl(msg.media_url);
+      const fName = (msg.content || 'Byjr-File').trim();
+      const sz = _fmtBytesMB(msg.media_size) || 'ملف';
+      bodyHtml += `
+        <a href="${escapeHtml(fUrl)}?download=1&name=${encodeURIComponent(fName)}" class="apk-file-card" onclick="event.stopPropagation(); event.preventDefault(); return window.__byjrOpenLink('${escapeHtml(fUrl)}?download=1&name=${encodeURIComponent(fName)}', '${escapeHtml(fName)}');"
+           style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(245,158,11,0.16);border:1.5px solid rgba(251,191,36,0.45);text-decoration:none;color:#fff;margin-bottom:4px;">
+          <span style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#d97706);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📄</span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:800;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(fName)}</div>
+            <div style="font-size:11px;color:#fde68a;">${escapeHtml(sz)} • اضغط للتنزيل والحفظ</div>
+          </div>
+          <span style="font-size:18px;">⬇️</span>
+        </a>`;
     } else if (msg.msg_type === 'voice' && msg.media_url) {
       const vUrl = mediaFullUrl(msg.media_url);
       const initDur = msg.media_duration ? formatDuration(Math.round(Number(msg.media_duration))) : '00:00';
@@ -2868,16 +2894,43 @@
     };
 
     // Attach Image or Video
-    $('attachMediaBtn').onclick = () => $('mediaFileInput').click();
+    let pendingAttachKind = 'file';
+    const attachSheet = $('attachSheet');
+    $('attachMediaBtn').onclick = () => {
+      if (attachSheet) attachSheet.classList.toggle('hidden');
+      else $('mediaFileInput').click();
+    };
+    document.querySelectorAll('.attach-opt').forEach((opt) => {
+      opt.onclick = () => {
+        pendingAttachKind = opt.dataset.attachKind || 'file';
+        if (attachSheet) attachSheet.classList.add('hidden');
+        const inp = $('mediaFileInput');
+        if (!inp) return;
+        if (pendingAttachKind === 'image') inp.setAttribute('accept', 'image/*,.jpg,.jpeg,.png,.webp,.gif');
+        else if (pendingAttachKind === 'video') inp.setAttribute('accept', 'video/*,.mp4,.mov,.mkv,.webm,.3gp');
+        else if (pendingAttachKind === 'audio') inp.setAttribute('accept', 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac');
+        else inp.setAttribute('accept', '*/*');
+        inp.click();
+      };
+    });
     $('mediaFileInput').onchange = async () => {
       const file = $('mediaFileInput').files[0];
       $('mediaFileInput').value = '';
       if (!file || !state.activeConv) return;
-      const msgType = file.type.startsWith('video/') ? 'video' : 'image';
+      const ft = (file.type || '').toLowerCase();
+      const fnLow = (file.name || '').toLowerCase();
+      let msgType = pendingAttachKind;
+      if (msgType === 'file') {
+        if (ft.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/.test(fnLow)) msgType = 'image';
+        else if (ft.startsWith('video/') || /\.(mp4|mov|mkv|webm|3gp)$/.test(fnLow)) msgType = 'video';
+        else if (ft.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac)$/.test(fnLow)) msgType = 'audio';
+      }
       const fd = new FormData();
       fd.append('msg_type', msgType);
       fd.append('file', file);
-      showToast(msgType === 'video' ? 'جاري رفع الفيديو...' : 'جاري رفع الصورة...');
+      if (msgType === 'file' || msgType === 'audio') fd.append('caption', file.name || '');
+      const lbl = msgType === 'video' ? 'الفيديو' : msgType === 'image' ? 'الصورة' : msgType === 'audio' ? 'الصوتية' : 'الملف';
+      showToast(`⏳ جاري رفع ${lbl}...`);
       try {
         const res = await api(`/api/conversations/${state.activeConv.id}/media`, { method: 'POST', body: fd });
         if (res && res.message) {
@@ -6580,9 +6633,13 @@
         </div>
         <button type="submit" class="btn btn-primary btn-block" style="margin-bottom:10px;">نشر الحالة النصية</button>
       </form>
-      <div style="border-top:1px solid var(--border);padding-top:10px;">
-        <input id="storyMediaFile" type="file" accept="image/*,video/*" class="hidden" />
-        <button id="storyPickMediaBtn" type="button" class="btn btn-secondary btn-block">📷 أو اختر صورة / فيديو من المعرض</button>
+      <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+        <input id="storyMediaFile" type="file" accept="*/*" class="hidden" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button id="storyPickImgBtn" type="button" class="btn btn-secondary btn-sm">🖼️ صورة من الاستوديو</button>
+          <button id="storyPickVidBtn" type="button" class="btn btn-secondary btn-sm">🎬 فيديو من الاستوديو</button>
+        </div>
+        <button id="storyPickMediaBtn" type="button" class="btn btn-secondary btn-block">📁 تصفح الاستوديو والملفات (كل الصور والفيديوهات)</button>
       </div>
       `
     );
@@ -6601,7 +6658,22 @@
         loadStories();
       } catch (err) { showToast(err.message); }
     };
-    $('storyPickMediaBtn').onclick = () => $('storyMediaFile').click();
+    if ($('storyPickImgBtn')) {
+      $('storyPickImgBtn').onclick = () => {
+        $('storyMediaFile').setAttribute('accept', 'image/*,.jpg,.jpeg,.png,.webp');
+        $('storyMediaFile').click();
+      };
+    }
+    if ($('storyPickVidBtn')) {
+      $('storyPickVidBtn').onclick = () => {
+        $('storyMediaFile').setAttribute('accept', 'video/*,.mp4,.mov,.mkv,.webm,.3gp');
+        $('storyMediaFile').click();
+      };
+    }
+    $('storyPickMediaBtn').onclick = () => {
+      $('storyMediaFile').setAttribute('accept', '*/*');
+      $('storyMediaFile').click();
+    };
     $('storyMediaFile').onchange = async () => {
       const f = $('storyMediaFile').files[0];
       if (!f) return;

@@ -7,7 +7,7 @@
   <title>Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-48" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-49" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -777,9 +777,29 @@
       <button id="cancelReplyBtn" type="button" class="icon-btn">✕</button>
     </div>
 
+    <!-- Paperclip (📎) Attachment Sheet (Photos / Videos / Audios / All Files) -->
+    <div id="attachSheet" class="attach-sheet hidden">
+      <button type="button" class="attach-opt" data-attach-kind="image">
+        <span class="attach-opt-icon" style="background:linear-gradient(135deg,#06b6d4,#0284c7);">🖼️</span>
+        <span>صور</span>
+      </button>
+      <button type="button" class="attach-opt" data-attach-kind="video">
+        <span class="attach-opt-icon" style="background:linear-gradient(135deg,#8b5cf6,#6366f1);">🎬</span>
+        <span>فيديو</span>
+      </button>
+      <button type="button" class="attach-opt" data-attach-kind="audio">
+        <span class="attach-opt-icon" style="background:linear-gradient(135deg,#10b981,#059669);">🎵</span>
+        <span>صوتيات</span>
+      </button>
+      <button type="button" class="attach-opt" data-attach-kind="file">
+        <span class="attach-opt-icon" style="background:linear-gradient(135deg,#f59e0b,#d97706);">📄</span>
+        <span>ملفات</span>
+      </button>
+    </div>
+
     <!-- Message Composer (Exact Neon Pill Design — Image 1 & 2) -->
     <form id="messageComposer" class="chat-composer">
-      <input id="mediaFileInput" type="file" accept="image/*,video/*" class="hidden" />
+      <input id="mediaFileInput" type="file" accept="*/*" class="hidden" />
       <button id="attachMediaBtn" type="button" class="icon-btn" title="إرسال صورة أو فيديو">
         <svg class="ui-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
       </button>
@@ -1092,6 +1112,6 @@
     <div id="storyViewsFooter" class="story-views-footer hidden"></div>
   </div>
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-48"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-49"></script>
 </body>
 </html>

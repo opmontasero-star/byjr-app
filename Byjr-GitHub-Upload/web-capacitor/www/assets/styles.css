@@ -3867,3 +3867,43 @@ html[data-theme="light"] .app-header {
   color: var(--text);
   border-bottom-color: #06b6d4;
 }
+
+/* Paperclip (📎) Floating Attachment Sheet */
+.attach-sheet {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 14px 12px;
+  background: rgba(13, 21, 34, 0.96);
+  border-top: 1px solid rgba(34, 211, 238, 0.28);
+  backdrop-filter: blur(16px);
+}
+.attach-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 16px;
+  padding: 10px 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.attach-opt:hover {
+  border-color: #06b6d4;
+  background: rgba(6, 182, 212, 0.12);
+}
+.attach-opt-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}

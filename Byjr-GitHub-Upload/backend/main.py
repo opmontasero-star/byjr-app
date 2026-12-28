@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-48"
+APP_BUILD = "20261227-49"
 
 
 @app.get("/api/health")
@@ -2769,7 +2769,7 @@ async def send_media_message(
     file: UploadFile = File(...),
     user: sqlite3.Row = Depends(current_user),
 ):
-    if msg_type not in {"voice", "image", "video"}:
+    if msg_type not in {"voice", "image", "video", "audio", "file"}:
         raise HTTPException(status_code=400, detail="نوع الملف غير مدعوم")
 
     data = await file.read()
@@ -2778,14 +2778,18 @@ async def send_media_message(
     if len(data) > max_bytes:
         raise HTTPException(status_code=400, detail=f"حجم الملف يتجاوز الحد المسموح لحسابك ({lim_mb} ميجابايت)")
 
-    ext = Path(file.filename or "").suffix.lower()
+    orig_fname = (file.filename or "").strip()
+    ext = Path(orig_fname).suffix.lower()
+    if ext in {".php", ".sh", ".bat", ".cmd", ".ps1", ".vbs", ".htm", ".html", ".js"}:
+        raise HTTPException(status_code=400, detail="صيغة هذا الملف غير مسموحة لأسباب أمنية")
     if not ext:
         guessed = mimetypes.guess_extension(file.content_type or "")
-        ext = guessed or (".webm" if msg_type == "voice" else ".bin")
+        ext = guessed or (".webm" if msg_type == "voice" else ".mp3" if msg_type == "audio" else ".bin")
 
     safe_name = f"{msg_type}_{conversation_id}_{secrets.token_hex(8)}{ext}"
     _persist_upload_blob(safe_name, data, file.content_type or "")
     media_url = f"/uploads/{safe_name}"
+    final_caption = caption.strip() or (orig_fname if msg_type in {"file", "audio"} else "")
 
     conn = get_conn()
     try:
@@ -2794,7 +2798,7 @@ async def send_media_message(
             conversation_id,
             user,
             msg_type=msg_type,
-            content=caption.strip(),
+            content=final_caption,
             media_url=media_url,
             media_size=len(data),
             media_duration=duration,
