@@ -7,7 +7,7 @@
   <title>Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-82" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-83" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -86,8 +86,8 @@
         <button type="submit" class="btn btn-primary btn-block" data-i18n="loginSubmit">تسجيل الدخول</button>
       </form>
 
-      <!-- Server URL (For connecting phone APK to cloud/local server) -->
-      <details id="serverConfigBox" class="server-config">
+      <!-- Server URL (Hidden from UI — auto-managed seamlessly behind the scenes) -->
+      <details id="serverConfigBox" class="server-config hidden" style="display:none !important;">
         <summary data-i18n="serverConfigTitle">⚙️ إعدادات الخادم (للربط بين الأجهزة والإنترنت)</summary>
         <div class="form-group" style="margin-top:10px;">
           <label for="serverUrlInput" data-i18n="serverUrlLabel">رابط خادم بيجر (Render HTTPS أو Wi-Fi IP)</label>
@@ -1252,6 +1252,6 @@
     <div id="contentDetailBody" class="cinema-detail-body"></div>
   </section>
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-82"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-83"></script>
 </body>
 </html>

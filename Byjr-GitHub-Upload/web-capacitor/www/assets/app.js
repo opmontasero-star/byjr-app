@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-82';
+  const CLIENT_BUILD = '20261227-83';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -286,7 +286,7 @@
       headerContacts: 'جهات الاتصال',
       headerSettings: 'الإعدادات',
       langSwitchBtn: '🌐 English',
-      serverUnreachable: 'تعذر الاتصال بالخادم — أدخل رابط السيرفر في «إعدادات الخادم» أسفل الشاشة وتأكد من تشغيله',
+      serverUnreachable: 'جاري إعادة الاتصال بالشبكة... يرجى المحاولة بعد لحظات',
     },
     en: {
       brandSubtitle: 'Welcome to Byjr Messaging App 👋',
@@ -320,7 +320,7 @@
       headerContacts: 'Contacts',
       headerSettings: 'Settings',
       langSwitchBtn: '🌐 العربية',
-      serverUnreachable: 'Cannot reach server — enter your Byjr server URL in Server Settings below',
+      serverUnreachable: 'Reconnecting to network... please try again in a moment',
     },
   };
 
@@ -891,12 +891,12 @@
     if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
-    const maxAttempts = options.noRetry ? 1 : 3;
+    const maxAttempts = options.noRetry ? 1 : 6;
     let res = null;
     let lastErr = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       let base = apiBase();
-      if (attempt === maxAttempts && base !== DEFAULT_CLOUD_SERVER && (isCapacitorLocal() || /onrender\.com/i.test(window.location.origin))) {
+      if (attempt >= 2 && base !== DEFAULT_CLOUD_SERVER && (isCapacitorLocal() || /onrender\.com/i.test(window.location.origin))) {
         base = DEFAULT_CLOUD_SERVER;
         state.serverUrl = DEFAULT_CLOUD_SERVER;
         try { localStorage.setItem('pager_server_url', DEFAULT_CLOUD_SERVER); } catch {}
@@ -917,13 +917,11 @@
       }
       if (attempt < maxAttempts) {
         if (attempt === 1) {
-          showToast(state.lang === 'en' ? 'Waking up server, please wait...' : 'جاري إيقاظ الخادم والاتصال...');
+          showToast(state.lang === 'en' ? 'Connecting, please wait...' : 'جاري الاتصال...');
         }
-        await new Promise((r) => setTimeout(r, 2500));
+        await new Promise((r) => setTimeout(r, 3000));
         continue;
       }
-      const box = $('serverConfigBox');
-      if (box) box.open = true;
       throw new Error(t('serverUnreachable'));
     }
     const data = await res.json().catch(() => null);
@@ -994,6 +992,8 @@
   function setupAuthUI() {
     applyLanguage(state.lang);
     bindPasswordEyeToggles(document);
+    // Silent background warmup so cloud is already awake before user taps Sign In / Register
+    try { fetch(`${DEFAULT_CLOUD_SERVER}/api/health?w=${Date.now()}`, { cache: 'no-store' }).catch(() => {}); } catch {}
 
     $('authLangBtn').onclick = () => {
       applyLanguage(state.lang === 'ar' ? 'en' : 'ar');
