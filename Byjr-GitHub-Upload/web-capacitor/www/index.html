@@ -7,7 +7,7 @@
   <title>Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-46" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-47" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -690,6 +690,8 @@
         <button id="reactSelectedMsgBtn" class="icon-btn" title="تفاعل بإيموجي">😀</button>
         <button id="starSelectedMsgBtn" class="icon-btn" title="تمييز بنجمة">⭐</button>
         <button id="pinSelectedMsgBtn" class="icon-btn" title="تثبيت الرسالة">📌</button>
+        <button id="translateSelectedMsgBtn" class="icon-btn" title="ترجمة الرسالة">🌐</button>
+        <button id="remindSelectedMsgBtn" class="icon-btn" title="تذكير بالرد (خاص بك)">⏰</button>
         <button id="copySelectedMsgsBtn" class="icon-btn" title="نسخ">📋</button>
         <button id="deleteSelectedMsgsBtn" class="icon-btn danger" title="حذف">🗑️</button>
       </div>
@@ -716,6 +718,7 @@
         <button class="dropdown-item" data-chat-action="search-chat">🔍 بحث داخل المحادثة</button>
         <button class="dropdown-item" data-chat-action="schedule-msg">⏰ جدولة رسالة</button>
         <button class="dropdown-item" data-chat-action="disappear-msgs">⏳ الرسائل ذاتية الاختفاء</button>
+        <button class="dropdown-item" data-chat-action="focus-mute">🔕 وضع التركيز (كتم مؤقت)</button>
         <button class="dropdown-item" data-chat-action="byjr-ai-chat">✨ مساعد بيجر الذكي</button>
         <div class="dropdown-divider"></div>
         <button class="dropdown-item" data-chat-action="select-msgs">☑️ تحديد رسائل</button>
@@ -1089,6 +1092,6 @@
     <div id="storyViewsFooter" class="story-views-footer hidden"></div>
   </div>
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-46"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-47"></script>
 </body>
 </html>

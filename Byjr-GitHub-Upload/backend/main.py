@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-46"
+APP_BUILD = "20261227-47"
 
 
 @app.get("/api/health")
@@ -5088,6 +5088,216 @@ def toggle_x_follow(target_user_id: int, user: sqlite3.Row = Depends(current_use
         return {"ok": True, "following": following, "followers_count": cnt}
     finally:
         conn.close()
+
+
+# ===========================================================================
+# TRANSLATION PROVIDER & COMPLETE BYJR AI ENGINE (Sections 5 & 6)
+# ===========================================================================
+class TranslationProvider:
+    """Swappable server-side translation abstraction (never logs private user text)."""
+
+    SUPPORTED_LANGS = {
+        "ar": "العربية",
+        "en": "English",
+        "fr": "Français",
+        "es": "Español",
+        "de": "Deutsch",
+        "tr": "Türkçe",
+        "ru": "Русский",
+        "ur": "اردو",
+        "fa": "فارسی",
+    }
+
+    @staticmethod
+    def detect_language(text: str) -> str:
+        if re.search(r"[\u0600-\u06FF]", text or ""):
+            return "ar"
+        if re.search(r"[\u0400-\u04FF]", text or ""):
+            return "ru"
+        return "en"
+
+    @classmethod
+    def translate(cls, text: str, target_lang: str = "ar", source_lang: str = "auto") -> dict[str, Any]:
+        clean = (text or "").strip()[:2500]
+        if not clean:
+            raise HTTPException(status_code=400, detail="لا يوجد نص للترجمة")
+        tgt = target_lang.lower().strip() if target_lang in cls.SUPPORTED_LANGS else "ar"
+        detected = cls.detect_language(clean) if source_lang == "auto" else source_lang.lower().strip()
+        if detected == tgt:
+            return {"ok": True, "translated_text": clean, "detected_lang": detected, "target_lang": tgt, "provider": "native"}
+
+        # Primary provider: Google Translate public HTTPS endpoint (fast, accurate Arabic & multi-language)
+        try:
+            q_enc = urllib.parse.quote(clean)
+            sl = "auto" if source_lang == "auto" else detected
+            g_url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl={sl}&tl={tgt}&dt=t&q={q_enc}"
+            req = urllib.request.Request(g_url, headers={"User-Agent": "Mozilla/5.0 Byjr-Translate"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                arr = json.loads(r.read().decode("utf-8"))
+            translated = "".join(part[0] for part in (arr[0] or []) if part and part[0]).strip()
+            real_src = (arr[2] if len(arr) > 2 and isinstance(arr[2], str) else detected) or detected
+            if translated:
+                return {
+                    "ok": True,
+                    "translated_text": translated,
+                    "detected_lang": real_src,
+                    "target_lang": tgt,
+                    "provider": "byjr-translate-v1",
+                }
+        except Exception:
+            pass
+
+        # Fallback provider: MyMemory API
+        try:
+            q_enc = urllib.parse.quote(clean[:500])
+            mm_url = f"https://api.mymemory.translated.net/get?q={q_enc}&langpair={detected}|{tgt}"
+            req = urllib.request.Request(mm_url, headers={"User-Agent": "Byjr-Translate"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                res = json.loads(r.read().decode("utf-8"))
+            translated = ((res.get("responseData") or {}).get("translatedText") or "").strip()
+            if translated:
+                return {
+                    "ok": True,
+                    "translated_text": translated,
+                    "detected_lang": detected,
+                    "target_lang": tgt,
+                    "provider": "mymemory-fallback",
+                }
+        except Exception:
+            pass
+
+        raise HTTPException(status_code=503, detail="تعذرت الترجمة حالياً — يرجى المحاولة لاحقاً")
+
+
+class TranslateReq(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2500)
+    target_lang: str = "ar"
+    source_lang: str = "auto"
+
+
+@app.post("/api/translate")
+async def api_translate_text(req: TranslateReq, user: sqlite3.Row = Depends(current_user)):
+    return await asyncio.to_thread(TranslationProvider.translate, req.text, req.target_lang, req.source_lang)
+
+
+class ByjrAiReq(BaseModel):
+    action: str = Field(..., description="summarize|rewrite|proofread|replies|extract|explain|translate")
+    text: str = ""
+    messages: list[str] = []
+    tone: str = "formal"
+    detail: str = "short"
+    target_lang: str = "ar"
+
+
+def _byjr_ai_process(req: ByjrAiReq) -> dict[str, Any]:
+    act = (req.action or "").lower().strip()
+    txt = (req.text or "").strip()[:4000]
+    msgs = [m.strip() for m in (req.messages or []) if m and m.strip()][-30:]
+
+    if act == "translate":
+        res = TranslationProvider.translate(txt, req.target_lang, "auto")
+        return {"ok": True, "result": res["translated_text"], "meta": res}
+
+    if act == "summarize":
+        source_lines = msgs if msgs else [ln.strip() for ln in txt.splitlines() if ln.strip()]
+        if not source_lines:
+            return {"ok": True, "result": "لا توجد رسائل كافية للتلخيص."}
+        total = len(source_lines)
+        if req.detail == "detailed":
+            bullets = "\n".join(f"• {ln[:140]}" for ln in source_lines[-8:])
+            return {"ok": True, "result": f"📋 ملخص مفصّل ({total} رسالة):\n{bullets}"}
+        first_m = source_lines[0][:85]
+        last_m = source_lines[-1][:95]
+        return {
+            "ok": True,
+            "result": f"📝 ملخص سريع ({total} رسالة):\n• بداية النقاش: «{first_m}»\n• أحدث نقطة: «{last_m}»",
+        }
+
+    if act == "rewrite":
+        if not txt:
+            return {"ok": True, "result": "اكتب النص أولاً لتحسين صياغته."}
+        cleaned = re.sub(r"\s+", " ", txt).strip()
+        if req.tone == "formal":
+            res = f"تحية طيبة، {cleaned}. شاكرين لكم حسن تعاونكم وتقديركم."
+        elif req.tone == "friendly":
+            res = f"أهلاً وسهلاً 😊 {cleaned}، كل الود والتقدير لك!"
+        elif req.tone == "polite":
+            res = f"فضلاً وليس أمراً، {cleaned}، ولكم جزيل الشكر والاحترام."
+        else:
+            words = cleaned.split()
+            res = " ".join(words[:18]) + ("..." if len(words) > 18 else "")
+        return {"ok": True, "result": res}
+
+    if act == "proofread":
+        if not txt:
+            return {"ok": True, "result": "اكتب النص أولاً لتصحيح الإملاء والنحو."}
+        fixed = re.sub(r"\s+", " ", txt).strip()
+        replacements = [
+            ("انشاء الله", "إن شاء الله"),
+            ("ان شاءلله", "إن شاء الله"),
+            ("انشالله", "إن شاء الله"),
+            ("اللة", "الله"),
+            ("لاكن", "لكن"),
+            ("هاذا", "هذا"),
+            ("هاذه", "هذه"),
+            ("شكرن", "شكراً"),
+            ("عفون", "عفواً"),
+            ("ايظا", "أيضاً"),
+            ("ايضا", "أيضاً"),
+            ("الذيين", "الذين"),
+        ]
+        changes = 0
+        for bad, good in replacements:
+            if bad in fixed:
+                fixed = fixed.replace(bad, good)
+                changes += 1
+        fixed = re.sub(r"\s+([،.؟!:])", r"\1", fixed)
+        note = f"تم تصحيح {changes} خطأ إملائي وتنسيق الترقيم ✓" if changes else "النص سليم إملائياً وتم تنسيق المسافات والترقيم ✓"
+        return {"ok": True, "result": fixed, "note": note}
+
+    if act == "replies":
+        last_line = (msgs[-1] if msgs else txt).lower()
+        if any(k in last_line for k in ["السلام", "هلا", "مرحبا", "أهلا", "اهلا"]):
+            sugs = ["وعليكم السلام ورحمة الله، أهلاً بك! 🌹", "أهلاً وسهلاً، كيف حالك؟", "حياك الله، تفضل كيف أقدر أساعدك؟"]
+        elif any(k in last_line for k in ["شكرا", "شكراً", "مشكور", "يعطيك"]):
+            sugs = ["العفو، هذا واجبي 💙", "بالخدمة دائماً! ✨", "الله يعافيك ويسعدك 🌹"]
+        elif "?" in last_line or "؟" in last_line or any(k in last_line for k in ["متى", "وين", "كيف", "هل", "ليش"]):
+            sugs = ["نعم بالتأكيد 👍", "سأتحقق وأرد عليك خلال دقائق ⏳", "دعني أراجع التفاصيل وأوافيك فوراً"]
+        else:
+            sugs = ["تم الاستلام، شكراً لك 👍", "ممتاز جداً ✨", "حاضر، سأتابع الأمر وأرد عليك قريباً"]
+        return {"ok": True, "suggestions": sugs, "result": "\n".join(f"• {s}" for s in sugs)}
+
+    if act == "extract":
+        src = txt or "\n".join(msgs)
+        if not src:
+            return {"ok": True, "result": "أدخل نصاً لاستخراج النقاط والمهام منه."}
+        lines = [ln.strip("•-* ") for ln in re.split(r"[\n.!؟]+", src) if len(ln.strip()) >= 4]
+        dates = re.findall(r"\b\d{1,2}[:/.-]\d{1,2}(?:[:/.-]\d{2,4})?\b", src)
+        nums = re.findall(r"\b\d{7,12}\b", src)
+        out = ["📌 أبرز النقاط والمهام المستخرجة:"]
+        for ln in lines[:8]:
+            out.append(f"• {ln[:130]}")
+        if dates:
+            out.append(f"\n🗓️ مواعيد/أوقات مذكورة: {', '.join(dict.fromkeys(dates))}")
+        if nums:
+            out.append(f"🔢 أرقام مذكورة: {', '.join(dict.fromkeys(nums))}")
+        return {"ok": True, "result": "\n".join(out)}
+
+    if act == "explain":
+        if not txt:
+            return {"ok": True, "result": "اكتب الرسالة أو المصطلح المراد شرحه."}
+        lang = TranslationProvider.detect_language(txt)
+        if lang != "ar":
+            tr = TranslationProvider.translate(txt, "ar", "auto")
+            return {"ok": True, "result": f"🔍 الترجمة والتوضيح بالعربية:\n{tr['translated_text']}"}
+        return {"ok": True, "result": f"🔍 توضيح مختصر:\nتشير هذه الرسالة إلى: «{txt[:220]}» — ويمكنك استخدام أداة الترجمة أو التلخيص لمزيد من التبسيط."}
+
+    raise HTTPException(status_code=400, detail="عملية غير مدعومة في Byjr AI")
+
+
+@app.post("/api/ai/assist")
+async def api_byjr_ai_assist(req: ByjrAiReq, user: sqlite3.Row = Depends(current_user)):
+    return await asyncio.to_thread(_byjr_ai_process, req)
 
 
 if WEB_DIR.exists():

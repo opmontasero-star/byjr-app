@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-46';
+  const CLIENT_BUILD = '20261227-47';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -2168,6 +2168,15 @@
             <span style="font-size:19px;">⬇️</span>
           </a>`;
       }
+      // Show private Reply Reminder chip if user marked this message locally
+      try {
+        const remMap = JSON.parse(localStorage.getItem('byjr_reply_reminders') || '{}');
+        if (remMap[String(msg.id)]) {
+          bodyHtml += `<div style="margin-top:6px;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.22);border:1px solid rgba(251,191,36,0.5);color:#fde68a;font-size:11px;font-weight:700;">⏰ تذكير بالرد</div>`;
+        }
+      } catch {}
+      // Slot for optional on-demand Instant Translation (never replaces original text!)
+      bodyHtml += `<div class="msg-translation-slot hidden" data-tr-slot="${msg.id}"></div>`;
     }
 
     const rxList = msg.reactions || [];
@@ -2460,6 +2469,95 @@
       } catch (err) { showToast(err.message); }
     };
 
+    if ($('translateSelectedMsgBtn')) {
+      $('translateSelectedMsgBtn').onclick = async () => {
+        const ids = Array.from(state.selectedMsgIds);
+        if (!ids.length) return;
+        const msg = state.messages.find((m) => m.id === ids[0]);
+        exitMsgSelectMode();
+        if (!msg || !msg.content) { showToast('لا يوجد نص في هذه الرسالة للترجمة'); return; }
+        const isAr = /[\u0600-\u06FF]/.test(msg.content);
+        const defaultTarget = isAr ? 'en' : 'ar';
+        openModal(
+          '🌐 الترجمة الفورية للرسالة',
+          `
+          <div style="padding:10px;border-radius:12px;background:rgba(255,255,255,0.04);font-size:13px;margin-bottom:10px;">
+            <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">النص الأصلي (محفوظ كما هو):</div>
+            <div>${escapeHtml(msg.content)}</div>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <select id="trTargetLangSel" style="flex:1;padding:8px;border-radius:10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);">
+              <option value="ar" ${defaultTarget === 'ar' ? 'selected' : ''}>العربية (Arabic)</option>
+              <option value="en" ${defaultTarget === 'en' ? 'selected' : ''}>English (الإنجليزية)</option>
+              <option value="fr">Français (الفرنسية)</option>
+              <option value="es">Español (الإسبانية)</option>
+              <option value="de">Deutsch (الألمانية)</option>
+              <option value="tr">Türkçe (التركية)</option>
+              <option value="ru">Русский (الروسية)</option>
+            </select>
+            <button id="trRunBtn" type="button" class="btn btn-primary btn-sm">ترجمة 🌐</button>
+          </div>
+          <div id="trResultBox" style="padding:12px;border-radius:12px;background:rgba(6,182,212,0.12);border:1px solid rgba(34,211,238,0.3);min-height:48px;font-size:14px;line-height:1.6;">⏳ جاري الترجمة...</div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button id="trCopyBtn" type="button" class="btn btn-secondary btn-sm" style="flex:1;">📋 نسخ الترجمة</button>
+            <button id="trAttachBubbleBtn" type="button" class="btn btn-primary btn-sm" style="flex:1;">إظهار أسفل الرسالة ✓</button>
+          </div>
+          `
+        );
+        let latestTr = '';
+        const runTr = async () => {
+          const box = $('trResultBox');
+          const tl = $('trTargetLangSel').value;
+          box.textContent = '⏳ جاري الترجمة...';
+          try {
+            const res = await api('/api/translate', {
+              method: 'POST',
+              body: JSON.stringify({ text: msg.content, target_lang: tl, source_lang: 'auto' }),
+            });
+            latestTr = res.translated_text || '';
+            box.textContent = latestTr;
+          } catch (err) {
+            box.textContent = `⚠️ ${err.message || 'تعذرت الترجمة حالياً'}`;
+          }
+        };
+        runTr();
+        $('trRunBtn').onclick = runTr;
+        $('trTargetLangSel').onchange = runTr;
+        $('trCopyBtn').onclick = () => { if (latestTr) copyText(latestTr, 'تم نسخ الترجمة ✓'); };
+        $('trAttachBubbleBtn').onclick = () => {
+          if (latestTr) {
+            const slot = document.querySelector(`.msg-translation-slot[data-tr-slot="${msg.id}"]`);
+            if (slot) {
+              slot.classList.remove('hidden');
+              slot.innerHTML = `<div style="margin-top:6px;padding:7px 10px;border-radius:10px;background:rgba(6,182,212,0.14);border-right:3px solid #06b6d4;font-size:12.5px;line-height:1.55;"><div style="font-size:10.5px;color:#38bdf8;font-weight:700;margin-bottom:2px;">🌐 الترجمة:</div>${escapeHtml(latestTr)}</div>`;
+            }
+          }
+          closeModal();
+        };
+      };
+    }
+
+    if ($('remindSelectedMsgBtn')) {
+      $('remindSelectedMsgBtn').onclick = () => {
+        const ids = Array.from(state.selectedMsgIds);
+        exitMsgSelectMode();
+        if (!ids.length) return;
+        try {
+          const map = JSON.parse(localStorage.getItem('byjr_reply_reminders') || '{}');
+          const key = String(ids[0]);
+          if (map[key]) {
+            delete map[key];
+            showToast('تمت إزالة تذكير الرد ✓');
+          } else {
+            map[key] = Date.now();
+            showToast('⏰ تم وضع تذكير بالرد (خاص بك فقط دون إشعار الطرف الآخر)');
+          }
+          localStorage.setItem('byjr_reply_reminders', JSON.stringify(map));
+          renderMessages();
+        } catch {}
+      };
+    }
+
     $('copySelectedMsgsBtn').onclick = () => {
       const texts = [];
       state.selectedMsgIds.forEach((id) => {
@@ -2623,7 +2721,39 @@
         }
         if (act === 'schedule-msg' && state.activeConv) openScheduleMsgModal(state.activeConv.id);
         if (act === 'disappear-msgs' && state.activeConv) openDisappearModal(state.activeConv.id);
-        if (act === 'byjr-ai-chat') openByjrAiModal(true);
+        if (act === 'focus-mute' && state.activeConv) {
+        const cid = String(state.activeConv.id);
+        openModal(
+          '🔕 وضع التركيز (كتم مؤقت للمحادثة)',
+          `
+          <p class="muted" style="font-size:12.5px;margin-bottom:12px;">كتم إشعارات هذه المحادثة مؤقتاً دون تعطيل باقي إشعارات Byjr:</p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="1">🔕 كتم لمدة ساعة واحدة</button>
+            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="8">🔕 كتم لمدة 8 ساعات</button>
+            <button type="button" class="btn btn-secondary btn-block" data-mute-hrs="24">🔕 كتم لمدة 24 ساعة</button>
+            <button type="button" class="btn btn-primary btn-block" data-mute-hrs="0">🔔 إلغاء الكتم وتفعيل الإشعارات</button>
+          </div>
+          `
+        );
+        document.querySelectorAll('[data-mute-hrs]').forEach((b) => {
+          b.onclick = () => {
+            const hrs = Number(b.dataset.muteHrs || 0);
+            try {
+              const m = JSON.parse(localStorage.getItem('byjr_muted_convs') || '{}');
+              if (hrs > 0) {
+                m[cid] = Date.now() + hrs * 3600 * 1000;
+                showToast(`🔕 تم تفعيل وضع التركيز لمدة ${hrs} ساعة`);
+              } else {
+                delete m[cid];
+                showToast('🔔 تم إلغاء الكتم لهذه المحادثة ✓');
+              }
+              localStorage.setItem('byjr_muted_convs', JSON.stringify(m));
+            } catch {}
+            closeModal();
+          };
+        });
+      }
+      if (act === 'byjr-ai-chat') openByjrAiModal(true);
         if (act === 'select-msgs') {
           state.msgSelectMode = true;
           state.selectedMsgIds.clear();
@@ -6888,55 +7018,98 @@
   }
 
   function openByjrAiModal(inChat = false) {
-    const recentMsgs = inChat && state.messages.length ? state.messages.slice(-12).filter((m) => m.content) : [];
-    const lastIncoming = [...recentMsgs].reverse().find((m) => !m.is_mine);
-    const summaryText = recentMsgs.length
-      ? `عدد الرسائل الأخيرة: ${recentMsgs.length} رسالة. آخر رسالة من ${recentMsgs[recentMsgs.length - 1].sender_name}: «${recentMsgs[recentMsgs.length - 1].content.slice(0, 90)}»`
-      : 'افتح أي محادثة لاستخدام التلخيص أو اقتراح الردود السريعة.';
-    const suggestions = lastIncoming
-      ? ['حاضر، تم الاستلام 👍', 'شكراً جزيلاً لك 💙', 'سأتواصل معك بعد قليل إن شاء الله']
-      : ['السلام عليكم، كيف الحال؟', 'تم بنجاح 👍', 'أهلاً بك!'];
-
+    const recentMsgs = inChat && state.messages.length ? state.messages.slice(-20).filter((m) => m.content).map((m) => `${m.sender_name || ''}: ${m.content}`) : [];
+    const curDraft = ($('messageInput')?.value || '').trim();
     openModal(
-      'مساعد بيجر الذكي (Byjr AI) ✨',
+      '✨ مساعد Byjr الذكي (Byjr AI)',
       `
-      <p class="muted" style="font-size:12px;margin-bottom:12px;">مساعد اختياري يعمل محلياً ولا يرسل أي رسالة تلقائياً دون موافقتك.</p>
-      <div style="padding:10px;border-radius:12px;background:rgba(14,165,255,0.1);margin-bottom:12px;">
-        <strong style="font-size:13px;display:block;margin-bottom:4px;">📝 ملخص المحادثة:</strong>
-        <span style="font-size:12.5px;">${escapeHtml(summaryText)}</span>
+      <div class="modal-hero" style="padding:2px 0 10px;">
+        <div class="modal-hero-badge" style="width:54px;height:54px;font-size:26px;">🤖</div>
+        <div class="modal-hero-sub">مساعد اختياري آمن — لا يرسل أي رسالة تلقائياً دون موافقتك</div>
       </div>
-      ${inChat ? `<div style="margin-bottom:12px;"><strong style="font-size:13px;display:block;margin-bottom:6px;">💡 ردود مقترحة (اضغط لإدراجها في حقل الكتابة):</strong>
-        ${suggestions.map((sg) => `<button type="button" class="btn btn-secondary btn-sm" style="margin:3px;" data-ai-sug="${escapeHtml(sg)}">${escapeHtml(sg)}</button>`).join('')}
+      ${inChat ? `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" class="btn btn-secondary btn-sm" id="aiSumShortBtn">📝 ملخص سريع</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="aiSumDetBtn">📋 ملخص مفصّل</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="aiRepliesBtn">💡 ردود مقترحة</button>
       </div>` : ''}
-      <div class="form-group">
-        <label>✍️ تحسين صياغة نص</label>
-        <textarea id="aiRewriteInput" rows="2" style="width:100%;" placeholder="اكتب النص لتحسين صياغته..."></textarea>
-        <div style="display:flex;gap:6px;margin-top:6px;">
-          <button type="button" class="btn btn-secondary btn-sm" id="aiFormalBtn">رسمي</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="aiFriendlyBtn">ودّي</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="aiShortBtn">مختصر</button>
+      <div class="form-group" style="margin-bottom:10px;">
+        <textarea id="aiWorkInput" rows="3" style="width:100%;" placeholder="اكتب أو الصق النص هنا لتحسينه، تصحيحه، ترجمته، شرحه أو استخراج المهام...">${escapeHtml(curDraft)}</textarea>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="formal">👔 رسمي</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="friendly">😊 ودّي</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="polite">🤝 أكثر تهذيباً</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="short">✂️ مختصر</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="proofread">✅ تصحيح إملائي</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="extract">📌 استخراج مهام</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="explain">🔍 شرح نص</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="translate">🌐 ترجمة</button>
+      </div>
+      <div id="aiResultWrap" class="hidden" style="padding:11px;border-radius:12px;background:rgba(6,182,212,0.12);border:1px solid rgba(34,211,238,0.3);margin-bottom:10px;">
+        <div id="aiResultText" style="font-size:13.5px;line-height:1.65;white-space:pre-wrap;"></div>
+        <div id="aiSuggestionsWrap" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;"></div>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button type="button" id="aiCopyResBtn" class="btn btn-secondary btn-sm" style="flex:1;">📋 نسخ</button>
+          ${inChat ? '<button type="button" id="aiInsertResBtn" class="btn btn-primary btn-sm" style="flex:1;">↩️ إدراج في حقل الكتابة</button>' : ''}
         </div>
-        <div id="aiRewriteOut" style="margin-top:8px;font-size:13px;color:#7dd3fc;"></div>
       </div>
       `
     );
-    document.querySelectorAll('[data-ai-sug]').forEach((b) => {
+
+    let lastAiText = '';
+    const runAi = async (payload) => {
+      const wrap = $('aiResultWrap');
+      const outEl = $('aiResultText');
+      const sugWrap = $('aiSuggestionsWrap');
+      wrap.classList.remove('hidden');
+      outEl.textContent = '⏳ جاري المعالجة...';
+      sugWrap.innerHTML = '';
+      try {
+        const res = await api('/api/ai/assist', { method: 'POST', body: JSON.stringify(payload) });
+        lastAiText = res.result || '';
+        outEl.textContent = res.note ? `${lastAiText}\n\n(${res.note})` : lastAiText;
+        if (Array.isArray(res.suggestions) && res.suggestions.length && inChat) {
+          sugWrap.innerHTML = res.suggestions.map((sg) => `<button type="button" class="btn btn-primary btn-sm" data-pick-sg="${escapeHtml(sg)}">${escapeHtml(sg)}</button>`).join('');
+          sugWrap.querySelectorAll('[data-pick-sg]').forEach((b) => {
+            b.onclick = () => {
+              if ($('messageInput')) { $('messageInput').value = b.dataset.pickSg; $('messageInput').focus(); }
+              closeModal();
+            };
+          });
+        }
+      } catch (err) {
+        outEl.textContent = `⚠️ ${err.message || 'تعذرت المعالجة'}`;
+      }
+    };
+
+    if ($('aiSumShortBtn')) $('aiSumShortBtn').onclick = () => runAi({ action: 'summarize', messages: recentMsgs, detail: 'short' });
+    if ($('aiSumDetBtn')) $('aiSumDetBtn').onclick = () => runAi({ action: 'summarize', messages: recentMsgs, detail: 'detailed' });
+    if ($('aiRepliesBtn')) $('aiRepliesBtn').onclick = () => runAi({ action: 'replies', messages: recentMsgs });
+
+    document.querySelectorAll('[data-ai-act]').forEach((b) => {
       b.onclick = () => {
-        if ($('messageInput')) { $('messageInput').value = b.dataset.aiSug; $('messageInput').focus(); }
-        closeModal();
+        const txt = ($('aiWorkInput')?.value || '').trim();
+        const act = b.dataset.aiAct;
+        const targetLang = /[\u0600-\u06FF]/.test(txt) ? 'en' : 'ar';
+        runAi({ action: act, text: txt, messages: recentMsgs, tone: b.dataset.aiTone || 'formal', target_lang: targetLang });
       };
     });
-    const doRewrite = (style) => {
-      const txt = ($('aiRewriteInput').value || '').trim();
-      if (!txt) return;
-      const out = style === 'formal' ? `تحية طيبة، ${txt}. شاكرين تعاونكم.` : style === 'friendly' ? `أهلاً بك! ${txt} 💙` : txt.slice(0, 70);
-      $('aiRewriteOut').textContent = out;
-      if (inChat && $('messageInput')) $('messageInput').value = out;
+    if ($('aiCopyResBtn')) $('aiCopyResBtn').onclick = () => { if (lastAiText) copyText(lastAiText, 'تم نسخ النص ✓'); };
+    if ($('aiInsertResBtn')) $('aiInsertResBtn').onclick = () => {
+      if (lastAiText && $('messageInput')) { $('messageInput').value = lastAiText; $('messageInput').focus(); }
+      closeModal();
     };
-    if ($('aiFormalBtn')) $('aiFormalBtn').onclick = () => doRewrite('formal');
-    if ($('aiFriendlyBtn')) $('aiFriendlyBtn').onclick = () => doRewrite('friendly');
-    if ($('aiShortBtn')) $('aiShortBtn').onclick = () => doRewrite('short');
   }
+
+  // Cleanly terminate any active call if window/app closes (prevents orphan ringing sessions)
+  window.addEventListener('beforeunload', () => {
+    try {
+      if (state.call && state.call.active && state.call.peerId) {
+        wsSend({ event: 'call_end', target_user_id: state.call.peerId, call_id: state.call.callId });
+      }
+    } catch {}
+  });
 
   async function init() {
     try { localStorage.removeItem('byjr_app_pin'); } catch {}

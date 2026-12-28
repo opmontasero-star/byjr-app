@@ -1,12 +1,12 @@
 // Network-First with Offline Shell Fallback Service Worker
 // - Online: ALWAYS fetches the latest live app/CSS/JS from Render & refreshes the offline cache
 // - Offline: Opens the full Byjr UI immediately from the cached shell (zero internet needed!)
-const CACHE_NAME = 'byjr-offline-shell-20261227-46';
+const CACHE_NAME = 'byjr-offline-shell-20261227-47';
 const PRECACHE_URLS = [
   '/app',
   '/manifest.json',
-  '/assets/styles.css?v=2.4.0&b=20261227-46',
-  '/assets/app.js?v=2.4.0&b=20261227-46',
+  '/assets/styles.css?v=2.4.0&b=20261227-47',
+  '/assets/app.js?v=2.4.0&b=20261227-47',
   '/assets/byjr-ringtone.mp3',
   '/assets/logo.jpg',
   '/assets/channel-salem.jpg',
