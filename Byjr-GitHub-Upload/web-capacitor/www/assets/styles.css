@@ -5166,3 +5166,27 @@ body.light .attach-opt:hover {
   cursor: pointer;
   font-size: 12px;
 }
+
+
+/* Silky 60fps GPU-Composited Hero Slide Crossfade */
+.cr-hero-slides {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+}
+.cr-hero-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.015);
+  pointer-events: none;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.cr-hero-slide.active {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+  z-index: 2;
+}

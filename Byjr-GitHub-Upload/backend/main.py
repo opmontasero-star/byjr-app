@@ -791,7 +791,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-87"
+APP_BUILD = "20261227-88"
 
 
 @app.get("/api/health")
@@ -6178,6 +6178,28 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
             "SELECT episode_id, position_sec, duration_sec FROM anime_progress WHERE user_id = ? AND anime_id = ?",
             (user["id"], anime_id),
         ).fetchone()
+        # Load per-episode real thumbnails from local_anime_catalog.json (cached in memory)
+        ep_thumb_map: dict[int, str] = {}
+        try:
+            cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
+            if cat_file.exists():
+                if not hasattr(content_item_detail, "_thumb_cache"):
+                    raw_cat = json.loads(cat_file.read_text(encoding="utf-8"))
+                    tmap: dict[str, dict[int, str]] = {}
+                    for ci in raw_cat:
+                        key_t = str(ci.get("title") or "").strip().lower()
+                        em: dict[int, str] = {}
+                        for cep in ci.get("episodes") or []:
+                            th = str(cep.get("thumbnail_url") or "").strip()
+                            if th:
+                                em[int(cep.get("episode_num") or 0)] = th
+                        if key_t and em:
+                            tmap[key_t] = em
+                    content_item_detail._thumb_cache = tmap
+                ep_thumb_map = content_item_detail._thumb_cache.get(str(r["title"] or "").strip().lower(), {})
+        except Exception:
+            ep_thumb_map = {}
+
         ep_list = [
             {
                 "id": e["id"],
@@ -6186,6 +6208,7 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
                 "title": e["title"] or f"الحلقة {e['episode_num']}",
                 "version_type": e["version_type"],
                 "video_url": e["video_url"],
+                "thumbnail_url": ep_thumb_map.get(int(e["episode_num"] or 0), ""),
                 "duration_text": e["duration_text"] or "",
                 "downloadable": bool(e["downloadable"]),
                 "file_size": int(e["file_size"] or 0),

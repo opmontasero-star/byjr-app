@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-87';
+  const CLIENT_BUILD = '20261227-88';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -8708,110 +8708,108 @@
         return;
       }
 
-      // Hero Carousel: Top 6 crisp featured slides (clean white editorial title + poster emblem, max 6 dots)
+      // Silky 60fps GPU-Crossfade Hero Carousel: 1 crisp HD banner per 2025-2026 / upcoming anime (NO choppy flicker!)
       const hero = $('contentHero');
-      const rawFeat = (data.featured_list && data.featured_list.length) ? data.featured_list : (data.featured ? [data.featured] : []);
-      const featList = rawFeat.slice(0, 6);
+      const allAnimePool = data.anime || data.items || [];
+      const newAndUpcoming = allAnimePool.filter((x) => {
+        const yr = Number(x.year || 0);
+        return (yr >= 2025 || Number(x.episodes_count || 0) === 0) && (x.banner_url || x.poster_url);
+      });
+      const seenHeroBase = new Set();
+      const featList = [];
+      for (const it of [...newAndUpcoming.sort((a, b) => (b.year || 0) - (a.year || 0) || (b.rating || 0) - (a.rating || 0)), ...(data.featured_list || [])]) {
+        const baseKey = String(it.title || '').split('—')[0].trim().toLowerCase();
+        if (seenHeroBase.has(baseKey)) continue;
+        seenHeroBase.add(baseKey);
+        featList.push(it);
+        if (featList.length >= 6) break;
+      }
       if (hero && featList.length) {
         let hIdx = 0;
-        let sceneStep = 0;
         if (window._cinemaHeroTimer) clearInterval(window._cinemaHeroTimer);
         if (window._cinemaSceneTimer) clearInterval(window._cinemaSceneTimer);
 
-        const renderHeroSlide = () => {
-          const f = featList[hIdx % featList.length];
-          const enName = f.title_en || f.title;
-          const allFrames = [f.banner_url || f.poster_url, ...(f.scenes || [])].filter(Boolean);
-          const curFrame = allFrames[sceneStep % Math.max(allFrames.length, 1)] || f.poster_url;
-          const verText = [f.has_sub ? 'مترجم عربي' : '', f.has_dub ? 'مدبلج عربي' : ''].filter(Boolean).join(' • ');
-          const ctaLabel = f.episodes_count > 0 ? 'ابدأ المشاهدة ح1' : 'شاهد الآن';
-          const dotsHtml = featList.length > 1
-            ? `<div class="cinema-hero-dots">${featList.map((_, i) => `<button type="button" class="cinema-hero-dot ${i === (hIdx % featList.length) ? 'active' : ''}" data-hdot="${i}"></button>`).join('')}</div>`
-            : '';
+        hero.innerHTML = `
+          <div class="cr-hero-slides">
+            ${featList.map((f, i) => {
+              const enName = f.title_en || f.title;
+              const imgUrl = f.banner_url || f.poster_url;
+              const verText = [f.has_sub ? 'مترجم عربي' : '', f.has_dub ? 'مدبلج عربي' : ''].filter(Boolean).join(' • ') || 'مترجم عربي';
+              const ctaLabel = f.episodes_count > 0 ? 'ابدأ المشاهدة ح1' : 'قريباً • عرض التفاصيل';
+              return `
+                <div class="cr-hero-slide ${i === 0 ? 'active' : ''}" data-slide-idx="${i}" data-anime-id="${f.id}">
+                  <div class="cinema-hero-bg" style="background-image:url('${escapeHtml(imgUrl)}');"></div>
+                  <div class="cinema-hero-grad"></div>
+                  <div class="cinema-hero-content">
+                    <div class="cinema-hero-logo-box">
+                      <img class="cinema-hero-poster-badge" src="${escapeHtml(f.poster_url)}" alt="${escapeHtml(enName)}" />
+                      <h2 class="cinema-hero-title-clean" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
+                    </div>
+                    <div class="cinema-hero-meta-row">
+                      <span class="cinema-age-badge">${Number(f.year || 2025) >= 2025 ? f.year : 'قريباً'}</span>
+                      <span>${escapeHtml(verText)}</span>
+                      <span>•</span>
+                      <span>${escapeHtml(f.category || 'شونين')}</span>
+                      <span>•</span>
+                      <span style="color:#fde047;">★ ${Number(f.rating || 9.0).toFixed(1)}</span>
+                    </div>
+                    <p class="cinema-hero-desc">${escapeHtml(f.synopsis || f.category)}</p>
+                    <div class="cinema-hero-actions">
+                      <button type="button" class="cinema-cta-play" data-hplay="${f.id}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                        <span>${ctaLabel}</span>
+                      </button>
+                      <button type="button" class="cinema-cta-bm ${f.is_favorite ? 'active' : ''}" data-hfav="${f.id}" title="حفظ في المفضلة">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="${f.is_favorite ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          ${featList.length > 1 ? '<button type="button" class="cinema-hero-arrow prev" data-hnav="-1">‹</button><button type="button" class="cinema-hero-arrow next" data-hnav="1">›</button>' : ''}
+          ${featList.length > 1 ? `<div class="cinema-hero-dots">${featList.map((_, i) => `<button type="button" class="cinema-hero-dot ${i === 0 ? 'active' : ''}" data-hdot="${i}"></button>`).join('')}</div>` : ''}
+        `;
 
-          hero.innerHTML = `
-            <div class="cinema-hero-bg cinema-fade-in" style="background-image:url('${escapeHtml(curFrame)}');"></div>
-            <div class="cinema-hero-grad"></div>
-            ${featList.length > 1 ? '<button type="button" class="cinema-hero-arrow prev" data-hnav="-1">‹</button><button type="button" class="cinema-hero-arrow next" data-hnav="1">›</button>' : ''}
-            <div class="cinema-hero-content">
-              <div class="cinema-hero-logo-box">
-                <img class="cinema-hero-poster-badge" src="${escapeHtml(f.poster_url)}" alt="${escapeHtml(enName)}" />
-                <h2 class="cinema-hero-title-clean" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
-              </div>
-              <div class="cinema-hero-meta-row">
-                <span class="cinema-age-badge">16+</span>
-                <span>${escapeHtml(verText || 'مترجم عربي')}</span>
-                <span>•</span>
-                <span>${escapeHtml(f.category || 'Action')}</span>
-                <span>•</span>
-                <span style="color:#fde047;">★ ${Number(f.rating || 9.0).toFixed(1)}</span>
-              </div>
-              <p class="cinema-hero-desc">${escapeHtml(f.synopsis || f.category)}</p>
-              <div class="cinema-hero-actions">
-                <button type="button" class="cinema-cta-play" data-hplay="${f.id}">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                  <span>${ctaLabel}</span>
-                </button>
-                <button type="button" class="cinema-cta-bm ${f.is_favorite ? 'active' : ''}" data-hfav="${f.id}" title="حفظ في المفضلة">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="${f.is_favorite ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-                </button>
-              </div>
-            </div>
-            ${dotsHtml}
-          `;
-          hero.onclick = async (ev) => {
-            const nav = ev.target.closest('[data-hnav]');
-            if (nav) {
-              ev.stopPropagation();
-              hIdx = (hIdx + Number(nav.dataset.hnav) + featList.length) % featList.length;
-              sceneStep = 0;
-              renderHeroSlide();
-              return;
-            }
-            const dot = ev.target.closest('[data-hdot]');
-            if (dot) {
-              ev.stopPropagation();
-              hIdx = Number(dot.dataset.hdot);
-              sceneStep = 0;
-              renderHeroSlide();
-              return;
-            }
-            const favBtn = ev.target.closest('[data-hfav]');
-            if (favBtn) {
-              ev.stopPropagation();
-              const r = await api(`/api/content/items/${f.id}/favorite`, { method: 'POST' });
-              f.is_favorite = !!r.is_favorite;
-              showToast(f.is_favorite ? 'تمت الإضافة للمفضلة' : 'تمت الإزالة من المفضلة');
-              renderHeroSlide();
-              return;
-            }
-            openContentDetail(f.id);
-          };
+        const setHeroSlide = (nextIdx) => {
+          hIdx = ((nextIdx % featList.length) + featList.length) % featList.length;
+          hero.querySelectorAll('.cr-hero-slide').forEach((s, i) => s.classList.toggle('active', i === hIdx));
+          hero.querySelectorAll('.cinema-hero-dot').forEach((d, i) => d.classList.toggle('active', i === hIdx));
         };
-        renderHeroSlide();
-        window._cinemaSceneTimer = setInterval(() => {
-          if (state.activeTab === 'content') {
-            sceneStep += 1;
-            const bgEl = hero.querySelector('.cinema-hero-bg');
-            const f = featList[hIdx % featList.length];
-            const allFrames = [f.banner_url || f.poster_url, ...(f.scenes || [])].filter(Boolean);
-            if (bgEl && allFrames.length > 1) {
-              bgEl.style.opacity = '0.15';
-              setTimeout(() => {
-                bgEl.style.backgroundImage = `url('${allFrames[sceneStep % allFrames.length]}')`;
-                bgEl.style.opacity = '1';
-              }, 260);
-            }
+
+        hero.onclick = async (ev) => {
+          const nav = ev.target.closest('[data-hnav]');
+          if (nav) {
+            ev.stopPropagation();
+            setHeroSlide(hIdx + Number(nav.dataset.hnav));
+            return;
           }
-        }, 3500);
+          const dot = ev.target.closest('[data-hdot]');
+          if (dot) {
+            ev.stopPropagation();
+            setHeroSlide(Number(dot.dataset.hdot));
+            return;
+          }
+          const favBtn = ev.target.closest('[data-hfav]');
+          if (favBtn) {
+            ev.stopPropagation();
+            const fid = Number(favBtn.dataset.hfav);
+            const r = await api(`/api/content/items/${fid}/favorite`, { method: 'POST' });
+            favBtn.classList.toggle('active', !!r.is_favorite);
+            showToast(r.is_favorite ? 'تمت الإضافة للمفضلة' : 'تمت الإزالة من المفضلة');
+            return;
+          }
+          const cur = featList[hIdx];
+          if (cur) openContentDetail(cur.id);
+        };
+
         if (featList.length > 1) {
           window._cinemaHeroTimer = setInterval(() => {
             if (state.activeTab === 'content') {
-              hIdx = (hIdx + 1) % featList.length;
-              sceneStep = 0;
-              renderHeroSlide();
+              setHeroSlide(hIdx + 1);
             }
-          }, 7000);
+          }, 5500);
         }
       }
 
@@ -8989,7 +8987,7 @@
 
         const epsHtml = filteredEps.length
           ? `<div class="cr-ep-grid">${filteredEps.map((e, idx) => {
-              const thumb = scenesArr.length ? scenesArr[idx % scenesArr.length] : heroBg;
+              const thumb = e.thumbnail_url || (scenesArr.length ? scenesArr[idx % scenesArr.length] : heroBg);
               const isPlaying = currentEp && currentEp.id === e.id;
               return `
                 <div class="cr-ep-card ${isPlaying ? 'playing' : ''}" data-play-ep="${e.id}">
