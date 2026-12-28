@@ -408,7 +408,8 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
                 "777000777": "221111111",
                 "539437962": "773333333",
                 "555000555": "773333333",
-                "340576017": "773333330",
+                "340576017": "770303030",
+                "773333330": "770303030",
                 "728465798": "555555555",
                 "888000888": "555555555",
             }
@@ -785,7 +786,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-56"
+APP_BUILD = "20261227-57"
 
 
 @app.get("/api/health")
@@ -797,40 +798,39 @@ def health():
 # Authentication Endpoints
 # ---------------------------------------------------------------------------
 def generate_vip_pager_number(conn: sqlite3.Connection, badge: str) -> str:
-    """Generate a unique VIP pager number matching Byjr tier rules:
-    - gold: starts with 22 + repeated 1s (e.g. 221111111, 221111110, 221111112...)
-    - green: starts with 77 + repeated 3s (e.g. 773333333, 773333330, 773333331...)
-    - red: starts with 55 + repeated digits (e.g. 555555555, 555555550, 550000000...)
+    """Generate a unique, varied stylish VIP 9-digit pager number:
+    - gold: starts with 22 + varied random stylish VIP digits (e.g. 220808080, 224400440, 221919191...)
+    - green: starts with 77 + varied random stylish VIP digits (e.g. 770404040, 773003003, 778800880...)
+    - red: starts with 55 + varied random stylish VIP digits (e.g. 550909090, 556600660, 552020202...)
     """
     b = (badge or "").lower().strip()
-    candidates: list[str] = []
-    if b == "gold":
-        candidates.append("221111111")
-        for d in "023456789":
-            candidates.append(f"22111111{d}")
-        for d in "023456789":
-            candidates.append(f"2211111{d}1")
-        for d in "023456789":
-            candidates.append(f"221111{d}11")
-    elif b == "green":
-        candidates.append("773333333")
-        for d in "012456789":
-            candidates.append(f"77333333{d}")
-        for d in "012456789":
-            candidates.append(f"7733333{d}3")
-        for d in "012456789":
-            candidates.append(f"773333{d}33")
-    elif b == "red":
-        candidates.append("555555555")
-        for d in "012346789":
-            candidates.append(f"55555555{d}")
-        for d in "089764321":
-            candidates.append(f"55{d * 7}")
-        for d in "012346789":
-            candidates.append(f"5555555{d}5")
-    for cand in candidates:
+    prefix = "22" if b == "gold" else ("77" if b == "green" else ("55" if b == "red" else ""))
+    if not prefix:
+        return generate_unique_9_digit_number(conn)
+
+    digits = "0123456789"
+    for _ in range(80):
+        a = secrets.choice(digits)
+        c = secrets.choice([d for d in digits if d != a])
+        k = secrets.choice([d for d in digits if d not in (a, c)])
+        patterns = [
+            f"{prefix}{a}{c}{a}{c}{a}{c}{a}",   # e.g. 220808080
+            f"{prefix}{a}{a}00{c}{c}{c}",       # e.g. 774400999
+            f"{prefix}00{a}{a}{a}{c}{c}",       # e.g. 550088844
+            f"{prefix}{a}{a}{a}0{c}{c}{c}",     # e.g. 226660999
+            f"{prefix}{a}0{a}0{c}0{c}",         # e.g. 774040808
+            f"{prefix}{a}{c}{a}{a}{c}{a}{a}",   # e.g. 553933933
+            f"{prefix}{a}{a}{c}{c}{k}{k}{a}",   # e.g. 224488114
+            f"{prefix}0{a}{a}0{c}{c}0",         # e.g. 770660990
+        ]
+        cand = secrets.choice(patterns)
         exists = conn.execute("SELECT 1 FROM users WHERE pager_number = ?", (cand,)).fetchone()
         if not exists:
+            return cand
+    # Fallback: prefix + 7 random digits
+    for _ in range(50):
+        cand = prefix + "".join(secrets.choice(digits) for _ in range(7))
+        if not conn.execute("SELECT 1 FROM users WHERE pager_number = ?", (cand,)).fetchone():
             return cand
     return generate_unique_9_digit_number(conn)
 
@@ -839,9 +839,9 @@ def build_vip_benefits_message(display_name: str, badge: str, pager_number: str,
     b = (badge or "").lower().strip()
     tier_map = {
         "premium": ("💎 VIP PREMIUM (المالك)", "500 ميجابايت", "رقم رسمي حصري"),
-        "gold": ("👑 التوثيق الذهبي VIP (المستوى الثالث)", "300 ميجابايت", "رقم مميز يبدأ بـ 22 مع تكرار 1"),
-        "green": ("💚 التوثيق الأخضر (المستوى الثاني)", "200 ميجابايت", "رقم مميز يبدأ بـ 77 مع تكرار 3"),
-        "red": ("❤️ التوثيق الأحمر (المستوى الأول)", "150 ميجابايت", "رقم مميز يبدأ بـ 55 وأرقام مكررة"),
+        "gold": ("👑 التوثيق الذهبي VIP (المستوى الثالث)", "300 ميجابايت", "رقم مميز يبدأ بـ 22 وأرقام عشوائية مميزة"),
+        "green": ("💚 التوثيق الأخضر (المستوى الثاني)", "200 ميجابايت", "رقم مميز يبدأ بـ 77 وأرقام عشوائية مميزة"),
+        "red": ("❤️ التوثيق الأحمر (المستوى الأول)", "150 ميجابايت", "رقم مميز يبدأ بـ 55 وأرقام عشوائية مميزة"),
     }
     tier_title, max_mb, num_desc = tier_map.get(b, ("✅ حساب موثق", "150 ميجابايت", "رقم مميز"))
     header = (
@@ -857,20 +857,20 @@ def build_vip_benefits_message(display_name: str, badge: str, pager_number: str,
         "✨ دليل مزايا الحسابات الموثقة في Byjr:\n"
         "━━━━━━━━━━━━━━━\n"
         "❤️ التوثيق الأحمر (المستوى الأول):\n"
-        "• رقم مميز يبدأ بـ 55 وأرقام مكررة\n"
+        "• رقم مميز يبدأ بـ 55 وأرقام عشوائية مميزة\n"
         "• رفع حد إرسال الملفات والفيديوهات إلى 150 ميجابايت\n"
         "• تثبيت حتى 5 محادثات مهمة\n"
         "• معرفة من شاهد حالاتك (القصص)\n"
         "• وصول حصري لتبويب المنشورات (𝕏)\n\n"
         "💚 التوثيق الأخضر (المستوى الثاني):\n"
-        "• رقم مميز يبدأ بـ 77 وتكرار الرقم 3\n"
+        "• رقم مميز يبدأ بـ 77 وأرقام عشوائية مميزة\n"
         "• رفع حد إرسال الملفات والفيديوهات إلى 200 ميجابايت\n"
         "• تثبيت غير محدود للمحادثات\n"
         "• وضع التخفي (إخفاء آخر ظهور ومؤشر القراءة)\n"
         "• ميزة الرد التلقائي + ثيمات VIP الحصرية\n"
         "• جميع مزايا التوثيق الأحمر + تبويب المنشورات (𝕏)\n\n"
         "👑 التوثيق الذهبي VIP (المستوى الثالث):\n"
-        "• رقم مميز يبدأ بـ 22 وتكرار الرقم 1\n"
+        "• رقم مميز يبدأ بـ 22 وأرقام عشوائية مميزة\n"
         "• رفع حد إرسال الملفات والفيديوهات إلى 300 ميجابايت\n"
         "• أولوية استلام جميع التحديثات والميزات الجديدة قبل الجميع\n"
         "• جميع مزايا التوثيق الأخضر والأحمر + تبويب المنشورات (𝕏)\n"

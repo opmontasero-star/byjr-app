@@ -793,10 +793,10 @@ def init_db() -> None:
                 ("/assets/logo.jpg?v=2.4.1", OWNER_PAGER_NUMBER),
             )
             vip_upgrades = [
-                (["286507072", "777000777"], "221111111", "gold"),   # abas (Tier 3 Gold VIP: 22 + repeated 1)
-                (["539437962", "555000555"], "773333333", "green"),  # شهاري (Tier 2 Green: 77 + repeated 3)
-                (["340576017"], "773333330", "green"),               # FR (Tier 2 Green: 77 + repeated 3)
-                (["728465798", "888000888"], "555555555", "red"),    # فتحي (Tier 1 Red: 55 + repeated)
+                (["286507072", "777000777"], "221111111", "gold"),       # abas (Tier 3 Gold VIP: starts with 22)
+                (["539437962", "555000555"], "773333333", "green"),      # شهاري (Tier 2 Green: starts with 77)
+                (["340576017", "773333330"], "770303030", "green"),      # FR (Tier 2 Green: distinct stylish 77)
+                (["728465798", "888000888"], "555555555", "red"),        # فتحي (Tier 1 Red: starts with 55)
             ]
             for old_nums, vip_num, badge_color in vip_upgrades:
                 has_vip = conn.execute("SELECT id FROM users WHERE pager_number = ?", (vip_num,)).fetchone()
