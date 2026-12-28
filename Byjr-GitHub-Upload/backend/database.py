@@ -728,8 +728,11 @@ def init_db() -> None:
                 except Exception:
                     pass
 
-            # Ensure official verified channel "قناة المسيرة الفضائية" exists (auto-synced with @almasirah2 on Telegram)
-            ch_masirah = conn.execute("SELECT id FROM channels WHERE title = ?", ("قناة المسيرة الفضائية",)).fetchone()
+            # Ensure official verified channel "قناة المسيرة مباشرة" exists (auto-synced with @almasirah2 on Telegram)
+            ch_masirah = conn.execute(
+                "SELECT id FROM channels WHERE title IN (?, ?) LIMIT 1",
+                ("قناة المسيرة مباشرة", "قناة المسيرة الفضائية"),
+            ).fetchone()
             if not ch_masirah:
                 cur_cm = conn.execute(
                     """
@@ -737,8 +740,8 @@ def init_db() -> None:
                     VALUES (?, ?, ?, ?, ?, 1, ?)
                     """,
                     (
-                        "قناة المسيرة الفضائية",
-                        "الأخبار العاجلة والتغطية المستمرة لحظة بلحظة — قناة المسيرة الفضائية الرسمية على بيجر",
+                        "قناة المسيرة مباشرة",
+                        "الأخبار العاجلة والتغطية المستمرة لحظة بلحظة — قناة المسيرة مباشرة الرسمية على Byjr",
                         "/assets/channel-masirah.jpg",
                         "#0b2358",
                         owner_row["id"],
@@ -752,8 +755,8 @@ def init_db() -> None:
                 )
             else:
                 conn.execute(
-                    "UPDATE channels SET is_verified = 1, avatar_url = ? WHERE id = ?",
-                    ("/assets/channel-masirah.jpg", ch_masirah["id"]),
+                    "UPDATE channels SET title = ?, is_verified = 1, avatar_url = ? WHERE id = ?",
+                    ("قناة المسيرة مباشرة", "/assets/channel-masirah.jpg", ch_masirah["id"]),
                 )
 
             # Ensure official verified channel "قناة المسيرة الفضائية - البث المباشر" exists (auto-synced with @ALMASIRAH_LIVE_YE)

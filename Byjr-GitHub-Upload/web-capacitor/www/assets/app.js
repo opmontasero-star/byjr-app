@@ -934,18 +934,18 @@
     if (!isVerified && !badgeType) return '';
     const t = String(badgeType || '').toLowerCase();
     if (t === 'premium') {
-      return '<span class="verified-badge premium" title="توثيق خاص VIP PREMIUM">💎 VIP PREMIUM</span>';
+      return '<img class="verified-badge-img premium" src="/assets/badge-premium.png?v=2.4.2" alt="VIP" title="توثيق خاص VIP PREMIUM" />';
     }
     if (t === 'gold') {
-      return '<span class="verified-badge gold" title="المستوى الثالث • توثيق ذهبي VIP">✓</span>';
+      return '<img class="verified-badge-img gold" src="/assets/badge-gold.png?v=2.4.2" alt="✓" title="المستوى الثالث • توثيق ذهبي VIP" />';
     }
     if (t === 'green') {
-      return '<span class="verified-badge green" title="المستوى الثاني • توثيق أخضر">✓</span>';
+      return '<img class="verified-badge-img green" src="/assets/badge-green.png?v=2.4.2" alt="✓" title="المستوى الثاني • توثيق أخضر" />';
     }
     if (t === 'red') {
-      return '<span class="verified-badge red" title="المستوى الأول • توثيق أحمر">✓</span>';
+      return '<img class="verified-badge-img red" src="/assets/badge-red.png?v=2.4.2" alt="✓" title="المستوى الأول • توثيق أحمر" />';
     }
-    return '<span class="verified-badge" title="قناة رسمية موثقة">✓</span>';
+    return '<img class="verified-badge-img blue" src="/assets/badge-blue.png?v=2.4.2" alt="✓" title="قناة رسمية موثقة" />';
   }
 
   async function shareMyNumber() {
@@ -2893,22 +2893,69 @@
       }
     };
 
-    // Attach Image or Video
+    // Attach Menu (Floating Telegram-style Popover)
     let pendingAttachKind = 'file';
     const attachSheet = $('attachSheet');
-    $('attachMediaBtn').onclick = () => {
+    $('attachMediaBtn').onclick = (ev) => {
+      ev.stopPropagation();
       if (attachSheet) attachSheet.classList.toggle('hidden');
       else $('mediaFileInput').click();
     };
+    document.addEventListener('click', (ev) => {
+      if (attachSheet && !attachSheet.classList.contains('hidden')) {
+        if (!attachSheet.contains(ev.target) && ev.target !== $('attachMediaBtn') && !$('attachMediaBtn').contains(ev.target)) {
+          attachSheet.classList.add('hidden');
+        }
+      }
+    });
     document.querySelectorAll('.attach-opt').forEach((opt) => {
-      opt.onclick = () => {
-        pendingAttachKind = opt.dataset.attachKind || 'file';
+      opt.onclick = async () => {
+        const kind = opt.dataset.attachKind || 'file';
         if (attachSheet) attachSheet.classList.add('hidden');
+        if (kind === 'location') {
+          if (!state.activeConv) return;
+          if (!navigator.geolocation) {
+            showToast('الموقع الجغرافي غير مدعوم على هذا الجهاز');
+            return;
+          }
+          showToast('📍 جاري تحديد موقعك...');
+          navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+              const lat = pos.coords.latitude.toFixed(6);
+              const lng = pos.coords.longitude.toFixed(6);
+              const locText = `📍 موقعي الحالي:\nhttps://maps.google.com/?q=${lat},${lng}`;
+              try {
+                const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
+                  method: 'POST',
+                  body: JSON.stringify({ content: locText }),
+                });
+                if (res && res.message) {
+                  appendMessageToUI(res.message, true);
+                  bumpConversationToTop(state.activeConv.id, res.message);
+                }
+              } catch (err) {
+                showToast(err.message || 'تعذر إرسال الموقع');
+              }
+            },
+            () => showToast('يرجى السماح بصلاحية الموقع أولاً'),
+            { enableHighAccuracy: true, timeout: 10000 }
+          );
+          return;
+        }
+        if (kind === 'article') {
+          const msgEl = $('messageInput');
+          if (msgEl) {
+            msgEl.value = msgEl.value ? `${msgEl.value}\n\n📰 عنوان المقال:\n` : '📰 عنوان المقال:\n';
+            msgEl.focus();
+            msgEl.dispatchEvent(new Event('input'));
+          }
+          return;
+        }
+        pendingAttachKind = kind === 'media' ? 'file' : kind;
         const inp = $('mediaFileInput');
         if (!inp) return;
-        if (pendingAttachKind === 'image') inp.setAttribute('accept', 'image/*,.jpg,.jpeg,.png,.webp,.gif');
-        else if (pendingAttachKind === 'video') inp.setAttribute('accept', 'video/*,.mp4,.mov,.mkv,.webm,.3gp');
-        else if (pendingAttachKind === 'audio') inp.setAttribute('accept', 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac');
+        if (kind === 'media') inp.setAttribute('accept', 'image/*,video/*,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.mkv,.webm');
+        else if (kind === 'audio') inp.setAttribute('accept', 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac');
         else inp.setAttribute('accept', '*/*');
         inp.click();
       };
@@ -3671,7 +3718,7 @@
     if (activeLiveHls) { try { activeLiveHls.destroy(); } catch {} activeLiveHls = null; }
     liveStreamActive = true;
     activeLiveChannelKey = mode;
-    const label = mode === 'mubasher' ? 'قناة المسيرة مباشر' : 'قناة المسيرة الفضائية (الأخبار)';
+    const label = 'قناة المسيرة مباشر - البث المباشر';
     if (statusEl) statusEl.textContent = `جاري الاتصال بـ ${label}...`;
 
     const proxyBase = `${apiBase()}/api/live/hls?url=`;
@@ -3879,7 +3926,7 @@
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = u;
         video.onerror = () => tryNext();
-        video.onplaying = () => { if (statusEl) statusEl.textContent = '🔴 مباشر الآن • قناة المسيرة الفضائية'; };
+        video.onplaying = () => { if (statusEl) statusEl.textContent = '🔴 قناة المسيرة مباشر - البث المباشر'; };
         video.play().catch(() => {});
       } else {
         tryNext();
@@ -3901,9 +3948,7 @@
       if (showLive) {
         const pill = $('channelLiveBar').querySelector('.live-pill');
         if (pill) {
-          pill.innerHTML = isMasirahMubasher
-            ? '<span class="live-dot"></span> البث المباشر • قناة المسيرة مباشر'
-            : '<span class="live-dot"></span> البث المباشر • قناة المسيرة الفضائية (الأخبار)';
+          pill.innerHTML = '<span class="live-dot"></span> قناة المسيرة مباشر - البث المباشر';
         }
         const tgBtn = $('channelLiveTgBtn');
         if (tgBtn) {

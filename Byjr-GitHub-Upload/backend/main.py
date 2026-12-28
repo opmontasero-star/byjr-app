@@ -786,7 +786,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-57"
+APP_BUILD = "20261227-58"
 
 
 @app.get("/api/health")
@@ -3488,7 +3488,7 @@ async def _scheduled_messages_loop():
 
 
 TELEGRAM_SYNC_CHANNELS = [
-    ("قناة المسيرة الفضائية", "almasirah2"),
+    ("قناة المسيرة مباشرة", "almasirah2"),
     ("قناة المسيرة الفضائية - البث المباشر", "ALMASIRAH_LIVE_YE"),
     ("الإعلام الحربي", "MilitaryMediaY"),
 ]
