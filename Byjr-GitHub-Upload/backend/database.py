@@ -857,6 +857,7 @@ def init_db() -> None:
                 (["286507072", "777000777"], "221111111", "gold"),       # abas (Tier 3 Gold VIP: starts with 22)
                 (["539437962", "555000555"], "773333333", "green"),      # شهاري (Tier 2 Green: starts with 77)
                 (["340576017", "773333330"], "770303030", "green"),      # FR (Tier 2 Green: distinct stylish 77)
+                (["584936793"], "776666666", "green"),                   # adfgh (Tier 2 Green: 77 + repeated 6)
                 (["728465798", "888000888"], "555555555", "red"),        # فتحي (Tier 1 Red: starts with 55)
             ]
             for old_nums, vip_num, badge_color in vip_upgrades:
