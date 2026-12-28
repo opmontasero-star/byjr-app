@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-53"
+APP_BUILD = "20261227-54"
 
 
 @app.get("/api/health")
@@ -4963,7 +4963,7 @@ def get_x_trending(user: sqlite3.Row = Depends(current_user)):
 @app.post("/api/x/sync")
 async def trigger_x_sync(user: sqlite3.Row = Depends(current_user)):
     _require_verified_for_x(user)
-    if (not is_owner(user)) and (time.time() - _last_x_sync_ts < 45):
+    if (str(user["pager_number"] or "") != "100000001") and (time.time() - _last_x_sync_ts < 45):
         return {
             "ok": True,
             "inserted": 0,
