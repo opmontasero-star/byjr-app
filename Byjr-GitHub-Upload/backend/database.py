@@ -1066,11 +1066,11 @@ def init_db() -> None:
                             ),
                         )
                         aid = cur_a.lastrowid
-                    # Sync real episodes for this season (idempotent by season_num + episode_num + version_type)
+                    # Sync real episodes for this season (match by season_num + episode_num so dub/sub updates cleanly without duplicates)
                     for ep in (c_item.get("episodes") or []):
                         ex_ep = conn.execute(
-                            "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? AND version_type = ? LIMIT 1",
-                            (aid, ep["season_num"], ep["episode_num"], ep["version_type"]),
+                            "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? LIMIT 1",
+                            (aid, ep["season_num"], ep["episode_num"]),
                         ).fetchone()
                         if not ex_ep:
                             conn.execute(
@@ -1088,8 +1088,8 @@ def init_db() -> None:
                             )
                         else:
                             conn.execute(
-                                "UPDATE anime_episodes SET video_url = ?, title = ?, file_size = ? WHERE id = ? AND video_url LIKE ?",
-                                (ep["video_url"], ep["title"], int(ep.get("file_size") or 0), ex_ep["id"], "http://127.0.0.1:8765%"),
+                                "UPDATE anime_episodes SET video_url = ?, title = ?, version_type = ?, file_size = ? WHERE id = ? AND video_url LIKE ?",
+                                (ep["video_url"], ep["title"], ep["version_type"], int(ep.get("file_size") or 0), ex_ep["id"], "http://127.0.0.1:8765%"),
                             )
 
         conn.commit()
