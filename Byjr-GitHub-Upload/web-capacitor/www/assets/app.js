@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-76';
+  const CLIENT_BUILD = '20261227-78';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -8277,7 +8277,20 @@
   // =========================================================================
   // OWNER-ONLY BYJR CONTENT / ANIME CINEMA HUB («المحتوى»)
   // =========================================================================
-  const contentState = { tab: 'home', version: '', q: '', bound: false, activeDetail: null, playingEpId: null };
+  const contentState = { tab: 'home', version: '', genre: '', q: '', bound: false, activeDetail: null, playingEpId: null, progressMap: {} };
+
+  function matchAnimeGenre(item, g) {
+    if (!g) return true;
+    const hay = `${item.title || ''} ${item.title_en || ''} ${item.category || ''} ${item.synopsis || ''}`.toLowerCase();
+    if (g === 'shonen') return /jujutsu|dragon ball|kaiju|fire force|wind breaker|gachiakuta|attack on titan|one-punch|sakamoto|mashle|hell's paradise|dan da dan/.test(hay);
+    if (g === 'isekai') return /re:zero|solo leveling/.test(hay);
+    if (g === 'fantasy') return /fantasy|supernatural|magic|mashle|berserk|re:zero|solo|hell's paradise|jujutsu|fire force|gachiakuta/.test(hay);
+    if (g === 'action') return /action|martial|fighting|war|shonen/.test(hay);
+    if (g === 'mystery') return /mystery|thriller|suspense|crime|psychological|death note|conan|parasyte/.test(hay);
+    if (g === 'comedy') return /comedy|mashle|sakamoto|one-punch|dan da dan/.test(hay);
+    if (g === 'scifi') return /sci-fi|parasyte|kaiju|dan da dan|fool night/.test(hay);
+    return true;
+  }
 
   function bindContentHubEvents() {
     if (contentState.bound) return;
@@ -8293,6 +8306,13 @@
       btn.onclick = () => {
         contentState.version = btn.dataset.cver || '';
         document.querySelectorAll('.cinema-ver-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        loadContentHub();
+      };
+    });
+    document.querySelectorAll('.cinema-genre-pill').forEach((btn) => {
+      btn.onclick = () => {
+        contentState.genre = btn.dataset.cgenre || '';
+        document.querySelectorAll('.cinema-genre-pill').forEach((b) => b.classList.toggle('active', b === btn));
         loadContentHub();
       };
     });
@@ -8338,11 +8358,14 @@
   function renderCinemaCardHtml(item) {
     const poster = item.poster_url || '/assets/logo.jpg?v=2.4.1';
     const enTitle = item.title_en || item.title;
+    const prog = contentState.progressMap[item.id];
+    const progPct = prog && prog.duration_sec > 0 ? Math.min(100, Math.round((prog.position_sec / prog.duration_sec) * 100)) : 0;
     return `
       <div class="cinema-card" data-anime-id="${item.id}">
         <div class="cinema-poster" style="background-image:url('${escapeHtml(poster)}');">
           <span class="cinema-rating">★ ${Number(item.rating || 8.5).toFixed(1)}</span>
           ${item.episodes_count > 0 ? `<span class="cinema-ep-badge">${item.episodes_count} حلقة</span>` : ''}
+          ${progPct > 2 ? `<div class="cinema-card-prog"><div class="cinema-card-prog-fill" style="width:${progPct}%;"></div></div>` : ''}
         </div>
         <div class="cinema-card-info">
           <div class="cinema-card-title" dir="ltr" style="text-align:right;">${escapeHtml(enTitle)}</div>
@@ -8366,16 +8389,20 @@
 
     try {
       const data = await api(`/api/content/home?${params.toString()}`);
-      const isFiltered = !!(contentState.q || contentState.tab !== 'home' || contentState.version);
+      contentState.progressMap = {};
+      (data.continue_watching || []).forEach((cw) => { contentState.progressMap[cw.anime_id] = cw; });
+
+      const allItems = (data.items || []).filter((it) => matchAnimeGenre(it, contentState.genre));
+      const isFiltered = !!(contentState.q || contentState.tab !== 'home' || contentState.version || contentState.genre);
       $('contentHomeSections')?.classList.toggle('hidden', isFiltered);
       $('contentFilteredGrid')?.classList.toggle('hidden', !isFiltered);
 
       if (isFiltered) {
         const grid = $('contentFilteredGrid');
         if (grid) {
-          grid.innerHTML = (data.items || []).length
-            ? data.items.map(renderCinemaCardHtml).join('')
-            : '<p class="muted" style="grid-column:1/-1;text-align:center;padding:32px;">لا توجد نتائج مطابقة حالياً — اضغط «+ إضافة أنمي» لإضافة أعمالك الخاصة.</p>';
+          grid.innerHTML = allItems.length
+            ? allItems.map(renderCinemaCardHtml).join('')
+            : '<p class="muted" style="grid-column:1/-1;text-align:center;padding:32px;">لا توجد نتائج مطابقة لهذا التصنيف حالياً.</p>';
           grid.querySelectorAll('.cinema-card').forEach((el) => {
             el.onclick = () => openContentDetail(Number(el.dataset.animeId));
           });
@@ -8383,8 +8410,10 @@
         return;
       }
 
+      // Hero Carousel: Top 6 crisp featured slides (clean white editorial title + poster emblem, max 6 dots)
       const hero = $('contentHero');
-      const featList = (data.featured_list && data.featured_list.length) ? data.featured_list : (data.featured ? [data.featured] : []);
+      const rawFeat = (data.featured_list && data.featured_list.length) ? data.featured_list : (data.featured ? [data.featured] : []);
+      const featList = rawFeat.slice(0, 6);
       if (hero && featList.length) {
         let hIdx = 0;
         let sceneStep = 0;
@@ -8394,11 +8423,10 @@
         const renderHeroSlide = () => {
           const f = featList[hIdx % featList.length];
           const enName = f.title_en || f.title;
-          const logoCls = animeLogoClass(enName);
           const allFrames = [f.banner_url || f.poster_url, ...(f.scenes || [])].filter(Boolean);
           const curFrame = allFrames[sceneStep % Math.max(allFrames.length, 1)] || f.poster_url;
           const verText = [f.has_sub ? 'مترجم عربي' : '', f.has_dub ? 'مدبلج عربي' : ''].filter(Boolean).join(' • ');
-          const ctaLabel = f.episodes_count > 0 ? `ابدأ المشاهدة ح1` : 'شاهد الآن';
+          const ctaLabel = f.episodes_count > 0 ? 'ابدأ المشاهدة ح1' : 'شاهد الآن';
           const dotsHtml = featList.length > 1
             ? `<div class="cinema-hero-dots">${featList.map((_, i) => `<button type="button" class="cinema-hero-dot ${i === (hIdx % featList.length) ? 'active' : ''}" data-hdot="${i}"></button>`).join('')}</div>`
             : '';
@@ -8410,7 +8438,7 @@
             <div class="cinema-hero-content">
               <div class="cinema-hero-logo-box">
                 <img class="cinema-hero-poster-badge" src="${escapeHtml(f.poster_url)}" alt="${escapeHtml(enName)}" />
-                <h2 class="cinema-hero-title ${logoCls}" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
+                <h2 class="cinema-hero-title-clean" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
               </div>
               <div class="cinema-hero-meta-row">
                 <span class="cinema-age-badge">16+</span>
@@ -8463,7 +8491,6 @@
           };
         };
         renderHeroSlide();
-        // Smooth Crunchyroll crossfade transition between episode scenes every 3.5s
         window._cinemaSceneTimer = setInterval(() => {
           if (state.activeTab === 'content') {
             sceneStep += 1;
@@ -8490,51 +8517,51 @@
         }
       }
 
-      const animeRow = $('contentAnimeRow');
-      if (animeRow) {
-        animeRow.innerHTML = (data.anime || []).map(renderCinemaCardHtml).join('');
-        animeRow.querySelectorAll('.cinema-card').forEach((el) => {
+      // Organized Multi-Shelf Home Page (Crunchyroll / Netflix style)
+      const shelvesBox = $('contentShelvesContainer');
+      if (shelvesBox) {
+        const animeOnly = data.anime || [];
+        const moviesOnly = data.movies || [];
+        const shelves = [
+          { title: 'الأكثر تقييماً وشهرة', genre: '', items: [...animeOnly].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 12) },
+          { title: 'الأنميات المدبلجة بالعربية', ver: 'dub', items: animeOnly.filter((x) => x.has_dub) },
+          { title: 'أكشن وشونين', genre: 'shonen', items: animeOnly.filter((x) => matchAnimeGenre(x, 'shonen')) },
+          { title: 'فانتازيا وإيسيكاي', genre: 'fantasy', items: animeOnly.filter((x) => matchAnimeGenre(x, 'fantasy')) },
+          { title: 'غموض، إثارة وخيال علمي', genre: 'mystery', items: animeOnly.filter((x) => matchAnimeGenre(x, 'mystery') || matchAnimeGenre(x, 'scifi')) },
+          { title: 'كوميديا ومغامرات', genre: 'comedy', items: animeOnly.filter((x) => matchAnimeGenre(x, 'comedy')) },
+          { title: 'أفلام الأنمي', tab: 'movie', items: moviesOnly },
+        ].filter((s) => s.items && s.items.length > 0);
+
+        shelvesBox.innerHTML = shelves.map((s, idx) => `
+          <div class="cinema-sec-head">
+            <h3>${escapeHtml(s.title)}</h3>
+            <button type="button" class="cinema-see-all" data-shelf-idx="${idx}">عرض الكل ‹</button>
+          </div>
+          <div class="cinema-rail">${s.items.map(renderCinemaCardHtml).join('')}</div>
+        `).join('');
+
+        shelvesBox.querySelectorAll('.cinema-card').forEach((el) => {
           el.onclick = () => openContentDetail(Number(el.dataset.animeId));
         });
-      }
-
-      const moviesRow = $('contentMoviesRow');
-      if (moviesRow) {
-        const mvList = data.movies || [];
-        const mvHead = moviesRow.previousElementSibling;
-        moviesRow.classList.toggle('hidden', !mvList.length);
-        if (mvHead && mvHead.classList.contains('cinema-sec-head')) {
-          mvHead.classList.toggle('hidden', !mvList.length);
-        }
-        moviesRow.innerHTML = mvList.map(renderCinemaCardHtml).join('');
-        moviesRow.querySelectorAll('.cinema-card').forEach((el) => {
-          el.onclick = () => openContentDetail(Number(el.dataset.animeId));
-        });
-      }
-
-      const cwWrap = $('contentContinueWrap');
-      const cwRow = $('contentContinueRow');
-      if (cwWrap && cwRow) {
-        const cw = data.continue_watching || [];
-        cwWrap.classList.toggle('hidden', !cw.length);
-        cwRow.innerHTML = cw.map((c) => {
-          const pct = c.duration_sec > 0 ? Math.min(100, Math.round((c.position_sec / c.duration_sec) * 100)) : 10;
-          const mins = Math.floor(c.position_sec / 60);
-          const secs = String(Math.floor(c.position_sec % 60)).padStart(2, '0');
-          return `
-            <div class="cinema-continue-card" data-cw-anime="${c.anime_id}" data-cw-ep="${c.episode_id}">
-              <div class="cinema-continue-thumb" style="background-image:url('${escapeHtml(c.banner_url || c.poster_url)}');"></div>
-              <div style="flex:1;min-width:0;">
-                <div style="font-weight:800;font-size:13.5px;color:#fff;">${escapeHtml(c.anime_title)}</div>
-                <div class="muted" style="font-size:12px;">${escapeHtml(c.ep_title)} • ${mins}:${secs}</div>
-                <div class="cinema-prog-bar"><div class="cinema-prog-fill" style="width:${pct}%;"></div></div>
-              </div>
-              <button type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">▶ متابعة</button>
-            </div>
-          `;
-        }).join('');
-        cwRow.querySelectorAll('.cinema-continue-card').forEach((el) => {
-          el.onclick = () => openContentDetail(Number(el.dataset.cwAnime), Number(el.dataset.cwEp));
+        shelvesBox.querySelectorAll('[data-shelf-idx]').forEach((btn) => {
+          btn.onclick = () => {
+            const sh = shelves[Number(btn.dataset.shelfIdx)];
+            if (!sh) return;
+            if (sh.ver) {
+              contentState.version = sh.ver;
+              document.querySelectorAll('.cinema-ver-pill').forEach((b) => b.classList.toggle('active', b.dataset.cver === sh.ver));
+            } else if (sh.genre) {
+              contentState.genre = sh.genre;
+              document.querySelectorAll('.cinema-genre-pill').forEach((b) => b.classList.toggle('active', b.dataset.cgenre === sh.genre));
+            } else if (sh.tab) {
+              contentState.tab = sh.tab;
+              document.querySelectorAll('.cinema-pill').forEach((b) => b.classList.toggle('active', b.dataset.ctab === sh.tab));
+            } else {
+              contentState.tab = 'anime';
+              document.querySelectorAll('.cinema-pill').forEach((b) => b.classList.toggle('active', b.dataset.ctab === 'anime'));
+            }
+            loadContentHub();
+          };
         });
       }
     } catch (err) {
@@ -8571,16 +8598,35 @@
 
       const renderDetail = () => {
         const filteredEps = activeVer === 'all' ? eps : eps.filter((e) => e.version_type === activeVer);
+        const isLocalBridgeEp = !!(currentEp && String(currentEp.video_url || '').startsWith('http://127.0.0.1:8765/stream/'));
+        const nativeOpenUrl = isLocalBridgeEp ? currentEp.video_url.replace('/stream/', '/open-native/') : '';
+        const resumeEp = data.progress ? eps.find((e) => e.id === data.progress.episode_id) : null;
+        const resumeBannerHtml = (resumeEp && data.progress.position_sec > 5)
+          ? `<div class="cinema-resume-banner">
+               <div style="font-size:13px;color:#e0f2fe;">
+                 <strong>أكمل المشاهدة من حيث توقفت:</strong> ${escapeHtml(resumeEp.title)} • ${Math.floor(data.progress.position_sec / 60)}:${String(Math.floor(data.progress.position_sec % 60)).padStart(2, '0')}
+               </div>
+               <button id="cinemaResumeNowBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">▶ متابعة</button>
+             </div>`
+          : '';
         const playerHtml = currentEp
           ? `
+            ${resumeBannerHtml}
             <div class="cinema-player-wrap">
               <video id="cinemaVideoPlayer" controls playsinline preload="metadata" src="${escapeHtml(mediaFullUrl(currentEp.video_url))}"></video>
+              <div id="cinemaCodecWarn" class="cinema-codec-warn hidden">
+                <span>هذا الفيديو بترميز HEVC/H.265 (صوت بدون صورة في المتصفح) — شغّله بالمشغّل الأصلي بجودة HD كاملة:</span>
+                <button id="cinemaOpenNativeWarnBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">▶ تشغيل بالمشغّل الأصلي</button>
+              </div>
               <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(15,23,42,0.95);gap:8px;flex-wrap:wrap;">
                 <div>
                   <strong style="color:#fff;font-size:14px;">الموسم ${currentEp.season_num} • ${escapeHtml(currentEp.title)}</strong>
                   <span class="${currentEp.version_type === 'dub' ? 'cinema-tag-dub' : 'cinema-tag-sub'}" style="margin-inline-start:6px;">${currentEp.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}</span>
                 </div>
-                ${currentEp.downloadable ? `<button id="cinemaDownloadEpBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">⬇ تنزيل الحلقة</button>` : ''}
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  ${isLocalBridgeEp ? `<button id="cinemaOpenNativeBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">▶ المشغّل الأصلي</button>` : ''}
+                  ${currentEp.downloadable ? `<button id="cinemaDownloadEpBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">⬇ تنزيل الحلقة</button>` : ''}
+                </div>
               </div>
             </div>
           `
@@ -8644,12 +8690,31 @@
         });
 
         const vid = $('cinemaVideoPlayer');
+        const launchNative = () => {
+          if (!nativeOpenUrl) return;
+          fetch(nativeOpenUrl).then(() => showToast('تم فتح الحلقة بالمشغّل الأصلي HD ✓')).catch(() => showToast('تأكد من تشغيل الجسر المحلي على اللابتوب'));
+        };
+        if ($('cinemaOpenNativeBtn')) $('cinemaOpenNativeBtn').onclick = launchNative;
+        if ($('cinemaOpenNativeWarnBtn')) $('cinemaOpenNativeWarnBtn').onclick = launchNative;
+        if ($('cinemaResumeNowBtn') && resumeEp) {
+          $('cinemaResumeNowBtn').onclick = () => {
+            if (currentEp && currentEp.id === resumeEp.id && vid) {
+              try { vid.currentTime = data.progress.position_sec; vid.play().catch(() => {}); } catch {}
+            } else {
+              currentEp = resumeEp;
+              renderDetail();
+            }
+          };
+        }
         if (vid && currentEp) {
-          if (data.progress && data.progress.episode_id === currentEp.id && data.progress.position_sec > 3) {
-            vid.addEventListener('loadedmetadata', () => {
+          vid.addEventListener('loadedmetadata', () => {
+            if (data.progress && data.progress.episode_id === currentEp.id && data.progress.position_sec > 3) {
               try { vid.currentTime = data.progress.position_sec; } catch {}
-            }, { once: true });
-          }
+            }
+            if ((vid.videoWidth || 0) === 0 && isLocalBridgeEp) {
+              $('cinemaCodecWarn')?.classList.remove('hidden');
+            }
+          }, { once: true });
           let lastSaved = 0;
           vid.ontimeupdate = () => {
             const nowSec = Math.floor(vid.currentTime || 0);

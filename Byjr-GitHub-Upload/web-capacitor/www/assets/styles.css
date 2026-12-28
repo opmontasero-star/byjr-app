@@ -4734,3 +4734,77 @@ body.light .attach-opt:hover {
 .cinema-scene-card:hover img {
   transform: scale(1.05);
 }
+.cinema-genre-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  scrollbar-width: none;
+}
+.cinema-genre-pills::-webkit-scrollbar { display: none; }
+.cinema-genre-pill {
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.55);
+  color: #94a3b8;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+  transition: all 0.16s ease;
+}
+.cinema-genre-pill.active,
+.cinema-genre-pill:hover {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.cinema-hero-title-clean {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 28px;
+  font-weight: 900;
+  color: #ffffff !important;
+  letter-spacing: 0.4px;
+  margin: 0;
+  line-height: 1.15;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.9);
+}
+.cinema-card-prog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.65);
+}
+.cinema-card-prog-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0ea5ff, #38bdf8);
+}
+.cinema-resume-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(14, 165, 255, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  margin-bottom: 12px;
+}
+.cinema-codec-warn {
+  padding: 12px 14px;
+  background: rgba(245, 158, 11, 0.16);
+  border-top: 1px solid rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}

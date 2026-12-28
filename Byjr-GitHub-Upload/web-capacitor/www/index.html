@@ -7,7 +7,7 @@
   <title>Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-76" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-78" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -655,7 +655,7 @@
 
           <div class="cinema-nav-pills">
             <button type="button" class="cinema-pill active" data-ctab="home">الرئيسية</button>
-            <button type="button" class="cinema-pill" data-ctab="anime">الأنمي</button>
+            <button type="button" class="cinema-pill" data-ctab="anime">كل الأنمي</button>
             <button type="button" class="cinema-pill" data-ctab="movie">الأفلام</button>
             <button type="button" class="cinema-pill" data-ctab="favorites">المفضلة</button>
             <span class="cinema-pill-sep"></span>
@@ -664,27 +664,20 @@
             <button type="button" class="cinema-ver-pill" data-cver="dub">مدبلج عربي</button>
           </div>
 
+          <div class="cinema-genre-pills">
+            <button type="button" class="cinema-genre-pill active" data-cgenre="">كل التصنيفات</button>
+            <button type="button" class="cinema-genre-pill" data-cgenre="shonen">شونين</button>
+            <button type="button" class="cinema-genre-pill" data-cgenre="isekai">إيسيكاي</button>
+            <button type="button" class="cinema-genre-pill" data-cgenre="fantasy">فانتازيا</button>
+            <button type="button" class="cinema-genre-pill" data-cgenre="action">أكشن</button>
+            <button type="button" class="cinema-genre-pill" data-cgenre="mystery">غموض وإثارة</button>
+            <button type="button" class="cinema-genre-pill" data-cgenre="comedy">كوميديا</button>
+            <button type="button" class="cinema-genre-pill" data-cgenre="scifi">خيال علمي</button>
+          </div>
+
           <div id="contentHomeSections">
             <div id="contentHero" class="cinema-hero"></div>
-
-            <div class="cinema-sec-head">
-              <h3>أشهر الأنميات</h3>
-              <button type="button" class="cinema-see-all" data-jump-ctab="anime">عرض الكل ‹</button>
-            </div>
-            <div id="contentAnimeRow" class="cinema-rail"></div>
-
-            <div class="cinema-sec-head">
-              <h3>أفلام الأنمي</h3>
-              <button type="button" class="cinema-see-all" data-jump-ctab="movie">عرض الكل ‹</button>
-            </div>
-            <div id="contentMoviesRow" class="cinema-rail"></div>
-
-            <div id="contentContinueWrap" class="hidden">
-              <div class="cinema-sec-head">
-                <h3>أكمل المشاهدة</h3>
-              </div>
-              <div id="contentContinueRow" class="cinema-continue-list"></div>
-            </div>
+            <div id="contentShelvesContainer"></div>
           </div>
 
           <div id="contentFilteredGrid" class="cinema-grid hidden"></div>
@@ -1258,6 +1251,6 @@
     <div id="contentDetailBody" class="cinema-detail-body"></div>
   </section>
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-76"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-78"></script>
 </body>
 </html>
