@@ -4208,20 +4208,32 @@ body.light .attach-opt:hover {
     left: 448px !important;
   }
 
-  /* Full-Width Cinema Mode on Laptop when "المحتوى" tab is active */
+  /* Full-Width Cinema & X Social Mode on Laptop when "المحتوى" or "المنشورات 𝕏" tab is active */
   body.content-cinema-mode .app-shell,
-  body.content-cinema-mode html[dir="ltr"] .app-shell {
+  body.content-cinema-mode html[dir="ltr"] .app-shell,
+  body.x-fullscreen-mode .app-shell,
+  body.x-fullscreen-mode html[dir="ltr"] .app-shell {
     left: 78px !important;
     right: 0 !important;
     width: auto !important;
     max-width: none !important;
   }
-  body.content-cinema-mode .desktop-welcome-pane {
+  body.content-cinema-mode .desktop-welcome-pane,
+  body.x-fullscreen-mode .desktop-welcome-pane {
     display: none !important;
   }
   body.content-cinema-mode #contentDetailView {
     left: 78px !important;
     right: 0 !important;
+  }
+  body.x-fullscreen-mode #xAccountProfileView {
+    left: 78px !important;
+    right: 0 !important;
+  }
+  body.x-fullscreen-mode #tabX {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 0 18px 40px;
   }
 }
 
@@ -5349,4 +5361,138 @@ body.light .attach-opt:hover {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+
+/* ==========================================================================
+   FLAGSHIP CLASSIC-LUXURY POLISH: 3-COL PROFILE GALLERY, CHAT FILTERS & X FULLSCREEN
+   ========================================================================== */
+.pm-media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pm-media-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b1730;
+  cursor: pointer;
+  border: 1px solid rgba(56, 189, 248, 0.14);
+}
+.pm-media-tile img,
+.pm-media-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.22s ease;
+}
+.pm-media-tile:hover img,
+.pm-media-tile:hover video {
+  transform: scale(1.05);
+}
+.pm-tile-badge {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.pm-file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(14, 30, 62, 0.75);
+  border: 1px solid rgba(56, 189, 248, 0.14);
+}
+.pm-file-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(14, 165, 255, 0.16);
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pm-file-title {
+  color: #f8fafc;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pm-file-date {
+  color: #64748b;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+/* Quick Chat Filter Chips */
+.chats-quick-filters {
+  display: flex;
+  gap: 6px;
+  padding: 4px 12px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chats-quick-filters::-webkit-scrollbar {
+  display: none;
+}
+.cqf-pill {
+  flex-shrink: 0;
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  background: rgba(12, 26, 54, 0.8);
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.cqf-pill:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+.cqf-pill.active {
+  background: linear-gradient(135deg, #0ea5ff, #2563eb);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(14, 165, 255, 0.32);
+}
+
+/* Classic Luxury Polish across Chat Rows, X Feed Cards & Cinema Hub */
+.chat-item {
+  border-radius: 14px !important;
+  margin: 2px 8px !important;
+  transition: background 0.16s ease, transform 0.14s ease !important;
+}
+.chat-item:hover {
+  background: rgba(14, 165, 255, 0.1) !important;
+}
+body.x-fullscreen-mode .x-post-card {
+  border-radius: 18px !important;
+  background: rgba(10, 22, 46, 0.92) !important;
+  border: 1px solid rgba(56, 189, 248, 0.14) !important;
+  margin-bottom: 12px !important;
+  padding: 16px 18px !important;
+  transition: border-color 0.18s ease, transform 0.16s ease;
+}
+body.x-fullscreen-mode .x-post-card:hover {
+  border-color: rgba(56, 189, 248, 0.34) !important;
+}
+body.content-cinema-mode .cinema-shell {
+  max-width: 1320px;
 }

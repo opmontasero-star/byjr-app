@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-91';
+  const CLIENT_BUILD = '20261227-92';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1545,7 +1545,8 @@
       return;
     }
     document.body.classList.toggle('content-cinema-mode', tab === 'content');
-    if (window.innerWidth < 900 || tab === 'content') {
+    document.body.classList.toggle('x-fullscreen-mode', tab === 'x');
+    if (window.innerWidth < 900 || tab === 'content' || tab === 'x') {
       closeAllRoomViews('');
     }
     state.activeTab = tab;
@@ -1757,17 +1758,22 @@
   function renderConversations() {
     const q = ($('chatsSearchInput').value || '').trim().toLowerCase();
     const list = $('chatsList');
+    const chatFilter = state.chatQuickFilter || 'all';
     const bannerCnt = $('chatsBannerCount');
     if (bannerCnt) {
       const totalUnread = state.conversations.reduce((acc, c) => acc + (c.unread_count || 0), 0);
       bannerCnt.textContent = String(totalUnread > 0 ? totalUnread : state.conversations.length);
     }
     const filtered = state.conversations
-      .filter(
-        (c) =>
+      .filter((c) => {
+        if (chatFilter === 'unread' && !(Number(c.unread_count || 0) > 0)) return false;
+        if (chatFilter === 'groups' && c.type !== 'group') return false;
+        if (chatFilter === 'verified' && !(c.is_verified || c.verified_badge)) return false;
+        return (
           (c.title || '').toLowerCase().includes(q) ||
           (c.subtitle || '').toLowerCase().includes(q)
-      )
+        );
+      })
       .sort((a, b) => {
         if (!!a.is_pinned !== !!b.is_pinned) return a.is_pinned ? -1 : 1;
         const ta = (a.last_message && a.last_message.created_at) || a.updated_at || '';
@@ -2019,6 +2025,13 @@
   }
 
   function setupChatsActions() {
+    document.querySelectorAll('.cqf-pill').forEach((btn) => {
+      btn.onclick = () => {
+        state.chatQuickFilter = btn.dataset.cqf || 'all';
+        document.querySelectorAll('.cqf-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        renderConversations();
+      };
+    });
     $('chatsSearchInput').oninput = () => {
       renderConversations();
       clearTimeout(globalSearchTimer);
@@ -4708,12 +4721,15 @@
 
       const oldE2eeBox = document.getElementById('pmE2eeSafetyBox');
       if (oldE2eeBox) oldE2eeBox.remove();
-      pmContext.items = (state.messages || []).map((m) => ({
-        type: m.msg_type === 'voice' ? 'audio' : m.msg_type,
-        title: m.content || (m.msg_type === 'voice' ? 'رسالة صوتية' : m.msg_type),
-        url: m.media_url,
-        created_at: m.created_at,
-      }));
+      // Profile Shared Media: STRICTLY photos, videos, audio & files ONLY (never plain text chat messages!)
+      pmContext.items = (state.messages || [])
+        .filter((m) => !!m.media_url && ['image', 'video', 'audio', 'voice', 'file'].includes(String(m.msg_type || '').toLowerCase()))
+        .map((m) => ({
+          type: m.msg_type === 'voice' ? 'audio' : String(m.msg_type || 'file').toLowerCase(),
+          title: m.content || (m.msg_type === 'voice' ? 'رسالة صوتية' : m.msg_type === 'image' ? 'صورة' : m.msg_type === 'video' ? 'فيديو' : 'ملف'),
+          url: m.media_url,
+          created_at: m.created_at,
+        }));
     } else {
       $('profileMediaHeaderTitle').textContent = 'معلومات القناة';
       renderAvatar($('pmAvatar'), { name: '📢', color: targetObj.avatar_color, url: targetObj.avatar_url });
@@ -4740,12 +4756,14 @@
           infoCard.classList.add('hidden');
         }
       }
-      pmContext.items = (state.channelPosts || []).map((p) => ({
-        type: p.post_type,
-        title: p.title || p.content || 'منشور',
-        url: p.media_url,
-        created_at: p.created_at,
-      }));
+      pmContext.items = (state.channelPosts || [])
+        .filter((p) => !!p.media_url && ['image', 'video', 'audio', 'file'].includes(String(p.post_type || '').toLowerCase()))
+        .map((p) => ({
+          type: String(p.post_type || 'file').toLowerCase(),
+          title: p.title || p.content || 'ملف',
+          url: p.media_url,
+          created_at: p.created_at,
+        }));
     }
     renderProfileMediaItems();
   }
@@ -4754,35 +4772,68 @@
     const q = ($('pmSearchInput').value || '').trim().toLowerCase();
     const list = $('pmItemsList');
     const filtered = pmContext.items.filter((it) => {
-      const matchFilter = pmContext.filter === 'all' || it.type === pmContext.filter;
+      if (!it.url) return false;
+      const matchFilter =
+        pmContext.filter === 'all' ||
+        (pmContext.filter === 'audio' ? (it.type === 'audio' || it.type === 'file') : it.type === pmContext.filter);
       const matchQuery = !q || (it.title || '').toLowerCase().includes(q);
       return matchFilter && matchQuery;
     });
     list.innerHTML = '';
     if (!filtered.length) {
-      list.innerHTML = '<div class="empty-state"><p>لا توجد ملفات أو نتائج مطابقة</p></div>';
+      list.innerHTML = '<div class="empty-state" style="padding:28px 12px;"><p style="margin:0;color:#64748b;">لا توجد صور أو فيديوهات أو ملفات مشتركة بعد</p></div>';
       return;
     }
-    filtered.slice(0, 60).forEach((it) => {
-      const card = document.createElement('div');
-      card.className = 'channel-post-card';
-      let body = '';
-      if (it.type === 'audio' && it.url) {
-        const fullAudioUrl = mediaFullUrl(it.url);
-        body = `<div class="audio-track-title" style="margin-bottom:6px;">🎵 ${escapeHtml(it.title)}</div><button type="button" class="track-play-btn" data-track-url="${escapeHtml(fullAudioUrl)}" data-track-title="${escapeHtml(it.title)}">▶ تشغيل</button>`;
-      } else if (it.type === 'image' && it.url) {
+    const visualItems = filtered.filter((x) => x.type === 'image' || x.type === 'video');
+    const otherItems = filtered.filter((x) => x.type !== 'image' && x.type !== 'video');
+
+    if (visualItems.length) {
+      const grid = document.createElement('div');
+      grid.className = 'pm-media-grid';
+      visualItems.slice(0, 60).forEach((it) => {
         const full = mediaFullUrl(it.url);
-        body = `<img src="${full}" class="msg-media-img" onclick="window.__openLightbox('${full}')" /><div>${escapeHtml(it.title)}</div>`;
-      } else if (it.type === 'video' && it.url) {
-        body = `<video src="${mediaFullUrl(it.url)}" class="msg-media-video" controls playsinline></video><div>${escapeHtml(it.title)}</div>`;
-      } else {
-        body = `<div>${escapeHtml(it.title)}</div>`;
-      }
-      card.innerHTML = `${body}<div class="msg-time" style="margin-top:4px;">${formatDateTime(it.created_at)}</div>`;
-      card.querySelectorAll('.track-play-btn').forEach((pb) => {
-        pb.onclick = () => window.__playGlobalAudio(pb.dataset.trackUrl, pb.dataset.trackTitle);
+        const tile = document.createElement('div');
+        tile.className = 'pm-media-tile';
+        if (it.type === 'image') {
+          tile.innerHTML = `<img src="${escapeHtml(full)}" loading="lazy" alt="media" />`;
+          tile.onclick = () => window.__openLightbox && window.__openLightbox(full);
+        } else {
+          tile.innerHTML = `<video src="${escapeHtml(full)}" muted playsinline preload="metadata"></video><span class="pm-tile-badge">▶ فيديو</span>`;
+          tile.onclick = () => openModal(it.title || 'فيديو', `<video src="${escapeHtml(full)}" controls autoplay playsinline style="width:100%;border-radius:12px;max-height:70vh;"></video>`);
+        }
+        grid.appendChild(tile);
       });
-      list.appendChild(card);
+      list.appendChild(grid);
+    }
+
+    otherItems.slice(0, 40).forEach((it) => {
+      const full = mediaFullUrl(it.url);
+      const row = document.createElement('div');
+      row.className = 'pm-file-row';
+      if (it.type === 'audio') {
+        row.innerHTML = `
+          <div class="pm-file-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+          <div style="flex:1;min-width:0;">
+            <div class="pm-file-title">${escapeHtml(it.title)}</div>
+            <div class="pm-file-date">${formatDateTime(it.created_at)}</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm track-play-btn" style="border-radius:999px;" data-track-url="${escapeHtml(full)}" data-track-title="${escapeHtml(it.title)}">▶ تشغيل</button>
+        `;
+        row.querySelector('.track-play-btn').onclick = (ev) => {
+          const b = ev.currentTarget;
+          window.__playGlobalAudio(b.dataset.trackUrl, b.dataset.trackTitle);
+        };
+      } else {
+        row.innerHTML = `
+          <div class="pm-file-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+          <div style="flex:1;min-width:0;">
+            <div class="pm-file-title">${escapeHtml(it.title)}</div>
+            <div class="pm-file-date">${formatDateTime(it.created_at)}</div>
+          </div>
+          <a href="${escapeHtml(full)}" target="_blank" download class="btn btn-secondary btn-sm" style="border-radius:999px;text-decoration:none;">⬇ تنزيل</a>
+        `;
+      }
+      list.appendChild(row);
     });
   }
 

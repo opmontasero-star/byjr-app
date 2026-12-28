@@ -7,7 +7,7 @@
   <title>Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-91" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-92" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -223,6 +223,13 @@
             <span class="story-name">إضافة قصة</span>
           </button>
           <div id="storiesList" class="stories-list"></div>
+        </div>
+        <!-- Quick Chat Filter Chips (All / Unread / Groups / Verified) -->
+        <div id="chatsQuickFilterBar" class="chats-quick-filters">
+          <button type="button" class="cqf-pill active" data-cqf="all">الكل</button>
+          <button type="button" class="cqf-pill" data-cqf="unread">غير مقروء</button>
+          <button type="button" class="cqf-pill" data-cqf="groups">المجموعات</button>
+          <button type="button" class="cqf-pill" data-cqf="verified">الموثقين</button>
         </div>
         <!-- Nearby Offline Mesh runs silently in background (no visible box) -->
         <div id="nearbyBox" class="nearby-box hidden" style="display:none !important;">
@@ -1170,7 +1177,7 @@
             <button class="pm-ftab active" type="button" data-pm-filter="all">الكل</button>
             <button class="pm-ftab" type="button" data-pm-filter="image">صور</button>
             <button class="pm-ftab" type="button" data-pm-filter="video">فيديو</button>
-            <button class="pm-ftab" type="button" data-pm-filter="audio">صوتيات</button>
+            <button class="pm-ftab" type="button" data-pm-filter="audio">ملفات وصوتيات</button>
           </div>
           <div id="pmItemsList" class="pm-items-list"></div>
         </div>
@@ -1259,6 +1266,6 @@
     <div id="contentDetailBody" class="cinema-detail-body"></div>
   </section>
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-91"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-92"></script>
 </body>
 </html>
