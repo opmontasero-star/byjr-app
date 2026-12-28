@@ -7,7 +7,7 @@
   <title>Byjr</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-45" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-46" />
   <script>
     try {
       var _hasTok = !!localStorage.getItem('pager_token');
@@ -642,6 +642,41 @@
   </div>
 
   <!-- ========================================================= -->
+  <!-- BYJR X ACCOUNT PROFILE VIEW (Full X-Style Publisher Page) -->
+  <!-- ========================================================= -->
+  <section id="xAccountProfileView" class="fullscreen-view hidden" style="z-index:560 !important;">
+    <header class="chat-room-header">
+      <button id="xProfBackBtn" class="icon-btn" title="رجوع">➜</button>
+      <div style="flex:1;min-width:0;">
+        <h3 id="xProfTopTitle" style="margin:0;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">...</h3>
+        <span id="xProfTopSub" style="font-size:11.5px;color:var(--muted);">0 منشور</span>
+      </div>
+    </header>
+    <div id="xProfScroll" style="flex:1;overflow-y:auto;">
+      <div class="x-prof-banner"></div>
+      <div class="x-prof-head">
+        <div class="x-prof-av-row">
+          <div id="xProfAvatar" class="avatar avatar-lg x-prof-avatar"></div>
+          <button id="xProfFollowBtn" type="button" class="x-follow-btn hidden" style="padding:7px 20px;font-size:13px;">متابعة</button>
+        </div>
+        <div id="xProfName" style="font-size:19px;font-weight:900;margin-top:8px;">...</div>
+        <div id="xProfHandle" style="font-size:13px;color:var(--muted);direction:ltr;text-align:right;">@...</div>
+        <div id="xProfBio" style="font-size:13.5px;line-height:1.6;margin-top:8px;color:var(--text);"></div>
+        <div class="x-prof-stats">
+          <span><strong id="xProfPostsCnt">0</strong> منشور</span>
+          <span><strong id="xProfFollowersCnt">0</strong> متابِع</span>
+          <span id="xProfFollowingWrap"><strong id="xProfFollowingCnt">0</strong> يتابع</span>
+        </div>
+      </div>
+      <div class="x-prof-tabs">
+        <button type="button" class="x-prof-tab active" data-xptab="posts">📝 المنشورات</button>
+        <button type="button" class="x-prof-tab" data-xptab="media">🎬 الوسائط</button>
+      </div>
+      <div id="xProfPostsList" class="x-feed-list"></div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
   <!-- FULLSCREEN CHAT ROOM VIEW -->
   <!-- ========================================================= -->
   <section id="chatRoomView" class="fullscreen-view hidden">
@@ -1054,6 +1089,6 @@
     <div id="storyViewsFooter" class="story-views-footer hidden"></div>
   </div>
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-45"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-46"></script>
 </body>
 </html>

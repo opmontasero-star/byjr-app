@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-45';
+  const CLIENT_BUILD = '20261227-46';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1349,7 +1349,7 @@
   }
 
   function closeAllRoomViews(exceptId = '') {
-    ['chatRoomView', 'channelRoomView', 'dialerView', 'profileMediaView'].forEach((id) => {
+    ['chatRoomView', 'channelRoomView', 'dialerView', 'profileMediaView', 'xAccountProfileView'].forEach((id) => {
       if (id === exceptId) return;
       const el = $(id);
       if (el) el.classList.add('hidden');
@@ -7513,18 +7513,15 @@
         url: a.avatar_url || '',
       });
 
-      // Filter by author when tapping avatar/name (for Byjr users)
-      if (!a.is_external && a.id > 0) {
-        const openAuthor = () => {
-          xState.authorId = a.id;
-          xState.authorLabel = a.display_name;
-          xState.hashtag = '';
-          updateXFilterBar();
-          loadXFeed(true);
-        };
-        card.querySelector('.x-av-slot').onclick = openAuthor;
-        card.querySelector('.x-card-name').onclick = openAuthor;
-      }
+      // Open full X-Style Account Profile when tapping avatar, name, or @handle of ANY publisher!
+      const openAuthorProfile = (e) => {
+        if (e) e.stopPropagation();
+        openXAccountProfile(a);
+      };
+      card.querySelector('.x-av-slot').onclick = openAuthorProfile;
+      card.querySelector('.x-card-name').onclick = openAuthorProfile;
+      const hEl = card.querySelector('.x-card-handle');
+      if (hEl) { hEl.style.cursor = 'pointer'; hEl.onclick = openAuthorProfile; }
 
       // Hashtag click filter
       card.querySelectorAll('.x-hashtag').forEach((tagEl) => {
@@ -7650,6 +7647,141 @@
 
       list.appendChild(card);
     });
+  }
+
+  let _xProfCurrent = null;
+  async function openXAccountProfile(author, mediaOnly = false) {
+    if (!author) return;
+    _xProfCurrent = author;
+    const view = $('xAccountProfileView');
+    if (!view) return;
+    view.classList.remove('hidden');
+    if ($('xProfBackBtn')) $('xProfBackBtn').onclick = () => view.classList.add('hidden');
+
+    document.querySelectorAll('.x-prof-tab').forEach((tb) => {
+      tb.classList.toggle('active', (tb.dataset.xptab === 'media') === !!mediaOnly);
+      tb.onclick = () => openXAccountProfile(_xProfCurrent, tb.dataset.xptab === 'media');
+    });
+
+    const listEl = $('xProfPostsList');
+    if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:28px;color:var(--muted);">⏳ جاري فتح صفحة الحساب...</div>';
+
+    try {
+      const qs = new URLSearchParams({
+        user_id: String(!author.is_external && author.id > 0 ? author.id : 0),
+        handle: author.handle || '',
+        name: author.display_name || '',
+        media_only: mediaOnly ? '1' : '0',
+      });
+      const res = await api(`/api/x/profile?${qs.toString()}`);
+      const p = res.profile || author;
+      $('xProfTopTitle').innerHTML = escapeHtml(p.display_name || '') + verifiedBadgeHtml(p.is_verified, p.verified_badge);
+      $('xProfTopSub').textContent = `${p.posts_count || 0} منشور`;
+      renderAvatar($('xProfAvatar'), { name: p.display_name || 'X', color: p.avatar_color || '#06b6d4', url: p.avatar_url || '' });
+      $('xProfName').innerHTML = escapeHtml(p.display_name || '') + verifiedBadgeHtml(p.is_verified, p.verified_badge);
+      $('xProfHandle').textContent = p.handle || '';
+      $('xProfBio').textContent = p.bio || '';
+      $('xProfPostsCnt').textContent = String(p.posts_count || 0);
+      $('xProfFollowersCnt').textContent = String(p.followers_count || 0);
+      $('xProfFollowingCnt').textContent = String(p.following_count || 0);
+      if ($('xProfFollowingWrap')) $('xProfFollowingWrap').classList.toggle('hidden', !!p.is_external);
+
+      const fBtn = $('xProfFollowBtn');
+      const canFollow = state.user && !p.is_external && p.id > 0 && p.id !== state.user.id;
+      if (fBtn) {
+        fBtn.classList.toggle('hidden', !canFollow);
+        if (canFollow) {
+          fBtn.classList.toggle('following', !!p.is_following);
+          fBtn.textContent = p.is_following ? 'متابَع ✓' : 'متابعة';
+          fBtn.onclick = async () => {
+            try {
+              const r = await api(`/api/x/follow/${p.id}`, { method: 'POST' });
+              p.is_following = r.following;
+              fBtn.classList.toggle('following', r.following);
+              fBtn.textContent = r.following ? 'متابَع ✓' : 'متابعة';
+              $('xProfFollowersCnt').textContent = String(r.followers_count || 0);
+              showToast(r.following ? `أصبحت تتابع ${p.display_name} ✓` : `تم إلغاء متابعة ${p.display_name}`);
+            } catch (err) { showToast(err.message); }
+          };
+        }
+      }
+
+      const posts = res.posts || [];
+      if (!posts.length) {
+        listEl.innerHTML = `<div style="text-align:center;padding:34px;color:var(--muted);">${mediaOnly ? 'لا توجد صور أو فيديوهات لهذا الحساب' : 'لا توجد منشورات بعد'}</div>`;
+        return;
+      }
+      listEl.innerHTML = '';
+      posts.forEach((post) => {
+        const a = post.author || p;
+        const mUrl = post.media_url ? (post.media_url.startsWith('http') ? post.media_url : `${apiBase()}${post.media_url}`) : '';
+        const card = document.createElement('article');
+        card.className = 'x-card';
+        card.innerHTML = `
+          <div class="x-card-head">
+            <div class="avatar sm x-av-slot"></div>
+            <div class="x-card-meta">
+              <div class="x-card-name-row">
+                <span class="x-card-name">${escapeHtml(a.display_name || '')}</span>
+                ${verifiedBadgeHtml(a.is_verified, a.verified_badge)}
+                <span class="x-card-time">· ${formatXRelativeTime(post.created_at)}</span>
+              </div>
+            </div>
+          </div>
+          ${post.content ? `<div class="x-card-body">${formatXContent(post.content)}</div>` : ''}
+          ${mUrl ? `
+            <div class="x-card-media" style="${post.media_type === 'audio' ? 'background:rgba(6,182,212,0.1);padding:10px;' : ''}">
+              ${post.media_type === 'video'
+                ? `<div class="ch-video-poster x-vid-poster" data-play-vid-src="${escapeHtml(mUrl)}" style="min-height:185px;"><div class="ch-video-play-circle">▶</div><div style="font-weight:700;font-size:12.5px;color:#e0f2fe;">اضغط لتشغيل الفيديو</div></div>`
+                : post.media_type === 'audio'
+                ? `<audio src="${escapeHtml(mUrl)}" controls preload="none" style="width:100%;"></audio>`
+                : `<img src="${escapeHtml(mUrl)}" loading="lazy" alt="" />`}
+            </div>
+          ` : ''}
+          <div class="x-actions">
+            <button type="button" class="x-action-btn x-reply-btn">💬 <span>${post.replies_count || 0}</span></button>
+            <button type="button" class="x-action-btn x-repost-btn ${post.reposted_by_me ? 'reposted' : ''}">🔁 <span>${post.reposts_count || 0}</span></button>
+            <button type="button" class="x-action-btn x-like-btn ${post.liked_by_me ? 'liked' : ''}">${post.liked_by_me ? '❤️' : '🤍'} <span>${post.likes_count || 0}</span></button>
+            <span class="x-action-btn" style="cursor:default;">👁️ <span>${post.views_count || 1}</span></span>
+          </div>
+        `;
+        renderAvatar(card.querySelector('.x-av-slot'), { name: a.display_name || 'X', color: a.avatar_color || '#06b6d4', url: a.avatar_url || '' });
+        const vp = card.querySelector('.x-vid-poster');
+        if (vp) {
+          vp.onclick = (e) => {
+            e.stopPropagation();
+            const vEl = document.createElement('video');
+            vEl.src = vp.dataset.playVidSrc;
+            vEl.controls = true; vEl.playsInline = true; vEl.autoplay = true;
+            vEl.style.width = '100%'; vEl.style.maxHeight = '360px';
+            vp.replaceWith(vEl);
+            vEl.play().catch(() => {});
+          };
+        }
+        const im = card.querySelector('.x-card-media img');
+        if (im) im.onclick = () => openModal(a.display_name || 'HD', `<div style="text-align:center;"><img src="${escapeHtml(mUrl)}" style="max-width:100%;max-height:75vh;border-radius:12px;" /></div>`);
+        card.querySelector('.x-reply-btn').onclick = () => openXRepliesModal(post);
+        const lb = card.querySelector('.x-like-btn');
+        lb.onclick = async () => {
+          try {
+            const r = await api(`/api/x/posts/${post.id}/like`, { method: 'POST' });
+            lb.classList.toggle('liked', r.liked);
+            lb.innerHTML = `${r.liked ? '❤️' : '🤍'} <span>${r.likes_count}</span>`;
+          } catch {}
+        };
+        const rpb = card.querySelector('.x-repost-btn');
+        rpb.onclick = async () => {
+          try {
+            const r = await api(`/api/x/posts/${post.id}/repost`, { method: 'POST' });
+            rpb.classList.toggle('reposted', r.reposted);
+            rpb.innerHTML = `🔁 <span>${r.reposts_count}</span>`;
+          } catch {}
+        };
+        listEl.appendChild(card);
+      });
+    } catch (err) {
+      if (listEl) listEl.innerHTML = `<div style="text-align:center;padding:28px;color:#f87171;">${escapeHtml(err.message || 'تعذّر فتح الحساب')}</div>`;
+    }
   }
 
   async function openXRepliesModal(post) {

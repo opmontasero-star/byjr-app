@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-45"
+APP_BUILD = "20261227-46"
 
 
 @app.get("/api/health")
@@ -4966,6 +4966,105 @@ def get_x_replies(post_id: int, user: sqlite3.Row = Depends(current_user)):
     try:
         rows = conn.execute("SELECT * FROM x_posts WHERE reply_to_id = ? ORDER BY created_at ASC, id ASC LIMIT 100", (post_id,)).fetchall()
         return {"replies": [_serialize_x_post(conn, r, user["id"], include_repost=False) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/api/x/profile")
+def get_x_account_profile(
+    user_id: int = 0,
+    handle: str = "",
+    name: str = "",
+    media_only: int = 0,
+    user: sqlite3.Row = Depends(current_user),
+):
+    _require_verified_for_x(user)
+    conn = get_conn()
+    try:
+        if user_id > 0:
+            u = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            if not u:
+                raise HTTPException(status_code=404, detail="الحساب غير موجود")
+            followers_cnt = conn.execute("SELECT COUNT(*) AS c FROM x_follows WHERE following_id = ?", (user_id,)).fetchone()["c"]
+            following_cnt = conn.execute("SELECT COUNT(*) AS c FROM x_follows WHERE follower_id = ?", (user_id,)).fetchone()["c"]
+            posts_cnt = conn.execute("SELECT COUNT(*) AS c FROM x_posts WHERE author_id = ? AND reply_to_id IS NULL", (user_id,)).fetchone()["c"]
+            is_following = bool(
+                conn.execute("SELECT 1 FROM x_follows WHERE follower_id = ? AND following_id = ?", (user["id"], user_id)).fetchone()
+            ) if user["id"] != user_id else False
+            profile = {
+                "id": u["id"],
+                "display_name": u["display_name"],
+                "handle": f"@{u['username']}" if (u["username"] or "").strip() else f"@{u['pager_number']}",
+                "bio": u["bio"] or "عضو في منصة Byjr 𝕏",
+                "avatar_url": u["avatar_url"] or "",
+                "avatar_color": u["avatar_color"] or "#06b6d4",
+                "is_verified": bool(u["is_verified"]),
+                "verified_badge": u["verified_badge"] or ("blue" if u["is_verified"] else ""),
+                "is_external": False,
+                "followers_count": followers_cnt,
+                "following_count": following_cnt,
+                "posts_count": posts_cnt,
+                "is_following": is_following,
+            }
+            if media_only:
+                rows = conn.execute(
+                    "SELECT * FROM x_posts WHERE author_id = ? AND reply_to_id IS NULL AND media_url != '' ORDER BY created_at DESC, id DESC LIMIT 45",
+                    (user_id,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM x_posts WHERE author_id = ? AND reply_to_id IS NULL ORDER BY created_at DESC, id DESC LIMIT 45",
+                    (user_id,),
+                ).fetchall()
+        else:
+            h_clean = handle.strip()
+            n_clean = name.strip()
+            where_cond = "author_id = 0 AND reply_to_id IS NULL"
+            q_params: list = []
+            if h_clean:
+                where_cond += " AND ext_author_handle = ?"
+                q_params.append(h_clean)
+            elif n_clean:
+                where_cond += " AND ext_author_name = ?"
+                q_params.append(n_clean)
+            else:
+                raise HTTPException(status_code=400, detail="يرجى تحديد الحساب")
+
+            posts_cnt = conn.execute(f"SELECT COUNT(*) AS c FROM x_posts WHERE {where_cond}", tuple(q_params)).fetchone()["c"]
+            sample = conn.execute(f"SELECT * FROM x_posts WHERE {where_cond} ORDER BY created_at DESC, id DESC LIMIT 1", tuple(q_params)).fetchone()
+            if not sample:
+                raise HTTPException(status_code=404, detail="لا توجد منشورات لهذا الحساب")
+
+            ser_sample = _serialize_x_post(conn, sample, user["id"], include_repost=False)
+            sa = ser_sample["author"]
+            profile = {
+                "id": 0,
+                "display_name": sa["display_name"],
+                "handle": sa["handle"],
+                "bio": f"حساب وقناة نشر تلقائي متزامنة 24/7 على منصة Byjr 𝕏",
+                "avatar_url": sa["avatar_url"],
+                "avatar_color": sa["avatar_color"],
+                "is_verified": True,
+                "verified_badge": "blue",
+                "is_external": True,
+                "followers_count": posts_cnt * 12 + 140,
+                "following_count": 0,
+                "posts_count": posts_cnt,
+                "is_following": False,
+            }
+            if media_only:
+                rows = conn.execute(
+                    f"SELECT * FROM x_posts WHERE {where_cond} AND media_url != '' ORDER BY created_at DESC, id DESC LIMIT 45",
+                    tuple(q_params),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    f"SELECT * FROM x_posts WHERE {where_cond} ORDER BY created_at DESC, id DESC LIMIT 45",
+                    tuple(q_params),
+                ).fetchall()
+
+        posts = [_serialize_x_post(conn, r, user["id"]) for r in rows]
+        return {"profile": profile, "posts": posts}
     finally:
         conn.close()
 
