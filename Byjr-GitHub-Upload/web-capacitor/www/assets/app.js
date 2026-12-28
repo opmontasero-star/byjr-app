@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-90';
+  const CLIENT_BUILD = '20261227-91';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -4635,13 +4635,79 @@
     document.querySelectorAll('[data-pm-filter]').forEach((b) => b.classList.toggle('active', b.dataset.pmFilter === 'all'));
 
     if (mode === 'chat') {
-      $('profileMediaHeaderTitle').textContent = 'الملف الشخصي والوسائط المشتركة';
+      $('profileMediaHeaderTitle').textContent = 'الملف الشخصي';
       renderAvatar($('pmAvatar'), { name: targetObj.title, color: targetObj.avatar_color, url: targetObj.avatar_url });
+      const pmAv = $('pmAvatar');
+      if (pmAv) {
+        pmAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
+        const vb = String(targetObj.verified_badge || '').toLowerCase();
+        if (vb === 'premium') pmAv.classList.add('avatar-vip-premium');
+        else if (vb === 'gold') pmAv.classList.add('avatar-vip-gold');
+        else if (vb === 'green') pmAv.classList.add('avatar-vip-green');
+        else if (vb === 'red') pmAv.classList.add('avatar-vip-red');
+      }
       $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified, targetObj.verified_badge);
-      $('pmSub').textContent = targetObj.subtitle || '';
+      const isBot = !!((targetObj.peer && targetObj.peer.is_bot) || getConvPeerPager(targetObj) === '100000000');
+      const isSelf = targetObj.type === 'self';
+      $('pmSub').textContent = isSelf
+        ? 'مساحتك الخاصة'
+        : isBot
+        ? 'بوت رسمي'
+        : targetObj.type === 'group'
+        ? (targetObj.subtitle || 'مجموعة')
+        : targetObj.is_online
+        ? 'متصل الآن'
+        : formatArabicLastSeen(targetObj.peer && targetObj.peer.last_seen);
+      $('pmSub').classList.toggle('online', !isSelf && !isBot && !!targetObj.is_online);
+
+      const qa = $('pmQuickActions');
+      if (qa) {
+        const canCall = targetObj.type === 'direct' && !isBot && !isSelf;
+        qa.innerHTML = `
+          ${canCall ? `<button type="button" class="pm-qa-card" id="pmQaAudio"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>اتصال</span></button>` : ''}
+          ${canCall ? `<button type="button" class="pm-qa-card" id="pmQaVideo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span>فيديو</span></button>` : ''}
+          <button type="button" class="pm-qa-card" id="pmQaMute"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>كتم</span></button>
+          <button type="button" class="pm-qa-card" id="pmQaSearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>بحث</span></button>
+        `;
+        if ($('pmQaAudio')) $('pmQaAudio').onclick = () => { $('profileMediaView').classList.add('hidden'); $('chatAudioCallBtn')?.click(); };
+        if ($('pmQaVideo')) $('pmQaVideo').onclick = () => { $('profileMediaView').classList.add('hidden'); $('chatVideoCallBtn')?.click(); };
+        if ($('pmQaMute')) $('pmQaMute').onclick = () => { showToast('تم تفعيل وضع الكتم للمحادثة'); };
+        if ($('pmQaSearch')) $('pmQaSearch').onclick = () => { $('pmSearchInput')?.focus(); };
+      }
+
+      const infoCard = $('pmInfoCard');
+      if (infoCard) {
+        const peerNum = getConvPeerPager(targetObj);
+        const peerBio = (targetObj.peer && targetObj.peer.bio) ? targetObj.peer.bio : '';
+        if (peerNum || peerBio) {
+          infoCard.classList.remove('hidden');
+          infoCard.innerHTML = `
+            ${peerNum ? `
+              <div class="pm-info-row">
+                <div>
+                  <div class="pm-info-val" dir="ltr">${escapeHtml(formatNumberDisplay(peerNum))}</div>
+                  <div class="pm-info-lbl">رقم بيجر</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="pmCopyNumBtn" style="border-radius:999px;">نسخ</button>
+              </div>
+            ` : ''}
+            ${peerBio ? `
+              <div class="pm-info-row">
+                <div>
+                  <div class="pm-info-val">${escapeHtml(peerBio)}</div>
+                  <div class="pm-info-lbl">النبذة</div>
+                </div>
+              </div>
+            ` : ''}
+          `;
+          if ($('pmCopyNumBtn')) $('pmCopyNumBtn').onclick = () => copyText(peerNum, 'تم نسخ رقم بيجر');
+        } else {
+          infoCard.classList.add('hidden');
+        }
+      }
+
       const oldE2eeBox = document.getElementById('pmE2eeSafetyBox');
       if (oldE2eeBox) oldE2eeBox.remove();
-      // E2EE runs silently in background for messages (only shown during calls, never cluttering chat/profile)
       pmContext.items = (state.messages || []).map((m) => ({
         type: m.msg_type === 'voice' ? 'audio' : m.msg_type,
         title: m.content || (m.msg_type === 'voice' ? 'رسالة صوتية' : m.msg_type),
@@ -4649,10 +4715,31 @@
         created_at: m.created_at,
       }));
     } else {
-      $('profileMediaHeaderTitle').textContent = 'معلومات القناة والملفات';
+      $('profileMediaHeaderTitle').textContent = 'معلومات القناة';
       renderAvatar($('pmAvatar'), { name: '📢', color: targetObj.avatar_color, url: targetObj.avatar_url });
       $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified, targetObj.verified_badge);
-      $('pmSub').textContent = `${targetObj.description || ''} • ${targetObj.subscribers_count} مشترك`;
+      $('pmSub').textContent = `${targetObj.subscribers_count || 0} مشترك`;
+      $('pmSub').classList.remove('online');
+      const qa = $('pmQuickActions');
+      if (qa) {
+        qa.innerHTML = `
+          <button type="button" class="pm-qa-card" id="pmQaMute"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>كتم</span></button>
+          <button type="button" class="pm-qa-card" id="pmQaShare"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>مشاركة</span></button>
+          <button type="button" class="pm-qa-card" id="pmQaSearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>بحث</span></button>
+        `;
+        if ($('pmQaMute')) $('pmQaMute').onclick = () => showToast('تم كتم إشعارات القناة');
+        if ($('pmQaShare')) $('pmQaShare').onclick = () => copyText(targetObj.title, 'تم نسخ اسم القناة');
+        if ($('pmQaSearch')) $('pmQaSearch').onclick = () => $('pmSearchInput')?.focus();
+      }
+      const infoCard = $('pmInfoCard');
+      if (infoCard) {
+        if (targetObj.description) {
+          infoCard.classList.remove('hidden');
+          infoCard.innerHTML = `<div class="pm-info-row"><div><div class="pm-info-val">${escapeHtml(targetObj.description)}</div><div class="pm-info-lbl">وصف القناة</div></div></div>`;
+        } else {
+          infoCard.classList.add('hidden');
+        }
+      }
       pmContext.items = (state.channelPosts || []).map((p) => ({
         type: p.post_type,
         title: p.title || p.content || 'منشور',
