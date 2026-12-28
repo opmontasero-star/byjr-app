@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-47"
+APP_BUILD = "20261227-48"
 
 
 @app.get("/api/health")
@@ -4258,20 +4258,29 @@ from email.utils import parsedate_to_datetime as _parsedate_to_dt
 
 import random as _random
 _X_RSS_SOURCES = [
-    ("yemen_now", "متابعات اليمن", "@YemenPulse", "yemen", "https://www.google.com/s2/favicons?domain=aljazeera.net&sz=128", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
-    ("taiz_now", "أخبار وتعليقات تعز", "@TaizUpdates", "yemen", "https://www.google.com/s2/favicons?domain=bbc.com&sz=128", "https://news.google.com/rss/search?q=%D8%AA%D8%B9%D8%B2+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
-    ("regional_war", "تغطية إقليمية ودولية", "@RegionWatchAR", "yemen", "https://www.google.com/s2/favicons?domain=france24.com&sz=128", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D8%B1%D8%A8+%D8%A7%D9%84%D9%8A%D9%85%D9%86+%D8%A7%D9%84%D8%A8%D8%AD%D8%B1+%D8%A7%D9%84%D8%A3%D8%AD%D9%85%D8%B1&hl=ar&gl=EG&ceid=EG:ar"),
-    ("aljazeera", "الجزيرة عاجل", "@AJArabic", "news", "https://www.google.com/s2/favicons?domain=aljazeera.net&sz=128", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
-    ("bbc_ar", "BBC عربي", "@BBCArabic", "news", "https://www.google.com/s2/favicons?domain=bbc.com&sz=128", "https://feeds.bbci.co.uk/arabic/rss.xml"),
-    ("skynews_ar", "سكاي نيوز عربية", "@skynewsarabia", "news", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss"),
-    ("rt_ar", "RT عربي", "@RTarabic", "news", "https://www.google.com/s2/favicons?domain=arabic.rt.com&sz=128", "https://arabic.rt.com/rss/"),
-    ("france24_ar", "فرانس 24", "@France24_ar", "news", "https://www.google.com/s2/favicons?domain=france24.com&sz=128", "https://www.france24.com/ar/rss"),
+    ("gn_yemen", "اليمن الآن", "@yemen_live", "yemen", "", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
+    ("gn_taiz", "أخبار تعز", "@taiz_live", "yemen", "", "https://news.google.com/rss/search?q=%D8%AA%D8%B9%D8%B2+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE:ar"),
+    ("gn_arab", "العالم العربي", "@arab_world", "news", "", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=ar&gl=EG&ceid=EG:ar"),
+    ("gn_tech", "التقنية والذكاء الاصطناعي", "@tech_ar", "tech", "", "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_ai", "الذكاء الاصطناعي", "@ai_pulse", "tech", "", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B0%D9%83%D8%A7%D8%A1+%D8%A7%D9%84%D8%A7%D8%B5%D8%B7%D9%86%D8%A7%D8%B9%D9%8A&hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_phones", "الهواتف والتطبيقات", "@mobile_ar", "tech", "", "https://news.google.com/rss/search?q=%D9%87%D9%88%D8%A7%D8%AA%D9%81+%D8%A3%D9%86%D8%AF%D8%B1%D9%88%D9%8A%D8%AF+%D8%A2%D9%8A%D9%81%D9%88%D9%86&hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_sports", "الرياضة العالمية", "@sports_ar", "sports", "", "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_football", "كرة القدم", "@football_ar", "sports", "", "https://news.google.com/rss/search?q=%D9%83%D8%B1%D8%A9+%D8%A7%D9%84%D9%82%D8%AF%D9%85+%D8%AF%D9%88%D8%B1%D9%8A+%D8%A3%D8%A8%D8%B7%D8%A7%D9%84&hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_science", "العلوم والفضاء", "@science_ar", "science", "", "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=ar&gl=EG&ceid=EG:ar"),
+    ("gn_health", "الصحة والطب", "@health_ar", "science", "", "https://news.google.com/rss/headlines/section/topic/HEALTH?hl=ar&gl=EG&ceid=EG:ar"),
+    ("gn_business", "الاقتصاد والأعمال", "@business_ar", "economy", "", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_ent", "الثقافة والترفيه", "@culture_ar", "general", "", "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=ar&gl=EG&ceid=EG:ar"),
+    ("gn_games", "الألعاب الإلكترونية", "@gaming_ar", "general", "", "https://news.google.com/rss/search?q=%D8%A3%D9%84%D8%B9%D8%A7%D8%A8+%D8%A8%D9%84%D8%A7%D9%8A%D8%B3%D8%AA%D9%8A%D8%B4%D9%86+%D9%81%D9%8A%D8%AF%D9%8A%D9%88&hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_cars", "عالم السيارات", "@cars_ar", "general", "", "https://news.google.com/rss/search?q=%D8%B3%D9%8A%D8%A7%D8%B1%D8%A7%D8%AA+%D9%83%D9%87%D8%B1%D8%A8%D8%A7%D8%A6%D9%8A%D8%A9+%D8%AC%D8%AF%D9%8A%D8%AF%D8%A9&hl=ar&gl=SA&ceid=SA:ar"),
+    ("gn_history", "تاريخ وثقافة", "@history_ar", "general", "", "https://news.google.com/rss/search?q=%D8%AA%D8%A7%D8%B1%D9%8A%D8%AE+%D9%88%D8%AB%D9%82%D8%A7%D9%81%D8%A9+%D8%A2%D8%AB%D8%A7%D8%B1&hl=ar&gl=EG&ceid=EG:ar"),
+    ("gn_travel", "سفر وسياحة", "@travel_ar", "general", "", "https://news.google.com/rss/search?q=%D8%B3%D9%8A%D8%A7%D8%AD%D8%A9+%D9%88%D8%B3%D9%81%D8%B1&hl=ar&gl=SA&ceid=SA:ar"),
     ("aitnews", "البوابة التقنية", "@aitnews", "tech", "https://www.google.com/s2/favicons?domain=aitnews.com&sz=128", "https://aitnews.com/feed/"),
     ("techwd", "عالم التقنية", "@techwd", "tech", "https://www.google.com/s2/favicons?domain=tech-wd.com&sz=128", "https://www.tech-wd.com/wd/feed/"),
     ("arabhardware", "عرب هاردوير", "@Arabhardware", "tech", "https://www.google.com/s2/favicons?domain=arabhardware.net&sz=128", "https://arabhardware.net/feed/"),
+    ("aljazeera", "الجزيرة عاجل", "@AJArabic", "news", "https://www.google.com/s2/favicons?domain=aljazeera.net&sz=128", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
+    ("bbc_ar", "BBC عربي", "@BBCArabic", "news", "https://www.google.com/s2/favicons?domain=bbc.com&sz=128", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+    ("france24_ar", "فرانس 24", "@France24_ar", "news", "https://www.google.com/s2/favicons?domain=france24.com&sz=128", "https://www.france24.com/ar/rss"),
     ("sna_sports", "سكاي نيوز رياضة", "@SNASports", "sports", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/sport"),
-    ("sna_business", "اقتصاد وأعمال", "@SNABusiness", "economy", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/business"),
-    ("sna_science", "علوم وفضاء", "@SNAScience", "science", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/science"),
     ("sna_variety", "ثقافة ومنوعات", "@SNA_Variety", "general", "https://www.google.com/s2/favicons?domain=skynewsarabia.com&sz=128", "https://www.skynewsarabia.com/rss/varieties"),
 ]
 _X_CAT_TAG = {
@@ -4379,7 +4388,7 @@ def _sync_x_external_feeds_once() -> int:
                 with urllib.request.urlopen(req, timeout=12) as resp:
                     xml_bytes = resp.read()
                 root = _ET.fromstring(xml_bytes)
-                max_per_src = 8 if cat == "yemen" else (3 if cat == "news" else 6)
+                max_per_src = 14 if src_id.startswith("gn_") else 4
                 items = root.findall(".//item")[:max_per_src]
                 for item in items:
                     title = _strip_html_clean(item.findtext("title") or "")
@@ -4389,12 +4398,30 @@ def _sync_x_external_feeds_once() -> int:
                     guid = (item.findtext("guid") or link or title).strip()[:240]
                     if not title or not guid:
                         continue
+                    # Extract REAL individual publisher/account name & logo from <source> (discovers 100s of unique accounts!)
+                    item_author_name = src_name
+                    item_author_handle = src_handle
+                    item_author_avatar = color
+                    src_el = item.find("source")
+                    if src_el is not None and (src_el.text or "").strip():
+                        real_pub = (src_el.text or "").strip()[:50]
+                        pub_url = (src_el.attrib.get("url") or "").strip()
+                        item_author_name = real_pub
+                        if title.endswith(f" - {real_pub}"):
+                            title = title[: -(len(real_pub) + 3)].strip()
+                        if pub_url.startswith("http"):
+                            dom = urllib.parse.urlparse(pub_url).netloc.lower().replace("www.", "")
+                            if dom:
+                                item_author_handle = f"@{dom.split('.')[0]}"
+                                item_author_avatar = f"https://www.google.com/s2/favicons?domain={dom}&sz=128"
+                        else:
+                            item_author_handle = f"@{re.sub(r'[^A-Za-z0-9_]', '', real_pub) or 'publisher'}"
                     ext_guid = f"{src_id}:{_hashlib.sha1(guid.encode('utf-8')).hexdigest()[:20]}"
                     exists = conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (ext_guid,)).fetchone()
                     if exists:
                         continue
                     body = title
-                    if desc and desc.lower() != title.lower() and not desc.startswith(title[:28]):
+                    if desc and not src_id.startswith("gn_") and desc.lower() != title.lower() and not desc.startswith(title[:28]):
                         body = f"{title}\n{desc[:260]}"
                     cat_tag = _X_CAT_TAG.get(cat, "#عام")
                     if cat_tag not in body:
@@ -4420,27 +4447,35 @@ def _sync_x_external_feeds_once() -> int:
                         VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
                         """,
                         (
-                            src_id, src_name, src_handle, color, cat, ext_guid, link,
+                            src_id, item_author_name, item_author_handle, item_author_avatar, cat, ext_guid, link,
                             body[:900], img_url, ("image" if img_url else ""),
-                            secrets.randbelow(45) + 12, created_iso,
+                            secrets.randbelow(85) + 18, created_iso,
                         ),
                     )
                     inserted += 1
                 conn.commit()
             except Exception:
                 continue
-        # Also mirror posts (including VIDEOS, AUDIOS, PHOTOS) from Byjr channels EXCEPT "برنامج رجال الله"
+        # Remove Almasirah, Military Media, and Rijal Allah from X (they belong EXCLUSIVELY in the Channels tab!)
         try:
-            conn.execute("DELETE FROM x_posts WHERE ext_author_name = ?", ("برنامج رجال الله",))
+            conn.execute(
+                """
+                DELETE FROM x_posts
+                WHERE ext_source = 'byjr_channel'
+                  AND (ext_author_name LIKE '%المسيرة%' OR ext_author_name LIKE '%الإعلام الحربي%' OR ext_author_name LIKE '%رجال الله%')
+                """
+            )
             ch_rows = conn.execute(
                 """
                 SELECT cp.id, cp.title, cp.content, cp.media_url, cp.post_type, cp.created_at,
                        c.title AS ch_title, c.avatar_url AS ch_avatar, c.avatar_color AS ch_color
                 FROM channel_posts cp
                 JOIN channels c ON c.id = cp.channel_id
-                WHERE c.title != 'برنامج رجال الله'
+                WHERE c.title NOT LIKE '%المسيرة%'
+                  AND c.title NOT LIKE '%الإعلام الحربي%'
+                  AND c.title NOT LIKE '%رجال الله%'
                 ORDER BY CASE WHEN cp.post_type = 'video' THEN 0 ELSE 1 END, cp.id DESC
-                LIMIT 140
+                LIMIT 100
                 """
             ).fetchall()
             for cr in ch_rows:
@@ -4495,7 +4530,7 @@ def _sync_x_external_feeds_once() -> int:
         # Keep external feed table fast (keep newest 450 external items)
         try:
             old_rows = conn.execute(
-                "SELECT id FROM x_posts WHERE author_id = 0 ORDER BY created_at DESC LIMIT -1 OFFSET 750"
+                "SELECT id FROM x_posts WHERE author_id = 0 ORDER BY created_at DESC LIMIT -1 OFFSET 2500"
             ).fetchall()
             if old_rows:
                 for r in old_rows:
