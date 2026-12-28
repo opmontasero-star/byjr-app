@@ -3356,10 +3356,18 @@
           <div class="row-sub" dir="ltr" style="text-align:right">${escapeHtml(formatNumberDisplay(c.pager_number))}</div>
         </div>
         <div class="row-actions">
-          <button class="icon-btn fav-star-btn ${c.is_favorite ? 'is-fav' : ''}" data-act="fav" title="المفضلة">${c.is_favorite ? '⭐' : '☆'}</button>
-          <button class="icon-btn" data-act="chat" title="مراسلة">💬</button>
-          <button class="icon-btn" data-act="audio" title="اتصال صوتي">📞</button>
-          <button class="icon-btn" data-act="video" title="اتصال فيديو">📹</button>
+          <button class="icon-btn fav-star-btn ${c.is_favorite ? 'is-fav' : ''}" data-act="fav" title="المفضلة">
+            <svg class="ui-svg-sm" viewBox="0 0 24 24" fill="${c.is_favorite ? '#fbbf24' : 'none'}" stroke="${c.is_favorite ? '#fbbf24' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </button>
+          <button class="icon-btn" data-act="chat" title="مراسلة">
+            <svg class="ui-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button class="icon-btn" data-act="audio" title="اتصال صوتي">
+            <svg class="ui-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </button>
+          <button class="icon-btn" data-act="video" title="اتصال فيديو">
+            <svg class="ui-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          </button>
         </div>
       `;
 
@@ -4741,6 +4749,23 @@
   // -------------------------------------------------------------------------
   // MODALS (Add Contact, New Chat, Create Group, Group Call, Settings)
   // -------------------------------------------------------------------------
+  function modalHeroSvg(kind, subtitle) {
+    const svgs = {
+      notifications: `<svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="gBell" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><path d="M32 10c-9.9 0-18 8.1-18 18v12l-5 6h46l-5-6V28c0-9.9-8.1-18-18-18z" fill="url(#gBell)" stroke="#93c5fd" stroke-width="2"/><path d="M26 48a6 6 0 0 0 12 0" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round"/><path d="M51 16c4 4 4 12 0 16M56 12c6 6 6 18 0 24" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+      privacy: `<svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="gSh" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient></defs><path d="M32 7L12 15v15c0 14 8.6 24.4 20 28 11.4-3.6 20-14 20-28V15L32 7z" fill="url(#gSh)" stroke="#93c5fd" stroke-width="2"/><rect x="24" y="29" width="16" height="13" rx="3" fill="#0b1320" stroke="#7dd3fc" stroke-width="2"/><path d="M27 29v-4a5 5 0 0 1 10 0v4" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="35.5" r="2" fill="#38bdf8"/></svg>`,
+      storage: `<svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="gDb" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><ellipse cx="28" cy="16" rx="16" ry="6" fill="url(#gDb)" stroke="#93c5fd" stroke-width="2"/><path d="M12 16v12c0 3.3 7.2 6 16 6s16-2.7 16-6V16" fill="url(#gDb)" fill-opacity="0.7" stroke="#93c5fd" stroke-width="2"/><path d="M12 28v12c0 3.3 7.2 6 16 6s16-2.7 16-6V28" fill="url(#gDb)" fill-opacity="0.55" stroke="#7dd3fc" stroke-width="2"/><path d="M44 48h10a6 6 0 0 0 1-11.9A8 8 0 0 0 39.8 34 5.5 5.5 0 0 0 44 48z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.8"/></svg>`,
+      language: `<svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="gGl" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient></defs><circle cx="32" cy="32" r="22" fill="url(#gGl)" fill-opacity="0.32" stroke="#38bdf8" stroke-width="2.5"/><ellipse cx="32" cy="32" rx="11" ry="22" stroke="#7dd3fc" stroke-width="2"/><line x1="10" y1="32" x2="54" y2="32" stroke="#7dd3fc" stroke-width="2"/><path d="M14 21h36M14 43h36" stroke="#7dd3fc" stroke-width="1.8"/></svg>`,
+      appearance: `<svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="gPal" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="55%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><path d="M32 10C19.8 10 10 19.8 10 32s9.8 22 22 22c3.2 0 5-2 5-4.4 0-1.4-.6-2.5-1.2-3.4-.6-.9-.9-1.8-.9-2.7 0-2.5 2-4.5 4.5-4.5h5.2C50.9 39 54 34.4 54 28.5 54 18.2 44.1 10 32 10z" fill="url(#gPal)" stroke="#c4b5fd" stroke-width="2"/><circle cx="22" cy="26" r="3.2" fill="#fde047"/><circle cx="31" cy="20" r="3.2" fill="#fb7185"/><circle cx="42" cy="24" r="3.2" fill="#34d399"/><circle cx="21" cy="37" r="3.2" fill="#38bdf8"/></svg>`,
+      sessions: `<svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="gDev" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient></defs><rect x="8" y="14" width="34" height="24" rx="3" fill="url(#gDev)" fill-opacity="0.45" stroke="#7dd3fc" stroke-width="2.2"/><path d="M4 42h42l-3 4H7l-3-4z" fill="#38bdf8"/><rect x="38" y="22" width="18" height="30" rx="4" fill="#0b1320" stroke="#38bdf8" stroke-width="2.4"/><path d="M44 37l3 3 5-6" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    };
+    return `
+      <div class="modal-hero-3d">
+        <div class="modal-hero-3d-icon">${svgs[kind] || svgs.privacy}</div>
+        <div class="modal-hero-sub">${subtitle}</div>
+      </div>
+    `;
+  }
+
   function openModal(title, htmlContent) {
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = htmlContent;
@@ -5004,8 +5029,9 @@
       : '<p class="muted" style="padding:8px 0;">لا يوجد مستخدمون محظورون حالياً.</p>';
 
     openModal(
-      'الخصوصية والحظر',
+      'الخصوصية والأمان',
       `
+      ${modalHeroSvg('privacy', 'حماية حسابك وبياناتك')}
       <div class="form-group">
         <label>من يمكنه رؤية آخر ظهور</label>
         <select id="privLastSeen">
@@ -5079,10 +5105,10 @@
 
   function openAboutByjrModal() {
     openModal(
-      'ℹ️ حول Byjr',
+      'حول Byjr',
       `
-      <div class="modal-hero">
-        <div class="settings-hero-ring" style="width:76px;height:76px;margin-bottom:10px;">
+      <div class="modal-hero-3d">
+        <div class="settings-hero-ring ring-vip-premium" style="width:76px;height:76px;margin-bottom:10px;">
           <img src="assets/logo.jpg?v=2.4.1" alt="Byjr" />
         </div>
         <div style="font-size:22px;font-weight:900;color:#fff;">Byjr</div>
@@ -5090,9 +5116,9 @@
         <div class="modal-hero-sub" style="margin-top:4px;">Connect • Share • Enjoy — تواصل بأمان وسرعة عالية</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
-        <a href="${apiBase()}/privacy" target="_blank" rel="noopener" class="btn btn-secondary btn-block" style="text-decoration:none;">🛡️ سياسة الخصوصية</a>
-        <a href="${apiBase()}/delete-account" target="_blank" rel="noopener" class="btn btn-secondary btn-block" style="text-decoration:none;">🗑️ إدارة وحذف الحساب</a>
-        <a href="${apiBase()}/download" target="_blank" rel="noopener" class="btn btn-primary btn-block" style="text-decoration:none;">🌐 صفحة التحميل الرسمية</a>
+        <a href="${apiBase()}/privacy" target="_blank" rel="noopener" class="btn btn-secondary btn-block" style="text-decoration:none;">سياسة الخصوصية</a>
+        <a href="${apiBase()}/delete-account" target="_blank" rel="noopener" class="btn btn-secondary btn-block" style="text-decoration:none;">إدارة وحذف الحساب</a>
+        <a href="${apiBase()}/download" target="_blank" rel="noopener" class="btn btn-primary btn-block" style="text-decoration:none;">الموقع الرسمي وصفحة التحميل</a>
       </div>
       `
     );
@@ -5103,10 +5129,7 @@
     openModal(
       'الإشعارات',
       `
-      <div class="modal-hero">
-        <div class="modal-hero-badge">🔔</div>
-        <div class="modal-hero-sub">إدارة تنبيهات الرسائل والمكالمات والأصوات</div>
-      </div>
+      ${modalHeroSvg('notifications', 'إدارة إشعارات التطبيق')}
       <label class="toggle-row">
         <span>إشعارات الرسائل الجديدة</span>
         <input id="notifMsg" type="checkbox" ${s.notifications_messages !== false ? 'checked' : ''} />
@@ -5119,8 +5142,8 @@
         <span>الأصوات والاهتزاز</span>
         <input id="notifSound" type="checkbox" ${s.notifications_sound !== false ? 'checked' : ''} />
       </label>
-      <button id="openRingtoneFromNotif" type="button" class="btn btn-secondary btn-block" style="margin-top:8px;">🎵 تغيير نغمة الاتصال</button>
-      <button id="saveNotifBtn" class="btn btn-primary btn-block" style="margin-top:10px;">حفظ الإعدادات ✓</button>
+      <button id="openRingtoneFromNotif" type="button" class="btn btn-secondary btn-block" style="margin-top:8px;">تغيير نغمة الاتصال</button>
+      <button id="saveNotifBtn" class="btn btn-primary btn-block" style="margin-top:10px;">حفظ التغييرات</button>
       `
     );
     if ($('openRingtoneFromNotif')) $('openRingtoneFromNotif').onclick = () => openRingtoneModal();
@@ -5388,6 +5411,7 @@
     openModal(
       'البيانات والتخزين',
       `
+      ${modalHeroSvg('storage', 'إدارة استهلاك البيانات')}
       <div class="stat-grid">
         <div class="stat-box"><strong>${stats.total_messages}</strong><span>إجمالي الرسائل</span></div>
         <div class="stat-box"><strong>${formatBytes(stats.total_bytes)}</strong><span>مساحة الوسائط</span></div>
@@ -5423,8 +5447,9 @@
 
   function openLanguageModal() {
     openModal(
-      state.lang === 'en' ? 'App Language' : 'لغة التطبيق / Language',
+      state.lang === 'en' ? 'App Language' : 'اللغة / Language',
       `
+      ${modalHeroSvg('language', state.lang === 'en' ? 'Choose your preferred language' : 'اختر لغتك المفضلة')}
       <div class="action-cards-body" style="padding:4px 0;">
         <button id="langArBtn" class="action-big-card" type="button">
           <span class="action-big-icon">🇸🇦</span>
@@ -5463,8 +5488,9 @@
     ).join('');
 
     openModal(
-      'المظهر وخلفية المحادثة',
+      'المظهر والخلفية',
       `
+      ${modalHeroSvg('appearance', 'خصّص مظهر التطبيق كما تحب')}
       <div class="form-group">
         <label>خلفية المحادثة (اضغط للاختيار)</label>
         <div class="wallpaper-grid">${swatches}</div>
@@ -7174,8 +7200,9 @@
       : '<p class="muted">جلسة واحدة نشطة حالياً.</p>';
 
     openModal(
-      'الأجهزة والجلسات النشطة 📱',
+      'الأجهزة النشطة',
       `
+      ${modalHeroSvg('sessions', 'أجهزتك المتصلة بالحساب')}
       <div style="margin-bottom:12px;">${rowsHtml}</div>
       <button id="revokeOthersBtn" type="button" class="btn btn-danger btn-block">إنهاء جميع الجلسات الأخرى</button>
       `
