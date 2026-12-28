@@ -790,7 +790,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-67"
+APP_BUILD = "20261227-68"
 
 
 @app.get("/api/health")
@@ -6074,6 +6074,10 @@ def content_home(
                 continue
             if q_low and q_low not in (r["title"] or "").lower() and q_low not in (r["title_en"] or "").lower() and q_low not in (r["category"] or "").lower():
                 continue
+            try:
+                scenes_arr = json.loads(r["scenes_json"] or "[]") if "scenes_json" in r.keys() else []
+            except Exception:
+                scenes_arr = []
             items.append({
                 "id": r["id"],
                 "title": r["title"],
@@ -6088,6 +6092,7 @@ def content_home(
                 "has_sub": bool(r["has_sub"]),
                 "has_dub": bool(r["has_dub"]),
                 "trailer_url": r["trailer_url"] or "",
+                "scenes": scenes_arr if isinstance(scenes_arr, list) else [],
                 "is_featured": bool(r["is_featured"]),
                 "is_favorite": r["id"] in fav_ids,
                 "episodes_count": int(ep_counts.get(r["id"], 0)),
@@ -6124,9 +6129,11 @@ def content_home(
             }
             for pr in prog_rows
         ]
-        featured = next((x for x in items if x["is_featured"]), items[0] if items else None)
+        featured_list = [x for x in items if x["is_featured"]] or (items[:5] if items else [])
+        featured = featured_list[0] if featured_list else None
         return {
             "featured": featured,
+            "featured_list": featured_list,
             "items": items,
             "anime": [x for x in items if x["item_type"] == "anime"],
             "movies": [x for x in items if x["item_type"] == "movie"],
@@ -6170,6 +6177,10 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
             }
             for e in eps
         ]
+        try:
+            scenes_arr = json.loads(r["scenes_json"] or "[]") if "scenes_json" in r.keys() else []
+        except Exception:
+            scenes_arr = []
         return {
             "item": {
                 "id": r["id"],
@@ -6185,6 +6196,7 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
                 "has_sub": bool(r["has_sub"]),
                 "has_dub": bool(r["has_dub"]),
                 "trailer_url": r["trailer_url"] or "",
+                "scenes": scenes_arr if isinstance(scenes_arr, list) else [],
                 "is_featured": bool(r["is_featured"]),
                 "is_favorite": is_fav,
             },

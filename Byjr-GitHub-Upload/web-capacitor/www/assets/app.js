@@ -8318,16 +8318,29 @@
     }
   }
 
+  function animeLogoClass(title) {
+    const low = String(title || '').toLowerCase();
+    if (low.includes('jujutsu')) return 'anime-logo-jjk';
+    if (low.includes('dan da dan')) return 'anime-logo-dandadan';
+    if (low.includes('sakamoto')) return 'anime-logo-sakamoto';
+    if (low.includes('mashle')) return 'anime-logo-mashle';
+    if (low.includes('dragon ball')) return 'anime-logo-dbs';
+    return 'anime-logo-default';
+  }
+
   function renderCinemaCardHtml(item) {
     const poster = item.poster_url || '/assets/logo.jpg?v=2.4.1';
+    const enTitle = item.title_en || item.title;
+    const logoCls = animeLogoClass(enTitle);
     return `
       <div class="cinema-card" data-anime-id="${item.id}">
         <div class="cinema-poster" style="background-image:url('${escapeHtml(poster)}');">
           <span class="cinema-rating">★ ${Number(item.rating || 8.5).toFixed(1)}</span>
           ${item.episodes_count > 0 ? `<span class="cinema-ep-badge">${item.episodes_count} حلقة</span>` : ''}
+          <div class="cinema-poster-logo ${logoCls}" dir="ltr">${escapeHtml(enTitle)}</div>
         </div>
         <div class="cinema-card-info">
-          <div class="cinema-card-title">${escapeHtml(item.title)}</div>
+          <div class="cinema-card-title" dir="ltr" style="text-align:right;">${escapeHtml(enTitle)}</div>
           <div class="cinema-card-tags">
             ${item.has_sub ? '<span class="cinema-tag-sub">مترجم</span>' : ''}
             ${item.has_dub ? '<span class="cinema-tag-dub">مدبلج</span>' : ''}
@@ -8366,19 +8379,48 @@
       }
 
       const hero = $('contentHero');
-      if (hero && data.featured) {
-        const f = data.featured;
-        hero.innerHTML = `
-          <div class="cinema-hero-bg" style="background-image:url('${escapeHtml(f.banner_url || f.poster_url)}');"></div>
-          <div class="cinema-hero-grad"></div>
-          <div class="cinema-hero-content">
-            <span class="cinema-hero-tag">الأكثر مشاهدة • ★ ${Number(f.rating || 9.0).toFixed(1)}</span>
-            <h2 class="cinema-hero-title">${escapeHtml(f.title)}</h2>
-            <p class="cinema-hero-desc">${escapeHtml(f.synopsis || f.category)}</p>
-            <button type="button" class="btn btn-primary btn-sm" style="border-radius:999px;padding:9px 22px;font-weight:800;">▶ مشاهدة الآن</button>
-          </div>
-        `;
-        hero.onclick = () => openContentDetail(f.id);
+      const featList = (data.featured_list && data.featured_list.length) ? data.featured_list : (data.featured ? [data.featured] : []);
+      if (hero && featList.length) {
+        let hIdx = 0;
+        if (window._cinemaHeroTimer) clearInterval(window._cinemaHeroTimer);
+        const renderHeroSlide = () => {
+          const f = featList[hIdx % featList.length];
+          const enName = f.title_en || f.title;
+          const logoCls = animeLogoClass(enName);
+          const dotsHtml = featList.length > 1
+            ? `<div class="cinema-hero-dots">${featList.map((_, i) => `<button type="button" class="cinema-hero-dot ${i === (hIdx % featList.length) ? 'active' : ''}" data-hdot="${i}"></button>`).join('')}</div>`
+            : '';
+          hero.innerHTML = `
+            <div class="cinema-hero-bg" style="background-image:url('${escapeHtml(f.banner_url || f.poster_url)}');"></div>
+            <div class="cinema-hero-grad"></div>
+            <div class="cinema-hero-content">
+              <span class="cinema-hero-tag">الأكثر مشاهدة • ★ ${Number(f.rating || 9.0).toFixed(1)}</span>
+              <h2 class="cinema-hero-title ${logoCls}" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
+              <p class="cinema-hero-desc">${escapeHtml(f.synopsis || f.category)}</p>
+              <button type="button" class="btn btn-primary btn-sm" style="border-radius:999px;padding:9px 22px;font-weight:800;">▶ مشاهدة الآن</button>
+            </div>
+            ${dotsHtml}
+          `;
+          hero.onclick = (ev) => {
+            const dot = ev.target.closest('[data-hdot]');
+            if (dot) {
+              ev.stopPropagation();
+              hIdx = Number(dot.dataset.hdot);
+              renderHeroSlide();
+              return;
+            }
+            openContentDetail(f.id);
+          };
+        };
+        renderHeroSlide();
+        if (featList.length > 1) {
+          window._cinemaHeroTimer = setInterval(() => {
+            if (state.activeTab === 'content') {
+              hIdx = (hIdx + 1) % featList.length;
+              renderHeroSlide();
+            }
+          }, 5500);
+        }
       }
 
       const animeRow = $('contentAnimeRow');
@@ -8502,8 +8544,19 @@
             `).join('')
           : '<p class="muted" style="text-align:center;padding:18px;">لا توجد حلقات مرفوعة في هذا القسم بعد.</p>';
 
+        const scenesArr = item.scenes || [];
+        const scenesHtml = scenesArr.length
+          ? `
+            <h4 style="margin:12px 0 8px;color:#fff;">مشاهد من الأنمي (${scenesArr.length})</h4>
+            <div class="cinema-scenes-rail">
+              ${scenesArr.map((su) => `<div class="cinema-scene-card" data-scene-img="${escapeHtml(su)}"><img src="${escapeHtml(su)}" loading="lazy" alt="scene" /></div>`).join('')}
+            </div>
+          `
+          : '';
+
         $('contentDetailBody').innerHTML = `
           ${playerHtml}
+          ${scenesHtml}
           ${verTabsHtml}
           <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;">
             <h4 style="margin:0;color:#fff;">الحلقات (${filteredEps.length})</h4>
@@ -8511,6 +8564,11 @@
           </div>
           <div>${epsHtml}</div>
         `;
+        $('contentDetailBody').querySelectorAll('[data-scene-img]').forEach((sc) => {
+          sc.onclick = () => {
+            openModal(item.title_en || item.title, `<img src="${escapeHtml(sc.dataset.sceneImg)}" style="width:100%;border-radius:14px;display:block;" />`);
+          };
+        });
 
         const vid = $('cinemaVideoPlayer');
         if (vid && currentEp) {

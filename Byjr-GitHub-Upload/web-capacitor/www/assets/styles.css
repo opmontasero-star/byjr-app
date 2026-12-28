@@ -4526,3 +4526,78 @@ body.light .attach-opt:hover {
   border-color: #38bdf8;
   background: rgba(14, 165, 255, 0.18);
 }
+
+/* Signature Stylized Anime Logo Emblems on Posters & Hero */
+.cinema-poster-logo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 8px 9px;
+  background: linear-gradient(0deg, rgba(2, 6, 23, 0.96) 15%, rgba(2, 6, 23, 0.55) 65%, transparent 100%);
+  text-align: center;
+  font-family: 'Segoe UI Black', 'Impact', system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+}
+.anime-logo-jjk { color: #38bdf8; text-shadow: 0 0 12px rgba(56, 189, 248, 0.85), 0 2px 6px #000; }
+.anime-logo-dandadan { color: #fb7185; text-shadow: 0 0 12px rgba(244, 63, 94, 0.85), 0 2px 6px #000; }
+.anime-logo-sakamoto { color: #fde047; text-shadow: 0 0 12px rgba(234, 179, 8, 0.85), 0 2px 6px #000; }
+.anime-logo-mashle { color: #fbbf24; text-shadow: 0 0 12px rgba(245, 158, 11, 0.85), 0 2px 6px #000; }
+.anime-logo-dbs { color: #fb923c; text-shadow: 0 0 14px rgba(249, 115, 22, 0.9), 0 2px 6px #000; }
+.anime-logo-default { color: #f8fafc; }
+
+.cinema-hero-dots {
+  position: absolute;
+  bottom: 14px;
+  inset-inline-end: 18px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+.cinema-hero-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.35);
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.2s ease;
+}
+.cinema-hero-dot.active {
+  width: 24px;
+  background: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+}
+.cinema-scenes-rail {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+}
+.cinema-scene-card {
+  width: 210px;
+  height: 120px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: #0f172a;
+  cursor: pointer;
+}
+.cinema-scene-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease;
+}
+.cinema-scene-card:hover img {
+  transform: scale(1.05);
+}

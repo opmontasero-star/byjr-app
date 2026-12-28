@@ -468,6 +468,7 @@ def init_db() -> None:
                 has_sub INTEGER NOT NULL DEFAULT 1,
                 has_dub INTEGER NOT NULL DEFAULT 0,
                 trailer_url TEXT DEFAULT '',
+                scenes_json TEXT DEFAULT '[]',
                 mal_id INTEGER DEFAULT 0,
                 is_featured INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
@@ -517,6 +518,9 @@ def init_db() -> None:
         )
         # Safe migration for both SQLite and PostgreSQL
         if not USE_POSTGRES:
+            acols = {r["name"] for r in conn.execute("PRAGMA table_info(anime_items)").fetchall()}
+            if "scenes_json" not in acols:
+                conn.execute("ALTER TABLE anime_items ADD COLUMN scenes_json TEXT DEFAULT '[]'")
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
             if "is_verified" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0")
@@ -1029,6 +1033,117 @@ def init_db() -> None:
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (*row_a, now_a),
+                )
+
+        if USE_POSTGRES:
+            conn.execute("ALTER TABLE anime_items ADD COLUMN IF NOT EXISTS scenes_json TEXT DEFAULT '[]'")
+        # Upsert Owner's 5 Local Folder Anime (English titles, local HD posters, widescreen banners & episode scenes)
+        now_loc = utc_now()
+        local_anime_pack = [
+            (
+                "Jujutsu Kaisen",
+                "Jujutsu Kaisen",
+                "/assets/anime/jjk_poster.jpg",
+                "/assets/anime/jjk_banner.jpg",
+                "معارك اللعنات السحرية بقيادة غوجو ساتورو وإيتادوري يوجي — المواسم الكاملة مع مشاهد HD من الحلقات.",
+                "anime",
+                "Action • Supernatural",
+                2023,
+                9.2,
+                1,
+                1,
+                json.dumps([f"/assets/anime/jjk_scene_{i}.jpg" for i in range(1, 7)]),
+                40748,
+                1,
+            ),
+            (
+                "DAN DA DAN",
+                "DAN DA DAN",
+                "/assets/anime/dandadan_poster.jpg",
+                "/assets/anime/dandadan_banner.jpg",
+                "مغامرة مومو وأوكارون الجنونية بين الأشباح والكائنات الفضائية بأسلوب بصري مذهل.",
+                "anime",
+                "Action • Sci-Fi • Comedy",
+                2024,
+                9.1,
+                1,
+                1,
+                json.dumps([f"/assets/anime/dandadan_scene_{i}.jpg" for i in range(1, 7)]),
+                57334,
+                1,
+            ),
+            (
+                "Sakamoto Days",
+                "Sakamoto Days",
+                "/assets/anime/sakamoto_poster.jpg",
+                "/assets/anime/sakamoto_banner.jpg",
+                "تارو ساكاموتو القاتل الأسطوري المتقاعد يدافع عن عائلته ومتجره بأقوى مشاهد الأكشن والكوميديا.",
+                "anime",
+                "Action • Comedy",
+                2025,
+                8.9,
+                1,
+                1,
+                json.dumps([f"/assets/anime/sakamoto_scene_{i}.jpg" for i in range(1, 3)]),
+                58939,
+                1,
+            ),
+            (
+                "Mashle: Magic and Muscles",
+                "Mashle: Magic and Muscles",
+                "/assets/anime/mashle_poster.jpg",
+                "/assets/anime/mashle_banner.jpg",
+                "في عالم يحكمه السحر، يواجه ماش بيرنديد أقوى السحرة بقوته العضلية الخارقة فقط!",
+                "anime",
+                "Action • Fantasy • Comedy",
+                2024,
+                8.8,
+                1,
+                1,
+                json.dumps([f"/assets/anime/mashle_scene_{i}.jpg" for i in range(1, 5)]),
+                52211,
+                1,
+            ),
+            (
+                "Dragon Ball Super: Beerus",
+                "Dragon Ball Super: Beerus",
+                "/assets/anime/dbs_beerus_poster.jpg",
+                "/assets/anime/dbs_beerus_banner.jpg",
+                "المواجهة الأسطورية بين سون غوكو وحاكم الدمار بيروس وبداية تحولات السايان الخارقة.",
+                "anime",
+                "Action • Martial Arts",
+                2024,
+                9.0,
+                1,
+                1,
+                json.dumps([f"/assets/anime/dbs_beerus_scene_{i}.jpg" for i in range(1, 6)]),
+                30694,
+                1,
+            ),
+        ]
+        for a_title, a_en, a_post, a_ban, a_syn, a_type, a_cat, a_yr, a_rat, a_sub, a_dub, a_sc, a_mal, a_feat in local_anime_pack:
+            ex = conn.execute("SELECT id FROM anime_items WHERE title = ? OR title_en = ? LIMIT 1", (a_title, a_en)).fetchone()
+            if ex:
+                conn.execute(
+                    """
+                    UPDATE anime_items
+                    SET title = ?, title_en = ?, poster_url = ?, banner_url = ?, synopsis = ?,
+                        category = ?, year = ?, rating = ?, has_sub = ?, has_dub = ?,
+                        scenes_json = ?, is_featured = ?
+                    WHERE id = ?
+                    """,
+                    (a_title, a_en, a_post, a_ban, a_syn, a_cat, a_yr, a_rat, a_sub, a_dub, a_sc, a_feat, ex["id"]),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO anime_items (
+                        title, title_en, poster_url, banner_url, synopsis, item_type, category,
+                        year, rating, has_sub, has_dub, trailer_url, scenes_json, mal_id, is_featured, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)
+                    """,
+                    (a_title, a_en, a_post, a_ban, a_syn, a_type, a_cat, a_yr, a_rat, a_sub, a_dub, a_sc, a_mal, a_feat, now_loc),
                 )
 
         conn.commit()
