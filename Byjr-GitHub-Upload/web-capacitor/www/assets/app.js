@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-44';
+  const CLIENT_BUILD = '20261227-45';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -449,28 +449,40 @@
 
   window.__byjrOpenLink = (url, fileName = '') => {
     if (!url) return false;
-    const isDownload = /\/download\/|\.(apk|exe|mp4|mp3|zip)(\?|$)/i.test(url);
-    if (isDownload) {
-      const fn = fileName || (url.split('/').pop().split('?')[0] || 'Byjr-File');
+    const isApkOrExe = /\.(apk|exe)(\?|$)/i.test(url);
+    const isMediaDl = /\/download\/|\.(mp4|mp3|zip|pdf|docx)(\?|$)/i.test(url);
+    const fn = fileName || (url.split('/').pop().split('?')[0] || 'Byjr-File');
+
+    // For APK/EXE: ALWAYS use direct HTTP navigation so Android WebView uses the server's real
+    // Content-Type (application/vnd.android.package-archive) instead of old audio/mpeg bridge!
+    if (isApkOrExe) {
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.downloadFile === 'function') {
+        showToast(`⬇️ جاري تنزيل ${fn}...`);
+        window.pywebview.api.downloadFile(url, fn).then(() => showToast(`✅ تم حفظ ${fn}`)).catch(() => { window.location.href = url; });
+        return false;
+      }
+      showToast(`⬇️ جاري تنزيل ${fn}...`);
+      window.location.href = url;
+      return false;
+    }
+
+    if (isMediaDl) {
       if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
         window.ByjrNative.downloadFile(url, fn);
-        showToast(`⬇️ بدأ تنزيل ${fn} تلقائياً على جهازك...`);
+        showToast(`⬇️ جاري حفظ ${fn} على جهازك...`);
         return false;
       }
       if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.downloadFile === 'function') {
-        showToast(`⬇️ جاري تنزيل ${fn} إلى مجلد التنزيلات...`);
-        window.pywebview.api.downloadFile(url, fn).then(() => showToast(`✅ تم تنزيل ${fn}`)).catch(() => { window.location.href = url; });
+        showToast(`⬇️ جاري تنزيل ${fn}...`);
+        window.pywebview.api.downloadFile(url, fn).then(() => showToast(`✅ تم حفظ ${fn}`)).catch(() => { window.location.href = url; });
         return false;
       }
       window.location.href = url;
       return false;
     }
     try {
-      const w = window.open(url, '_blank', 'noopener');
-      if (!w) window.location.href = url;
-    } catch {
       window.location.href = url;
-    }
+    } catch {}
     return false;
   };
 
@@ -7332,6 +7344,10 @@
       limit: '30',
       offset: String(xState.offset),
     });
+    const listEl = $('xFeedList');
+    if (reset && listEl && !xState.posts.length) {
+      listEl.innerHTML = '<div style="text-align:center;padding:28px;color:var(--muted);font-size:13px;">⏳ جاري تحميل المنشورات...</div>';
+    }
     try {
       const res = await api(`/api/x/feed?${params.toString()}`);
       const incoming = res.posts || [];
@@ -7341,7 +7357,17 @@
       xState.hasMore = !!res.has_more;
       renderXFeed();
     } catch (err) {
-      showToast(err.message || 'تعذّر تحميل المنشورات');
+      setTimeout(async () => {
+        try {
+          const res2 = await api(`/api/x/feed?${params.toString()}`);
+          xState.posts = res2.posts || [];
+          xState.offset = xState.posts.length;
+          xState.hasMore = !!res2.has_more;
+          renderXFeed();
+        } catch (err2) {
+          showToast(err2.message || 'تعذّر تحميل المنشورات');
+        }
+      }, 1400);
     }
   }
 

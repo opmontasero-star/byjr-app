@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-44"
+APP_BUILD = "20261227-45"
 
 
 @app.get("/api/health")
@@ -4429,14 +4429,16 @@ def _sync_x_external_feeds_once() -> int:
                 conn.commit()
             except Exception:
                 continue
-        # Also mirror posts (including VIDEOS, AUDIOS, PHOTOS) from ALL existing Byjr channels!
+        # Also mirror posts (including VIDEOS, AUDIOS, PHOTOS) from Byjr channels EXCEPT "برنامج رجال الله"
         try:
+            conn.execute("DELETE FROM x_posts WHERE ext_author_name = ?", ("برنامج رجال الله",))
             ch_rows = conn.execute(
                 """
                 SELECT cp.id, cp.title, cp.content, cp.media_url, cp.post_type, cp.created_at,
                        c.title AS ch_title, c.avatar_url AS ch_avatar, c.avatar_color AS ch_color
                 FROM channel_posts cp
                 JOIN channels c ON c.id = cp.channel_id
+                WHERE c.title != 'برنامج رجال الله'
                 ORDER BY CASE WHEN cp.post_type = 'video' THEN 0 ELSE 1 END, cp.id DESC
                 LIMIT 140
                 """
