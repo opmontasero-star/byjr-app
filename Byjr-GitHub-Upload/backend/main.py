@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-52"
+APP_BUILD = "20261227-53"
 
 
 @app.get("/api/health")
@@ -4536,13 +4536,17 @@ _X_API_QUERIES = [
     ("general", "(عاجل OR منوعات OR ثقافة) lang:ar -is:retweet"),
 ]
 _x_api_query_idx = 0
+_x_api_last_error = ""
 
 
 def _sync_x_api_v2_once() -> int:
     """Official X API v2 Recent Search sync (activates automatically when X_BEARER_TOKEN is set in Render)."""
-    global _x_api_query_idx
+    global _x_api_query_idx, _x_api_last_error
     bearer = os.environ.get("X_BEARER_TOKEN", "").strip()
+    if bearer.lower().startswith("bearer "):
+        bearer = bearer[7:].strip()
     if not bearer:
+        _x_api_last_error = "missing_token"
         return 0
     custom_q = os.environ.get("X_SEARCH_QUERIES", "").strip()
     queries = [("general", q.strip()) for q in custom_q.split("||") if q.strip()] if custom_q else _X_API_QUERIES
@@ -4566,7 +4570,16 @@ def _sync_x_api_v2_once() -> int:
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
-    except Exception:
+        _x_api_last_error = ""
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode("utf-8", errors="ignore")[:260]
+        except Exception:
+            body = ""
+        _x_api_last_error = f"HTTP {e.code}: {body}"
+        return 0
+    except Exception as e:
+        _x_api_last_error = str(e)[:200]
         return 0
 
     tweets = payload.get("data") or []
@@ -4950,11 +4963,23 @@ def get_x_trending(user: sqlite3.Row = Depends(current_user)):
 @app.post("/api/x/sync")
 async def trigger_x_sync(user: sqlite3.Row = Depends(current_user)):
     _require_verified_for_x(user)
-    if time.time() - _last_x_sync_ts < 45:
-        return {"ok": True, "inserted": 0, "cached": True, "x_api_connected": bool(os.environ.get("X_BEARER_TOKEN", "").strip())}
+    if (not is_owner(user)) and (time.time() - _last_x_sync_ts < 45):
+        return {
+            "ok": True,
+            "inserted": 0,
+            "cached": True,
+            "x_api_connected": bool(os.environ.get("X_BEARER_TOKEN", "").strip()),
+            "x_api_error": _x_api_last_error,
+        }
     inserted = await asyncio.to_thread(_sync_x_external_feeds_once)
     inserted_x = await asyncio.to_thread(_sync_x_api_v2_once)
-    return {"ok": True, "inserted": inserted + inserted_x, "x_api_inserted": inserted_x, "x_api_connected": bool(os.environ.get("X_BEARER_TOKEN", "").strip())}
+    return {
+        "ok": True,
+        "inserted": inserted + inserted_x,
+        "x_api_inserted": inserted_x,
+        "x_api_connected": bool(os.environ.get("X_BEARER_TOKEN", "").strip()),
+        "x_api_error": _x_api_last_error,
+    }
 
 
 @app.post("/api/x/posts")
