@@ -3592,6 +3592,10 @@ img {
 #profileMediaView {
   z-index: 1200 !important;
 }
+#chatPeerStatus.status-online {
+  color: #22c55e !important;
+  font-weight: 700;
+}
 #channelRoomAvatar,
 #chatPeerAvatar {
   width: 40px !important;

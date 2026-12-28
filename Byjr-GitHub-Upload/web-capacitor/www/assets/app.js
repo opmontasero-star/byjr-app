@@ -12,7 +12,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-85';
+  const CLIENT_BUILD = '20261227-86';
 
   // Invisible Always-On Supabase Auth & Profile Sync Layer (zero-sleep fallback & instant cloud sync)
   function _sbEmail(pagerNum) {
@@ -1335,6 +1335,9 @@
           await loadConversations();
           if (state.activeConv && state.activeConv.id === data.conversation_id) {
             appendMessageToUI(data.message);
+            if (data.message && !data.message.is_mine) {
+              updateChatPeerStatusDisplay(state.activeConv);
+            }
           }
           if (data.message && !data.message.is_mine && (document.hidden || !state.activeConv || state.activeConv.id !== data.conversation_id)) {
             let preview =
@@ -1411,15 +1414,27 @@
 
         case 'presence':
           if (state.activeConv && state.activeConv.peer && state.activeConv.peer.id === data.user_id) {
-            $('chatPeerStatus').textContent = data.is_online ? 'متصل الآن' : 'غير متصل';
+            state.activeConv.is_online = !!data.is_online;
+            if (!data.is_online && state.activeConv.peer) {
+              state.activeConv.peer.last_seen = new Date().toISOString();
+            }
+            updateChatPeerStatusDisplay(state.activeConv);
           }
           break;
 
         case 'typing':
           if (state.activeConv && state.activeConv.id === data.conversation_id) {
-            $('chatPeerStatus').textContent = data.is_typing
-              ? `${data.display_name} يكتب الآن...`
-              : (state.activeConv.is_online ? 'متصل الآن' : state.activeConv.subtitle);
+            if (data.is_typing) {
+              clearInterval(state.peerStatusBlinkTimer);
+              const stEl = $('chatPeerStatus');
+              if (stEl) {
+                stEl.style.opacity = '1';
+                stEl.classList.add('status-online');
+                stEl.textContent = `${data.display_name} يكتب الآن...`;
+              }
+            } else {
+              updateChatPeerStatusDisplay(state.activeConv);
+            }
           }
           break;
 
@@ -1505,7 +1520,10 @@
       const el = $(id);
       if (el) el.classList.add('hidden');
     });
-    if (exceptId !== 'chatRoomView') state.activeConv = null;
+    if (exceptId !== 'chatRoomView') {
+      state.activeConv = null;
+      clearInterval(state.peerStatusBlinkTimer);
+    }
     if (exceptId !== 'channelRoomView') state.activeChannel = null;
   }
 
@@ -2154,14 +2172,7 @@
       else if (pvb === 'red') peerAvEl.classList.add('avatar-vip-red');
     }
     $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified, conv.verified_badge);
-    $('chatPeerStatus').textContent =
-      conv.type === 'self'
-        ? 'مراسلة نفسك • مساحتك الخاصة'
-        : conv.type === 'group'
-        ? conv.subtitle
-        : conv.is_online
-        ? 'متصل الآن'
-        : conv.subtitle;
+    updateChatPeerStatusDisplay(conv, false);
 
     // Hide call/block buttons for self chat
     const isSelf = conv.type === 'self';
@@ -2174,11 +2185,90 @@
 
     applyUserSettings(state.user?.settings);
     await loadMessages(conv.id);
+    if (state.activeConv && state.activeConv.id === conv.id) {
+      updateChatPeerStatusDisplay(state.activeConv, true);
+    }
     // Refresh conversations list so the green unread badge clears immediately after reading!
     loadConversations().catch(() => {});
     // Lightweight incremental sync every 3s while chat is open (only appends new msgs, zero refresh!)
     clearInterval(state.chatSyncInterval);
     state.chatSyncInterval = setInterval(syncNewMessagesIncremental, 1500);
+  }
+
+  function formatArabicLastSeen(isoStr) {
+    if (!isoStr) return 'آخر ظهور قريباً';
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return 'آخر ظهور قريباً';
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const yestStart = new Date(todayStart.getTime() - 86400000);
+    let hours = d.getHours();
+    const mins = String(d.getMinutes()).padStart(2, '0');
+    const ampm = hours >= 12 ? 'م' : 'ص';
+    hours = hours % 12 || 12;
+    const timeStr = `${hours}:${mins} ${ampm}`;
+    if (d >= todayStart) return `آخر ظهور اليوم الساعة ${timeStr}`;
+    if (d >= yestStart) return `آخر ظهور أمس الساعة ${timeStr}`;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `آخر ظهور ${dd}/${mm} الساعة ${timeStr}`;
+  }
+
+  function updateChatPeerStatusDisplay(conv, messagesLoaded = true) {
+    clearInterval(state.peerStatusBlinkTimer);
+    const el = $('chatPeerStatus');
+    if (!el || !conv) return;
+    el.style.transition = 'opacity 0.35s ease';
+    el.style.opacity = '1';
+    if (conv.type === 'self') {
+      el.classList.remove('status-online');
+      el.textContent = 'مراسلة نفسك • مساحتك الخاصة';
+      return;
+    }
+    if (conv.type === 'group') {
+      el.classList.remove('status-online');
+      el.textContent = conv.subtitle || 'مجموعة';
+      return;
+    }
+    const statusText = conv.is_online ? 'متصل الآن' : formatArabicLastSeen(conv.peer && conv.peer.last_seen);
+    const applyStatusText = () => {
+      el.classList.toggle('status-online', !!conv.is_online);
+      el.textContent = statusText;
+    };
+    applyStatusText();
+
+    // For brand-new contacts who haven't replied yet: gently fade between their pager number and status until they reply!
+    if (!messagesLoaded) return;
+    const peerHasReplied = Array.isArray(state.messages) && state.messages.some((m) => !m.is_mine);
+    const peerNum = getConvPeerPager(conv);
+    if (!peerHasReplied && peerNum && conv.type === 'direct' && !(conv.peer && conv.peer.is_bot)) {
+      let showNum = false;
+      state.peerStatusBlinkTimer = setInterval(() => {
+        if (!state.activeConv || state.activeConv.id !== conv.id) {
+          clearInterval(state.peerStatusBlinkTimer);
+          return;
+        }
+        const repliedNow = Array.isArray(state.messages) && state.messages.some((m) => !m.is_mine);
+        if (repliedNow) {
+          clearInterval(state.peerStatusBlinkTimer);
+          el.style.opacity = '1';
+          applyStatusText();
+          return;
+        }
+        showNum = !showNum;
+        el.style.opacity = '0';
+        setTimeout(() => {
+          if (!state.activeConv || state.activeConv.id !== conv.id) return;
+          if (showNum) {
+            el.classList.remove('status-online');
+            el.textContent = formatNumberDisplay(peerNum);
+          } else {
+            applyStatusText();
+          }
+          el.style.opacity = '1';
+        }, 320);
+      }, 3400);
+    }
   }
 
   async function syncNewMessagesIncremental() {
@@ -2191,6 +2281,9 @@
       const incoming = res.messages || [];
       if (incoming.length && state.activeConv && state.activeConv.id === convId) {
         incoming.forEach((m) => appendMessageToUI(m, true));
+        if (incoming.some((m) => !m.is_mine)) {
+          updateChatPeerStatusDisplay(state.activeConv, true);
+        }
       }
     } catch {}
   }
