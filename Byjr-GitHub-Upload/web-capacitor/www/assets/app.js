@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-88';
+  const CLIENT_BUILD = '20261227-89';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -3412,7 +3412,7 @@
     state.calls.forEach((c) => {
       const row = document.createElement('div');
       row.className = 'list-row';
-      const dirIcon = c.direction === 'outgoing' ? '↗️' : c.status === 'missed' ? '↙️❌' : '↙️';
+      const dirIcon = c.direction === 'outgoing' ? `<svg class="ui-svg-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>` : c.status === 'missed' ? `<svg class="ui-svg-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>` : `<svg class="ui-svg-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>`;
       const typeLabel =
         c.call_type === 'video'
           ? 'مكالمة فيديو'
@@ -3433,7 +3433,7 @@
           <div class="row-sub">${dirIcon} ${typeLabel}${durText} ${c.peer_number ? `• ${escapeHtml(c.peer_number)}` : ''}</div>
         </div>
         <div class="row-actions">
-          ${c.peer_id ? `<button class="icon-btn" data-redial="audio" title="اتصال صوتي">📞</button><button class="icon-btn" data-redial="video" title="اتصال فيديو">📹</button>` : ''}
+          ${c.peer_id ? `<button class="icon-btn" data-redial="audio" title="اتصال صوتي"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button><button class="icon-btn" data-redial="video" title="اتصال فيديو"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg></button>` : ''}
         </div>
       `;
 
@@ -3586,10 +3586,10 @@
       if (!filteredPhone.length) {
         list.innerHTML = `
           <div class="empty-state" style="padding:26px 16px;">
-            <div class="empty-icon">📱</div>
+            <div class="empty-icon"><svg class="ui-svg-lg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div>
             <h3>جهات اتصال الهاتف</h3>
             <p style="margin-bottom:14px;">اعرض جهات الاتصال المحفوظة على هاتفك لدعوتهم لتحميل تطبيق بيجر بضغطة واحدة.</p>
-            <button id="syncPhoneContactsBtn" type="button" class="btn btn-primary btn-sm">📱 عرض جهات اتصال الهاتف</button>
+            <button id="syncPhoneContactsBtn" type="button" class="btn btn-primary btn-sm"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg> عرض جهات اتصال الهاتف</button>
           </div>
         `;
         const syncBtn = $('syncPhoneContactsBtn');
@@ -4881,7 +4881,7 @@
     const tier = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
     if (tier === 'premium' || tier === 'gold' || tier === 'green' || tier === 'red') {
       const tierLabel = tier === 'premium'
-        ? '💎 التوثيق الخاص VIP PREMIUM (500 MB)'
+        ? 'التوثيق الخاص VIP PREMIUM (500 MB)'
         : tier === 'gold'
         ? '👑 المستوى الثالث VIP الذهبي (300 MB)'
         : tier === 'green'
@@ -4897,7 +4897,7 @@
       const card = document.createElement('div');
       card.id = 'vipPerksBannerCard';
       card.className = `vip-perks-card ${tier}`;
-      card.innerHTML = `<div><div style="font-weight:800;font-size:13.5px;">${tierLabel}</div><div style="font-size:11.5px;opacity:.85;margin-top:2px;">${tierSub}</div></div><span style="font-size:18px;">⚙️</span>`;
+      card.innerHTML = `<div><div style="font-weight:800;font-size:13.5px;">${tierLabel}</div><div style="font-size:11.5px;opacity:.85;margin-top:2px;">${tierSub}</div></div><span style="font-size:18px;"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>`;
       card.onclick = () => openVipPerksModal(tier);
       const profileCard = $('settingsPagerNumber')?.closest('.settings-profile-card') || $('settingsPagerNumber')?.parentElement;
       if (profileCard) profileCard.insertAdjacentElement('afterend', card);
@@ -5461,10 +5461,10 @@
 
   const DEFAULT_RINGTONE_URL = '/assets/byjr-ringtone.mp3';
   const BUILTIN_RINGTONES = [
-    { id: DEFAULT_RINGTONE_URL, name: 'نغمة بيجر الرسمية (الموحدة)', desc: 'النغمة الافتراضية لجميع مستخدمي بيجر', icon: '🎵' },
-    { id: 'builtin:classic', name: 'نغمة رنين كلاسيكية', desc: 'نغمة هاتف تقليدية واضحة', icon: '📞' },
-    { id: 'builtin:melody', name: 'نغمة هادئة متناغمة', desc: 'رنين موسيقي هادئ ولطيف', icon: '🎶' },
-    { id: 'builtin:digital', name: 'نغمة رقمية حديثة', desc: 'نبضات رقمية عصرية سريعة', icon: '⚡' },
+    { id: DEFAULT_RINGTONE_URL, name: 'نغمة بيجر الرسمية (الموحدة)', desc: 'النغمة الافتراضية لجميع مستخدمي بيجر', icon: '<svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>' },
+    { id: 'builtin:classic', name: 'نغمة رنين كلاسيكية', desc: 'نغمة هاتف تقليدية واضحة', icon: '<svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>' },
+    { id: 'builtin:melody', name: 'نغمة هادئة متناغمة', desc: 'رنين موسيقي هادئ ولطيف', icon: '<svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>' },
+    { id: 'builtin:digital', name: 'نغمة رقمية حديثة', desc: 'نبضات رقمية عصرية سريعة', icon: '<svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' },
   ];
   let _ringtonePreviewAudio = null;
   let _ringtonePreviewInterval = null;
@@ -5803,8 +5803,8 @@
       <div class="form-group">
         <label>وضع الشاشة</label>
         <select id="appThemeSelect">
-          <option value="dark" ${s.theme !== 'light' ? 'selected' : ''}>🌙 مظهر داكن (بيجر الأزرق)</option>
-          <option value="light" ${s.theme === 'light' ? 'selected' : ''}>☀️ مظهر فاتح</option>
+          <option value="dark" ${s.theme !== 'light' ? 'selected' : ''}>مظهر داكن (بيجر الأزرق)</option>
+          <option value="light" ${s.theme === 'light' ? 'selected' : ''}>مظهر فاتح</option>
         </select>
       </div>
       <div class="form-group">
@@ -5906,8 +5906,8 @@
         <label>رفع ملف Byjr-Pager.apk الجديد إلى الخادم</label>
         <input id="ownerApkFile" type="file" accept=".apk,application/vnd.android.package-archive" />
       </div>
-      <button id="uploadApkBtn" class="btn btn-primary btn-block" type="button">⬆️ رفع وتفعيل ملف الـ APK</button>
-      <button id="copyDownloadLinkBtn" class="btn btn-secondary btn-block" type="button" style="margin-top:8px;">📋 نسخ رابط صفحة التحميل</button>
+      <button id="uploadApkBtn" class="btn btn-primary btn-block" type="button"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> رفع وتفعيل ملف الـ APK</button>
+      <button id="copyDownloadLinkBtn" class="btn btn-secondary btn-block" type="button" style="margin-top:8px;"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> نسخ رابط صفحة التحميل</button>
       `
     );
     $('copyDownloadLinkBtn').onclick = () => copyText(link, 'تم نسخ رابط صفحة التحميل');
@@ -7390,7 +7390,7 @@
       <div style="display:flex;gap:8px;margin-bottom:12px;">
         <input id="vaultFolderInput" type="text" value="عام" placeholder="اسم المجلد" style="flex:1;" />
         <input id="vaultFileInput" type="file" class="hidden" />
-        <button id="vaultUploadBtn" type="button" class="btn btn-primary btn-sm">➕ رفع ملف</button>
+        <button id="vaultUploadBtn" type="button" class="btn btn-primary btn-sm"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> رفع ملف</button>
       </div>
       <div style="max-height:50vh;overflow-y:auto;">${itemsHtml}</div>
       `
@@ -7481,7 +7481,7 @@
     const rowsHtml = sessions.length
       ? sessions.map((s) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">
           <div>
-            <strong style="font-size:13px;">${s.is_current ? '📱 هذا الجهاز (نشط الآن)' : '💻 جهاز آخر'}</strong>
+            <strong style="font-size:13px;">${s.is_current ? `<svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg> هذا الجهاز (نشط الآن)` : `<svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg> جهاز آخر`}</strong>
             <div class="muted" style="font-size:11px;">منذ: ${formatTime(s.created_at)}</div>
           </div>
           <span style="font-size:11px;color:${s.is_current ? '#34d399' : '#94a3b8'};">${s.is_current ? 'حالي' : 'نشط'}</span>
@@ -7509,10 +7509,10 @@
     const recentMsgs = inChat && state.messages.length ? state.messages.slice(-20).filter((m) => m.content).map((m) => `${m.sender_name || ''}: ${m.content}`) : [];
     const curDraft = ($('messageInput')?.value || '').trim();
     openModal(
-      '✨ مساعد Byjr الذكي (Byjr AI)',
+      'مساعد Byjr الذكي (Byjr AI)',
       `
       <div class="modal-hero" style="padding:2px 0 10px;">
-        <div class="modal-hero-badge" style="width:54px;height:54px;font-size:26px;">🤖</div>
+        <div class="modal-hero-badge" style="width:54px;height:54px;display:flex;align-items:center;justify-content:center;"><svg class="ui-svg-md" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg></div>
         <div class="modal-hero-sub">مساعد اختياري آمن — لا يرسل أي رسالة تلقائياً دون موافقتك</div>
       </div>
       ${inChat ? `
@@ -7525,21 +7525,21 @@
         <textarea id="aiWorkInput" rows="3" style="width:100%;" placeholder="اكتب أو الصق النص هنا لتحسينه، تصحيحه، ترجمته، شرحه أو استخراج المهام...">${escapeHtml(curDraft)}</textarea>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="formal">👔 رسمي</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="friendly">😊 ودّي</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="polite">🤝 أكثر تهذيباً</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="short">✂️ مختصر</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="proofread">✅ تصحيح إملائي</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="extract">📌 استخراج مهام</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="explain">🔍 شرح نص</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="translate">🌐 ترجمة</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="formal"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg> رسمي</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="friendly"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> ودّي</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="polite"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> أكثر تهذيباً</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="rewrite" data-ai-tone="short"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg> مختصر</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="proofread"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> تصحيح إملائي</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="extract"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg> استخراج مهام</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="explain"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> شرح نص</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-ai-act="translate"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> ترجمة</button>
       </div>
       <div id="aiResultWrap" class="hidden" style="padding:11px;border-radius:12px;background:rgba(6,182,212,0.12);border:1px solid rgba(34,211,238,0.3);margin-bottom:10px;">
         <div id="aiResultText" style="font-size:13.5px;line-height:1.65;white-space:pre-wrap;"></div>
         <div id="aiSuggestionsWrap" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;"></div>
         <div style="display:flex;gap:8px;margin-top:10px;">
-          <button type="button" id="aiCopyResBtn" class="btn btn-secondary btn-sm" style="flex:1;">📋 نسخ</button>
-          ${inChat ? '<button type="button" id="aiInsertResBtn" class="btn btn-primary btn-sm" style="flex:1;">↩️ إدراج في حقل الكتابة</button>' : ''}
+          <button type="button" id="aiCopyResBtn" class="btn btn-secondary btn-sm" style="flex:1;"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> نسخ</button>
+          ${inChat ? '<button type="button" id="aiInsertResBtn" class="btn btn-primary btn-sm" style="flex:1;"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg> إدراج في حقل الكتابة</button>' : ''}
         </div>
       </div>
       `
