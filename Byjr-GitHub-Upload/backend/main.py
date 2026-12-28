@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-43"
+APP_BUILD = "20261227-44"
 
 
 @app.get("/api/health")
@@ -5034,6 +5034,7 @@ def download_apk():
             str(apk_path),
             media_type="application/vnd.android.package-archive",
             filename=APK_FILENAME,
+            headers={"Content-Disposition": f'attachment; filename="{APK_FILENAME}"'},
         )
     external_url = os.environ.get("PAGER_APK_URL", "").strip()
     if external_url:
@@ -5042,6 +5043,12 @@ def download_apk():
         status_code=404,
         detail="ملف الـ APK قيد التجهيز — قم برفع ملف Byjr-Pager.apk من حساب المالك أو عبر GitHub Actions",
     )
+
+
+@app.get("/download/Byjr-Desktop.exe")
+def download_desktop_exe():
+    cdn_url = "https://github.com/opmontasero-star/byjr-app/releases/download/zawamel-v1/Byjr-Desktop.exe"
+    return RedirectResponse(url=cdn_url, status_code=302)
 
 
 @app.get("/")

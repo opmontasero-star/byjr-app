@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-43';
+  const CLIENT_BUILD = '20261227-44';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -447,9 +447,36 @@
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
+  window.__byjrOpenLink = (url, fileName = '') => {
+    if (!url) return false;
+    const isDownload = /\/download\/|\.(apk|exe|mp4|mp3|zip)(\?|$)/i.test(url);
+    if (isDownload) {
+      const fn = fileName || (url.split('/').pop().split('?')[0] || 'Byjr-File');
+      if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
+        window.ByjrNative.downloadFile(url, fn);
+        showToast(`⬇️ بدأ تنزيل ${fn} تلقائياً على جهازك...`);
+        return false;
+      }
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.downloadFile === 'function') {
+        showToast(`⬇️ جاري تنزيل ${fn} إلى مجلد التنزيلات...`);
+        window.pywebview.api.downloadFile(url, fn).then(() => showToast(`✅ تم تنزيل ${fn}`)).catch(() => { window.location.href = url; });
+        return false;
+      }
+      window.location.href = url;
+      return false;
+    }
+    try {
+      const w = window.open(url, '_blank', 'noopener');
+      if (!w) window.location.href = url;
+    } catch {
+      window.location.href = url;
+    }
+    return false;
+  };
+
   function linkifyText(raw) {
     const safe = escapeHtml(raw || '');
-    return safe.replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener" class="msg-link" onclick="event.stopPropagation();">${u}</a>`);
+    return safe.replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" class="msg-link" onclick="event.stopPropagation(); event.preventDefault(); return window.__byjrOpenLink('${u}');">${u}</a>`);
   }
 
   function renderAvatar(el, { name, color, url }) {
@@ -2105,12 +2132,26 @@
       if (apkMatch) {
         const apkUrl = apkMatch[0];
         bodyHtml += `
-          <a href="${escapeHtml(apkUrl)}" download="Byjr-Pager.apk" target="_blank" rel="noopener" class="apk-file-card" onclick="event.stopPropagation(); if(window.ByjrNative && window.ByjrNative.downloadFile){ event.preventDefault(); window.ByjrNative.downloadFile('${escapeHtml(apkUrl)}', 'Byjr-Pager.apk'); }"
-             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:14px;background:rgba(14,165,255,0.18);border:1.5px solid rgba(56,189,248,0.55);text-decoration:none;color:#fff;">
-            <span style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#29b6ff,#0284c7);display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0;">📦</span>
+          <a href="${escapeHtml(apkUrl)}" class="apk-file-card" onclick="event.stopPropagation(); event.preventDefault(); return window.__byjrOpenLink('${escapeHtml(apkUrl)}', 'Byjr-Pager.apk');"
+             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:14px;background:rgba(6,182,212,0.18);border:1.5px solid rgba(34,211,238,0.55);text-decoration:none;color:#fff;">
+            <span style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#06b6d4,#0284c7);display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0;">📱</span>
             <div style="flex:1;min-width:0;">
-              <div style="font-weight:800;font-size:13.5px;color:#fff;">Byjr-Pager.apk</div>
-              <div style="font-size:11.5px;color:#bae6fd;">6.9 MB • ملف تحديث الشعار والاسم الخارجي (Byjr)</div>
+              <div style="font-weight:800;font-size:13.5px;color:#fff;">Byjr-Pager.apk (للهواتف • Android)</div>
+              <div style="font-size:11.5px;color:#bae6fd;">6.9 MB • اضغط للتنزيل الفوري وتحديث الشعار</div>
+            </div>
+            <span style="font-size:19px;">⬇️</span>
+          </a>`;
+      }
+      const exeMatch = txt.match(/https?:\/\/[^\s<]+\.exe/i);
+      if (exeMatch) {
+        const exeUrl = exeMatch[0];
+        bodyHtml += `
+          <a href="${escapeHtml(exeUrl)}" class="apk-file-card" onclick="event.stopPropagation(); event.preventDefault(); return window.__byjrOpenLink('${escapeHtml(exeUrl)}', 'Byjr-Desktop.exe');"
+             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:14px;background:rgba(16,185,129,0.18);border:1.5px solid rgba(52,211,153,0.55);text-decoration:none;color:#fff;">
+            <span style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#10b981,#059669);display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0;">💻</span>
+            <div style="flex:1;min-width:0;">
+              <div style="font-weight:800;font-size:13.5px;color:#fff;">Byjr-Desktop.exe (للابتوب • Windows)</div>
+              <div style="font-size:11.5px;color:#a7f3d0;">18.5 MB • اضغط للتنزيل الفوري على الكمبيوتر</div>
             </div>
             <span style="font-size:19px;">⬇️</span>
           </a>`;
