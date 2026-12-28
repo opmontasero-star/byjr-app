@@ -1343,13 +1343,20 @@
     document.querySelectorAll('.nav-btn[data-tab="x"], .rail-item[data-rail-tab="x"]').forEach((el) => {
       el.classList.toggle('hidden', !canSeeX);
     });
+    const isOwner = !!(state.user && state.user.is_owner);
+    document.querySelectorAll('.nav-btn[data-tab="content"], .rail-item[data-rail-tab="content"]').forEach((el) => {
+      el.classList.toggle('hidden', !isOwner);
+    });
     if (!canSeeX && state.activeTab === 'x') {
+      activateTab('chats');
+    }
+    if (!isOwner && state.activeTab === 'content') {
       activateTab('chats');
     }
   }
 
   function closeAllRoomViews(exceptId = '') {
-    ['chatRoomView', 'channelRoomView', 'dialerView', 'profileMediaView', 'xAccountProfileView'].forEach((id) => {
+    ['chatRoomView', 'channelRoomView', 'dialerView', 'profileMediaView', 'xAccountProfileView', 'contentDetailView'].forEach((id) => {
       if (id === exceptId) return;
       const el = $(id);
       if (el) el.classList.add('hidden');
@@ -1363,7 +1370,11 @@
       showToast('تبويب المنشورات 𝕏 مخصص للحسابات الموثقة فقط');
       return;
     }
-    if (window.innerWidth < 900) {
+    if (tab === 'content' && !(state.user && state.user.is_owner)) {
+      return;
+    }
+    document.body.classList.toggle('content-cinema-mode', tab === 'content');
+    if (window.innerWidth < 900 || tab === 'content') {
       closeAllRoomViews('');
     }
     state.activeTab = tab;
@@ -1376,6 +1387,7 @@
       chats: 'tabChats',
       x: 'tabX',
       channels: 'tabChannels',
+      content: 'tabContent',
       calls: 'tabCalls',
       contacts: 'tabContacts',
       settings: 'tabSettings',
@@ -1385,12 +1397,14 @@
       chats: 'Byjr',
       x: 'بيجر 𝕏 • المنشورات',
       channels: t('headerChannels'),
+      content: 'المحتوى • عالم الأنمي',
       calls: t('headerCalls'),
       contacts: t('headerContacts'),
       settings: t('headerSettings'),
     };
     $('headerTitle').textContent = titleMap[tab] || 'Byjr';
     $('chatsMenuBtn').classList.toggle('hidden', tab !== 'chats');
+    if (tab === 'content') loadContentHub();
 
     if (tab === 'chats') {
       state.unreadCount = 0;
@@ -8250,6 +8264,474 @@
         await loadReplies();
         renderXFeed();
       } catch (err) { showToast(err.message); }
+    };
+  }
+
+  // =========================================================================
+  // OWNER-ONLY BYJR CONTENT / ANIME CINEMA HUB («المحتوى»)
+  // =========================================================================
+  const contentState = { tab: 'home', version: '', q: '', bound: false, activeDetail: null, playingEpId: null };
+
+  function bindContentHubEvents() {
+    if (contentState.bound) return;
+    contentState.bound = true;
+    document.querySelectorAll('.cinema-pill').forEach((btn) => {
+      btn.onclick = () => {
+        contentState.tab = btn.dataset.ctab || 'home';
+        document.querySelectorAll('.cinema-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        loadContentHub();
+      };
+    });
+    document.querySelectorAll('.cinema-ver-pill').forEach((btn) => {
+      btn.onclick = () => {
+        contentState.version = btn.dataset.cver || '';
+        document.querySelectorAll('.cinema-ver-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        loadContentHub();
+      };
+    });
+    document.querySelectorAll('.cinema-see-all').forEach((btn) => {
+      btn.onclick = () => {
+        const target = btn.dataset.jumpCtab || 'anime';
+        contentState.tab = target;
+        document.querySelectorAll('.cinema-pill').forEach((b) => b.classList.toggle('active', b.dataset.ctab === target));
+        loadContentHub();
+      };
+    });
+    let csTimer = null;
+    if ($('contentSearchInput')) {
+      $('contentSearchInput').oninput = () => {
+        clearTimeout(csTimer);
+        csTimer = setTimeout(() => {
+          contentState.q = ($('contentSearchInput').value || '').trim();
+          loadContentHub();
+        }, 280);
+      };
+    }
+    if ($('contentAddAnimeBtn')) $('contentAddAnimeBtn').onclick = () => openAddAnimeModal();
+    if ($('contentDetailBackBtn')) {
+      $('contentDetailBackBtn').onclick = () => {
+        const v = $('contentDetailBody')?.querySelector('video');
+        if (v) { try { v.pause(); } catch {} }
+        $('contentDetailView')?.classList.add('hidden');
+        loadContentHub();
+      };
+    }
+  }
+
+  function renderCinemaCardHtml(item) {
+    const poster = item.poster_url || '/assets/logo.jpg?v=2.4.1';
+    return `
+      <div class="cinema-card" data-anime-id="${item.id}">
+        <div class="cinema-poster" style="background-image:url('${escapeHtml(poster)}');">
+          <span class="cinema-rating">★ ${Number(item.rating || 8.5).toFixed(1)}</span>
+          ${item.episodes_count > 0 ? `<span class="cinema-ep-badge">${item.episodes_count} حلقة</span>` : ''}
+        </div>
+        <div class="cinema-card-info">
+          <div class="cinema-card-title">${escapeHtml(item.title)}</div>
+          <div class="cinema-card-tags">
+            ${item.has_sub ? '<span class="cinema-tag-sub">مترجم</span>' : ''}
+            ${item.has_dub ? '<span class="cinema-tag-dub">مدبلج</span>' : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function loadContentHub() {
+    if (!(state.user && state.user.is_owner)) return;
+    bindContentHubEvents();
+    const params = new URLSearchParams();
+    if (contentState.q) params.set('q', contentState.q);
+    if (contentState.tab === 'anime' || contentState.tab === 'movie') params.set('item_type', contentState.tab);
+    if (contentState.tab === 'favorites') params.set('favorites_only', 'true');
+    if (contentState.version) params.set('version', contentState.version);
+
+    try {
+      const data = await api(`/api/content/home?${params.toString()}`);
+      const isFiltered = !!(contentState.q || contentState.tab !== 'home' || contentState.version);
+      $('contentHomeSections')?.classList.toggle('hidden', isFiltered);
+      $('contentFilteredGrid')?.classList.toggle('hidden', !isFiltered);
+
+      if (isFiltered) {
+        const grid = $('contentFilteredGrid');
+        if (grid) {
+          grid.innerHTML = (data.items || []).length
+            ? data.items.map(renderCinemaCardHtml).join('')
+            : '<p class="muted" style="grid-column:1/-1;text-align:center;padding:32px;">لا توجد نتائج مطابقة حالياً — اضغط «+ إضافة أنمي» لإضافة أعمالك الخاصة.</p>';
+          grid.querySelectorAll('.cinema-card').forEach((el) => {
+            el.onclick = () => openContentDetail(Number(el.dataset.animeId));
+          });
+        }
+        return;
+      }
+
+      const hero = $('contentHero');
+      if (hero && data.featured) {
+        const f = data.featured;
+        hero.innerHTML = `
+          <div class="cinema-hero-bg" style="background-image:url('${escapeHtml(f.banner_url || f.poster_url)}');"></div>
+          <div class="cinema-hero-grad"></div>
+          <div class="cinema-hero-content">
+            <span class="cinema-hero-tag">الأكثر مشاهدة • ★ ${Number(f.rating || 9.0).toFixed(1)}</span>
+            <h2 class="cinema-hero-title">${escapeHtml(f.title)}</h2>
+            <p class="cinema-hero-desc">${escapeHtml(f.synopsis || f.category)}</p>
+            <button type="button" class="btn btn-primary btn-sm" style="border-radius:999px;padding:9px 22px;font-weight:800;">▶ مشاهدة الآن</button>
+          </div>
+        `;
+        hero.onclick = () => openContentDetail(f.id);
+      }
+
+      const animeRow = $('contentAnimeRow');
+      if (animeRow) {
+        animeRow.innerHTML = (data.anime || []).map(renderCinemaCardHtml).join('');
+        animeRow.querySelectorAll('.cinema-card').forEach((el) => {
+          el.onclick = () => openContentDetail(Number(el.dataset.animeId));
+        });
+      }
+
+      const moviesRow = $('contentMoviesRow');
+      if (moviesRow) {
+        moviesRow.innerHTML = (data.movies || []).map(renderCinemaCardHtml).join('');
+        moviesRow.querySelectorAll('.cinema-card').forEach((el) => {
+          el.onclick = () => openContentDetail(Number(el.dataset.animeId));
+        });
+      }
+
+      const cwWrap = $('contentContinueWrap');
+      const cwRow = $('contentContinueRow');
+      if (cwWrap && cwRow) {
+        const cw = data.continue_watching || [];
+        cwWrap.classList.toggle('hidden', !cw.length);
+        cwRow.innerHTML = cw.map((c) => {
+          const pct = c.duration_sec > 0 ? Math.min(100, Math.round((c.position_sec / c.duration_sec) * 100)) : 10;
+          const mins = Math.floor(c.position_sec / 60);
+          const secs = String(Math.floor(c.position_sec % 60)).padStart(2, '0');
+          return `
+            <div class="cinema-continue-card" data-cw-anime="${c.anime_id}" data-cw-ep="${c.episode_id}">
+              <div class="cinema-continue-thumb" style="background-image:url('${escapeHtml(c.banner_url || c.poster_url)}');"></div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-weight:800;font-size:13.5px;color:#fff;">${escapeHtml(c.anime_title)}</div>
+                <div class="muted" style="font-size:12px;">${escapeHtml(c.ep_title)} • ${mins}:${secs}</div>
+                <div class="cinema-prog-bar"><div class="cinema-prog-fill" style="width:${pct}%;"></div></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">▶ متابعة</button>
+            </div>
+          `;
+        }).join('');
+        cwRow.querySelectorAll('.cinema-continue-card').forEach((el) => {
+          el.onclick = () => openContentDetail(Number(el.dataset.cwAnime), Number(el.dataset.cwEp));
+        });
+      }
+    } catch (err) {
+      showToast(err.message || 'تعذر تحميل قسم المحتوى');
+    }
+  }
+
+  async function openContentDetail(animeId, autoPlayEpId = null) {
+    try {
+      const data = await api(`/api/content/items/${animeId}`);
+      contentState.activeDetail = data;
+      const item = data.item;
+      $('contentDetailView')?.classList.remove('hidden');
+      $('contentDetailTitle').textContent = item.title;
+      $('contentDetailMeta').textContent = `${item.category} • ${item.year} • ★ ${Number(item.rating || 8.5).toFixed(1)}`;
+      if ($('contentFavBtn')) {
+        $('contentFavBtn').textContent = item.is_favorite ? '★' : '☆';
+        $('contentFavBtn').style.color = item.is_favorite ? '#fbbf24' : '';
+        $('contentFavBtn').onclick = async () => {
+          const r = await api(`/api/content/items/${animeId}/favorite`, { method: 'POST' });
+          item.is_favorite = !!r.is_favorite;
+          $('contentFavBtn').textContent = item.is_favorite ? '★' : '☆';
+          $('contentFavBtn').style.color = item.is_favorite ? '#fbbf24' : '';
+          showToast(item.is_favorite ? 'تمت الإضافة إلى المفضلة' : 'تمت الإزالة من المفضلة');
+        };
+      }
+      if ($('contentAddEpBtn')) {
+        $('contentAddEpBtn').onclick = () => openAddEpisodeModal(animeId, item.title);
+      }
+
+      const eps = data.episodes || [];
+      let activeVer = data.has_sub_episodes ? 'sub' : (data.has_dub_episodes ? 'dub' : 'all');
+      let currentEp = autoPlayEpId ? eps.find((e) => e.id === autoPlayEpId) : (data.progress ? eps.find((e) => e.id === data.progress.episode_id) : eps[0]);
+
+      const renderDetail = () => {
+        const filteredEps = activeVer === 'all' ? eps : eps.filter((e) => e.version_type === activeVer);
+        const playerHtml = currentEp
+          ? `
+            <div class="cinema-player-wrap">
+              <video id="cinemaVideoPlayer" controls playsinline preload="metadata" src="${escapeHtml(mediaFullUrl(currentEp.video_url))}"></video>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(15,23,42,0.95);gap:8px;flex-wrap:wrap;">
+                <div>
+                  <strong style="color:#fff;font-size:14px;">الموسم ${currentEp.season_num} • ${escapeHtml(currentEp.title)}</strong>
+                  <span class="${currentEp.version_type === 'dub' ? 'cinema-tag-dub' : 'cinema-tag-sub'}" style="margin-inline-start:6px;">${currentEp.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}</span>
+                </div>
+                ${currentEp.downloadable ? `<button id="cinemaDownloadEpBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">⬇ تنزيل الحلقة</button>` : ''}
+              </div>
+            </div>
+          `
+          : `
+            <div style="display:flex;gap:14px;align-items:center;padding:14px;border-radius:18px;background:rgba(15,27,52,0.85);border:1px solid rgba(56,189,248,0.25);margin-bottom:14px;">
+              <img src="${escapeHtml(item.poster_url || '/assets/logo.jpg?v=2.4.1')}" style="width:92px;height:132px;object-fit:cover;border-radius:12px;" />
+              <div style="flex:1;">
+                <h3 style="margin:0 0 6px;color:#fff;">${escapeHtml(item.title)}</h3>
+                <p class="muted" style="font-size:13px;line-height:1.55;margin:0 0 10px;">${escapeHtml(item.synopsis || 'لا يوجد وصف بعد.')}</p>
+                <div style="font-size:12px;color:#7dd3fc;">لم تُرفع حلقات لهذا العمل بعد — اضغط «+ إضافة حلقة» بالأعلى لرفع حلقاتك الخاصة.</div>
+              </div>
+            </div>
+          `;
+
+        const verTabsHtml = (data.has_sub_episodes && data.has_dub_episodes)
+          ? `<div style="display:flex;gap:8px;margin-bottom:12px;">
+               <button type="button" class="cinema-pill ${activeVer === 'sub' ? 'active' : ''}" data-dver="sub">مترجم عربي</button>
+               <button type="button" class="cinema-pill ${activeVer === 'dub' ? 'active' : ''}" data-dver="dub">مدبلج عربي</button>
+             </div>`
+          : '';
+
+        const epsHtml = filteredEps.length
+          ? filteredEps.map((e) => `
+              <div class="cinema-ep-row ${currentEp && currentEp.id === e.id ? 'playing' : ''}" data-play-ep="${e.id}">
+                <div>
+                  <strong style="color:#fff;font-size:13.5px;">م${e.season_num} ح${e.episode_num} — ${escapeHtml(e.title)}</strong>
+                  <div class="muted" style="font-size:11.5px;margin-top:2px;">${e.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}${e.file_size ? ' • ' + formatBytes(e.file_size) : ''}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button type="button" class="btn btn-primary btn-sm" style="border-radius:999px;padding:5px 12px;">▶ تشغيل</button>
+                  <button type="button" class="icon-btn" data-del-ep="${e.id}" title="حذف الحلقة">✕</button>
+                </div>
+              </div>
+            `).join('')
+          : '<p class="muted" style="text-align:center;padding:18px;">لا توجد حلقات مرفوعة في هذا القسم بعد.</p>';
+
+        $('contentDetailBody').innerHTML = `
+          ${playerHtml}
+          ${verTabsHtml}
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;">
+            <h4 style="margin:0;color:#fff;">الحلقات (${filteredEps.length})</h4>
+            <button id="deleteAnimeItemBtn" type="button" class="btn btn-danger btn-sm" style="border-radius:999px;font-size:11.5px;">حذف العمل</button>
+          </div>
+          <div>${epsHtml}</div>
+        `;
+
+        const vid = $('cinemaVideoPlayer');
+        if (vid && currentEp) {
+          if (data.progress && data.progress.episode_id === currentEp.id && data.progress.position_sec > 3) {
+            vid.addEventListener('loadedmetadata', () => {
+              try { vid.currentTime = data.progress.position_sec; } catch {}
+            }, { once: true });
+          }
+          let lastSaved = 0;
+          vid.ontimeupdate = () => {
+            const nowSec = Math.floor(vid.currentTime || 0);
+            if (nowSec > 0 && Math.abs(nowSec - lastSaved) >= 5) {
+              lastSaved = nowSec;
+              api('/api/content/progress', {
+                method: 'POST',
+                body: JSON.stringify({
+                  anime_id: animeId,
+                  episode_id: currentEp.id,
+                  position_sec: vid.currentTime || 0,
+                  duration_sec: vid.duration || 0,
+                }),
+              }).catch(() => {});
+            }
+          };
+        }
+        if ($('cinemaDownloadEpBtn') && currentEp) {
+          $('cinemaDownloadEpBtn').onclick = () => {
+            const fullUrl = mediaFullUrl(currentEp.video_url);
+            const fname = `${item.title}_S${currentEp.season_num}E${currentEp.episode_num}.mp4`.replace(/[^\w\u0600-\u06FF.-]+/g, '_');
+            if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
+              window.ByjrNative.downloadFile(fullUrl, fname, 'video/mp4');
+              showToast('جاري حفظ الحلقة في المعرض...');
+            } else {
+              const a = document.createElement('a');
+              a.href = fullUrl;
+              a.download = fname;
+              a.target = '_blank';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            }
+          };
+        }
+        $('contentDetailBody').querySelectorAll('[data-dver]').forEach((b) => {
+          b.onclick = () => { activeVer = b.dataset.dver; renderDetail(); };
+        });
+        $('contentDetailBody').querySelectorAll('[data-play-ep]').forEach((row) => {
+          row.onclick = (ev) => {
+            if (ev.target.closest('[data-del-ep]')) return;
+            const eid = Number(row.dataset.playEp);
+            currentEp = eps.find((e) => e.id === eid) || currentEp;
+            renderDetail();
+          };
+        });
+        $('contentDetailBody').querySelectorAll('[data-del-ep]').forEach((btn) => {
+          btn.onclick = async (ev) => {
+            ev.stopPropagation();
+            if (!confirm('هل تريد حذف هذه الحلقة؟')) return;
+            await api(`/api/content/episodes/${btn.dataset.delEp}`, { method: 'DELETE' });
+            showToast('تم حذف الحلقة');
+            openContentDetail(animeId);
+          };
+        });
+        if ($('deleteAnimeItemBtn')) {
+          $('deleteAnimeItemBtn').onclick = async () => {
+            if (!confirm(`هل تريد حذف "${item.title}" وجميع حلقاته؟`)) return;
+            await api(`/api/content/items/${animeId}`, { method: 'DELETE' });
+            showToast('تم حذف العمل');
+            $('contentDetailView')?.classList.add('hidden');
+            loadContentHub();
+          };
+        }
+      };
+      renderDetail();
+    } catch (err) {
+      showToast(err.message || 'تعذر فتح تفاصيل العمل');
+    }
+  }
+
+  function openAddAnimeModal() {
+    openModal(
+      'إضافة أنمي أو فيلم جديد',
+      `
+      <div class="form-group">
+        <label>بحث تلقائي سريع في قاعدة الأنمي العالمية (يجلب البوستر والتقييم تلقائياً)</label>
+        <div style="display:flex;gap:6px;">
+          <input id="jikanSearchInput" type="text" placeholder="مثال: Naruto, Attack on Titan, Bleach..." />
+          <button id="jikanSearchBtn" type="button" class="btn btn-secondary btn-sm">بحث</button>
+        </div>
+        <div id="jikanResultsBox" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+      <form id="addAnimeForm">
+        <div class="form-group"><label>اسم العمل</label><input id="aaTitle" required placeholder="مثال: Dragon Ball Super" /></div>
+        <div class="form-group"><label>رابط البوستر (صورة)</label><input id="aaPoster" placeholder="https://..." /></div>
+        <div class="form-group"><label>النبذة / القصة</label><textarea id="aaSynopsis" rows="2" placeholder="وصف مختصر..."></textarea></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="form-group"><label>النوع</label><select id="aaType"><option value="anime">أنمي (مسلسل)</option><option value="movie">فيلم أنمي</option></select></div>
+          <div class="form-group"><label>التقييم</label><input id="aaRating" type="number" step="0.1" min="1" max="10" value="8.8" /></div>
+        </div>
+        <div style="display:flex;gap:14px;margin:6px 0 12px;">
+          <label style="display:flex;align-items:center;gap:6px;"><input id="aaSub" type="checkbox" checked /> مترجم عربي</label>
+          <label style="display:flex;align-items:center;gap:6px;"><input id="aaDub" type="checkbox" /> مدبلج عربي</label>
+          <label style="display:flex;align-items:center;gap:6px;"><input id="aaFeat" type="checkbox" /> عرض بالبانر الرئيسي</label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">حفظ وإضافة العمل</button>
+      </form>
+      `
+    );
+    $('jikanSearchBtn').onclick = async () => {
+      const q = ($('jikanSearchInput').value || '').trim();
+      if (q.length < 2) return;
+      $('jikanResultsBox').innerHTML = '<div class="muted" style="font-size:12px;">جاري البحث...</div>';
+      try {
+        const res = await api(`/api/content/jikan-search?q=${encodeURIComponent(q)}`);
+        const arr = res.results || [];
+        $('jikanResultsBox').innerHTML = arr.length
+          ? arr.slice(0, 5).map((r, idx) => `
+              <button type="button" class="btn btn-secondary btn-sm" data-pick-jikan="${idx}" style="display:flex;align-items:center;gap:8px;text-align:right;justify-content:flex-start;">
+                <img src="${escapeHtml(r.poster_url)}" style="width:28px;height:40px;object-fit:cover;border-radius:4px;" />
+                <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.title)} (★ ${r.rating})</span>
+              </button>
+            `).join('')
+          : '<div class="muted" style="font-size:12px;">لا توجد نتائج.</div>';
+        $('jikanResultsBox').querySelectorAll('[data-pick-jikan]').forEach((b) => {
+          b.onclick = () => {
+            const pick = arr[Number(b.dataset.pickJikan)];
+            if (!pick) return;
+            $('aaTitle').value = pick.title;
+            $('aaPoster').value = pick.poster_url;
+            $('aaSynopsis').value = pick.synopsis;
+            $('aaType').value = pick.item_type;
+            $('aaRating').value = pick.rating;
+            $('jikanResultsBox').innerHTML = '<div style="font-size:12px;color:#34d399;">✓ تم تعبئة بيانات الأنمي والبوستر تلقائياً!</div>';
+          };
+        });
+      } catch {
+        $('jikanResultsBox').innerHTML = '<div class="muted" style="font-size:12px;">تعذر البحث حالياً.</div>';
+      }
+    };
+    $('addAnimeForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/content/items', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: $('aaTitle').value.trim(),
+            poster_url: $('aaPoster').value.trim(),
+            synopsis: $('aaSynopsis').value.trim(),
+            item_type: $('aaType').value,
+            rating: parseFloat($('aaRating').value || '8.5'),
+            has_sub: $('aaSub').checked,
+            has_dub: $('aaDub').checked,
+            is_featured: $('aaFeat').checked,
+          }),
+        });
+        showToast('تمت إضافة العمل بنجاح ✓');
+        closeModal();
+        loadContentHub();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  function openAddEpisodeModal(animeId, animeTitle) {
+    openModal(
+      `إضافة حلقة — ${animeTitle}`,
+      `
+      <form id="addEpisodeForm">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="form-group"><label>الموسم</label><input id="epSeason" type="number" min="1" value="1" required /></div>
+          <div class="form-group"><label>رقم الحلقة</label><input id="epNum" type="number" min="1" value="1" required /></div>
+        </div>
+        <div class="form-group"><label>عنوان الحلقة (اختياري)</label><input id="epTitle" placeholder="مثال: بداية المعركة" /></div>
+        <div class="form-group">
+          <label>نوع النسخة</label>
+          <select id="epVer">
+            <option value="sub">مترجم عربي</option>
+            <option value="dub">مدبلج عربي</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>ارفع ملف الحلقة من جهازك (MP4 / MKV / WEBM حتى 500 MB)</label>
+          <input id="epFile" type="file" accept="video/*,.mp4,.mkv,.webm,.mov" />
+        </div>
+        <div class="form-group">
+          <label>أو الصق رابط الفيديو المباشر (MP4)</label>
+          <input id="epUrl" type="url" placeholder="https://.../episode1.mp4" />
+        </div>
+        <label class="toggle-row">
+          <span>السماح بزر تنزيل الحلقة وحفظها على الجهاز</span>
+          <input id="epDl" type="checkbox" checked />
+        </label>
+        <button id="epSubmitBtn" type="submit" class="btn btn-primary btn-block" style="margin-top:10px;">رفع وإضافة الحلقة</button>
+      </form>
+      `
+    );
+    $('addEpisodeForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = $('epFile').files[0];
+      const u = ($('epUrl').value || '').trim();
+      if (!f && !u) return showToast('اختر ملف الفيديو من جهازك أو الصق رابطه');
+      const btn = $('epSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ جاري رفع الحلقة...';
+      try {
+        const fd = new FormData();
+        fd.append('season_num', $('epSeason').value || '1');
+        fd.append('episode_num', $('epNum').value || '1');
+        fd.append('title', $('epTitle').value.trim());
+        fd.append('version_type', $('epVer').value);
+        fd.append('video_url', u);
+        fd.append('downloadable', $('epDl').checked ? 'true' : 'false');
+        if (f) fd.append('file', f);
+        await api(`/api/content/items/${animeId}/episodes`, { method: 'POST', body: fd });
+        showToast('تمت إضافة الحلقة بنجاح ✓');
+        closeModal();
+        openContentDetail(animeId);
+      } catch (err) {
+        showToast(err.message || 'فشل رفع الحلقة');
+        btn.disabled = false;
+        btn.textContent = 'رفع وإضافة الحلقة';
+      }
     };
   }
 

@@ -790,7 +790,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-66"
+APP_BUILD = "20261227-67"
 
 
 @app.get("/api/health")
@@ -6006,6 +6006,409 @@ def serve_app_preview():
             },
         )
     return JSONResponse({"app": "Byjr", "status": "API running"})
+
+
+# ---------------------------------------------------------------------------
+# OWNER-ONLY PERSONAL ANIME & CINEMA HUB («المحتوى»)
+# Strictly accessible ONLY to Owner (100000001 / is_owner = 1).
+# ---------------------------------------------------------------------------
+def _require_owner_for_content(user: sqlite3.Row) -> None:
+    if not user["is_owner"] and str(user["pager_number"] or "") != OWNER_PAGER_NUMBER:
+        raise HTTPException(status_code=403, detail="قسم المحتوى حصري لمالك التطبيق فقط")
+
+
+class AnimeItemCreateReq(BaseModel):
+    title: str = Field(..., min_length=1, max_length=180)
+    title_en: str = Field("", max_length=180)
+    poster_url: str = Field("", max_length=1000)
+    banner_url: str = Field("", max_length=1000)
+    synopsis: str = Field("", max_length=2000)
+    item_type: str = Field("anime")  # anime | movie
+    category: str = Field("أكشن", max_length=100)
+    year: int = Field(2024)
+    rating: float = Field(8.5)
+    has_sub: bool = True
+    has_dub: bool = False
+    trailer_url: str = Field("", max_length=1000)
+    mal_id: int = 0
+    is_featured: bool = False
+
+
+class AnimeProgressReq(BaseModel):
+    anime_id: int
+    episode_id: int
+    position_sec: float = 0.0
+    duration_sec: float = 0.0
+
+
+@app.get("/api/content/home")
+def content_home(
+    q: str = "",
+    item_type: str = "",
+    version: str = "",
+    favorites_only: bool = False,
+    user: sqlite3.Row = Depends(current_user),
+):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        fav_ids = {
+            r["anime_id"]
+            for r in conn.execute("SELECT anime_id FROM anime_favorites WHERE user_id = ?", (user["id"],)).fetchall()
+        }
+        ep_counts = {
+            r["anime_id"]: r["c"]
+            for r in conn.execute("SELECT anime_id, COUNT(*) AS c FROM anime_episodes GROUP BY anime_id").fetchall()
+        }
+        rows = conn.execute("SELECT * FROM anime_items ORDER BY is_featured DESC, rating DESC, id DESC").fetchall()
+        items = []
+        q_low = (q or "").strip().lower()
+        for r in rows:
+            if item_type in {"anime", "movie"} and r["item_type"] != item_type:
+                continue
+            if version == "sub" and not r["has_sub"]:
+                continue
+            if version == "dub" and not r["has_dub"]:
+                continue
+            if favorites_only and r["id"] not in fav_ids:
+                continue
+            if q_low and q_low not in (r["title"] or "").lower() and q_low not in (r["title_en"] or "").lower() and q_low not in (r["category"] or "").lower():
+                continue
+            items.append({
+                "id": r["id"],
+                "title": r["title"],
+                "title_en": r["title_en"] or "",
+                "poster_url": r["poster_url"] or "",
+                "banner_url": r["banner_url"] or r["poster_url"] or "",
+                "synopsis": r["synopsis"] or "",
+                "item_type": r["item_type"],
+                "category": r["category"] or "أكشن",
+                "year": r["year"] or 2024,
+                "rating": float(r["rating"] or 8.5),
+                "has_sub": bool(r["has_sub"]),
+                "has_dub": bool(r["has_dub"]),
+                "trailer_url": r["trailer_url"] or "",
+                "is_featured": bool(r["is_featured"]),
+                "is_favorite": r["id"] in fav_ids,
+                "episodes_count": int(ep_counts.get(r["id"], 0)),
+            })
+
+        prog_rows = conn.execute(
+            """
+            SELECT p.anime_id, p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
+                   a.title AS anime_title, a.poster_url, a.banner_url,
+                   e.season_num, e.episode_num, e.title AS ep_title, e.version_type, e.video_url
+            FROM anime_progress p
+            JOIN anime_items a ON a.id = p.anime_id
+            JOIN anime_episodes e ON e.id = p.episode_id
+            WHERE p.user_id = ?
+            ORDER BY p.updated_at DESC
+            LIMIT 8
+            """,
+            (user["id"],),
+        ).fetchall()
+        continue_watching = [
+            {
+                "anime_id": pr["anime_id"],
+                "episode_id": pr["episode_id"],
+                "anime_title": pr["anime_title"],
+                "poster_url": pr["poster_url"] or "",
+                "banner_url": pr["banner_url"] or pr["poster_url"] or "",
+                "season_num": pr["season_num"],
+                "episode_num": pr["episode_num"],
+                "ep_title": pr["ep_title"] or f"الحلقة {pr['episode_num']}",
+                "version_type": pr["version_type"],
+                "video_url": pr["video_url"],
+                "position_sec": float(pr["position_sec"] or 0),
+                "duration_sec": float(pr["duration_sec"] or 0),
+            }
+            for pr in prog_rows
+        ]
+        featured = next((x for x in items if x["is_featured"]), items[0] if items else None)
+        return {
+            "featured": featured,
+            "items": items,
+            "anime": [x for x in items if x["item_type"] == "anime"],
+            "movies": [x for x in items if x["item_type"] == "movie"],
+            "continue_watching": continue_watching,
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/api/content/items/{anime_id}")
+def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        r = conn.execute("SELECT * FROM anime_items WHERE id = ?", (anime_id,)).fetchone()
+        if not r:
+            raise HTTPException(status_code=404, detail="العمل غير موجود")
+        is_fav = bool(
+            conn.execute("SELECT 1 FROM anime_favorites WHERE user_id = ? AND anime_id = ?", (user["id"], anime_id)).fetchone()
+        )
+        eps = conn.execute(
+            "SELECT * FROM anime_episodes WHERE anime_id = ? ORDER BY season_num ASC, episode_num ASC, id ASC",
+            (anime_id,),
+        ).fetchall()
+        prog = conn.execute(
+            "SELECT episode_id, position_sec, duration_sec FROM anime_progress WHERE user_id = ? AND anime_id = ?",
+            (user["id"], anime_id),
+        ).fetchone()
+        ep_list = [
+            {
+                "id": e["id"],
+                "season_num": e["season_num"],
+                "episode_num": e["episode_num"],
+                "title": e["title"] or f"الحلقة {e['episode_num']}",
+                "version_type": e["version_type"],
+                "video_url": e["video_url"],
+                "duration_text": e["duration_text"] or "",
+                "downloadable": bool(e["downloadable"]),
+                "file_size": int(e["file_size"] or 0),
+                "created_at": e["created_at"],
+            }
+            for e in eps
+        ]
+        return {
+            "item": {
+                "id": r["id"],
+                "title": r["title"],
+                "title_en": r["title_en"] or "",
+                "poster_url": r["poster_url"] or "",
+                "banner_url": r["banner_url"] or r["poster_url"] or "",
+                "synopsis": r["synopsis"] or "",
+                "item_type": r["item_type"],
+                "category": r["category"] or "أكشن",
+                "year": r["year"] or 2024,
+                "rating": float(r["rating"] or 8.5),
+                "has_sub": bool(r["has_sub"]),
+                "has_dub": bool(r["has_dub"]),
+                "trailer_url": r["trailer_url"] or "",
+                "is_featured": bool(r["is_featured"]),
+                "is_favorite": is_fav,
+            },
+            "episodes": ep_list,
+            "has_sub_episodes": any(e["version_type"] == "sub" for e in ep_list),
+            "has_dub_episodes": any(e["version_type"] == "dub" for e in ep_list),
+            "progress": {
+                "episode_id": prog["episode_id"],
+                "position_sec": float(prog["position_sec"] or 0),
+                "duration_sec": float(prog["duration_sec"] or 0),
+            } if prog else None,
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/items")
+def content_create_item(req: AnimeItemCreateReq, user: sqlite3.Row = Depends(current_user)):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        now = utc_now()
+        if req.is_featured:
+            conn.execute("UPDATE anime_items SET is_featured = 0")
+        cur = conn.execute(
+            """
+            INSERT INTO anime_items (
+                title, title_en, poster_url, banner_url, synopsis, item_type, category,
+                year, rating, has_sub, has_dub, trailer_url, mal_id, is_featured, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                req.title.strip(),
+                req.title_en.strip(),
+                req.poster_url.strip(),
+                (req.banner_url or req.poster_url).strip(),
+                req.synopsis.strip(),
+                "movie" if req.item_type == "movie" else "anime",
+                req.category.strip() or "أكشن",
+                int(req.year or 2024),
+                float(req.rating or 8.5),
+                1 if req.has_sub else 0,
+                1 if req.has_dub else 0,
+                req.trailer_url.strip(),
+                int(req.mal_id or 0),
+                1 if req.is_featured else 0,
+                now,
+            ),
+        )
+        conn.commit()
+        return {"ok": True, "id": cur.lastrowid}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/content/items/{anime_id}")
+def content_delete_item(anime_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM anime_items WHERE id = ?", (anime_id,))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/items/{anime_id}/episodes")
+async def content_add_episode(
+    anime_id: int,
+    season_num: int = Form(1),
+    episode_num: int = Form(1),
+    title: str = Form(""),
+    version_type: str = Form("sub"),
+    video_url: str = Form(""),
+    downloadable: bool = Form(True),
+    file: Optional[UploadFile] = File(None),
+    user: sqlite3.Row = Depends(current_user),
+):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        item = conn.execute("SELECT id FROM anime_items WHERE id = ?", (anime_id,)).fetchone()
+        if not item:
+            raise HTTPException(status_code=404, detail="الأنمي غير موجود")
+        final_url = (video_url or "").strip()
+        file_size = 0
+        if file and file.filename:
+            data = await file.read()
+            file_size = len(data)
+            if file_size > 500 * 1024 * 1024:
+                raise HTTPException(status_code=400, detail="الحد الأقصى لحجم الحلقة هو 500 ميجابايت")
+            ext = Path(file.filename).suffix.lower() or ".mp4"
+            if ext not in {".mp4", ".webm", ".mov", ".mkv", ".m4v", ".3gp"}:
+                ext = ".mp4"
+            fname = f"anime_{anime_id}_s{season_num}e{episode_num}_{secrets.token_hex(5)}{ext}"
+            (UPLOAD_DIR / fname).write_bytes(data)
+            if file_size <= 25 * 1024 * 1024:
+                _persist_upload_blob(fname, data, file.content_type or "video/mp4")
+            final_url = f"/uploads/{fname}"
+        if not final_url:
+            raise HTTPException(status_code=400, detail="يرجى رفع ملف الحلقة أو إدخال رابط الفيديو")
+        vtype = "dub" if (version_type or "").lower() == "dub" else "sub"
+        now = utc_now()
+        cur = conn.execute(
+            """
+            INSERT INTO anime_episodes (
+                anime_id, season_num, episode_num, title, version_type, video_url,
+                duration_text, downloadable, file_size, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?)
+            """,
+            (
+                anime_id,
+                max(1, int(season_num)),
+                max(1, int(episode_num)),
+                (title or "").strip() or f"الحلقة {episode_num}",
+                vtype,
+                final_url,
+                1 if downloadable else 0,
+                file_size,
+                now,
+            ),
+        )
+        # Ensure parent item flags match available version
+        if vtype == "dub":
+            conn.execute("UPDATE anime_items SET has_dub = 1 WHERE id = ?", (anime_id,))
+        else:
+            conn.execute("UPDATE anime_items SET has_sub = 1 WHERE id = ?", (anime_id,))
+        conn.commit()
+        return {"ok": True, "id": cur.lastrowid, "video_url": final_url}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/content/episodes/{ep_id}")
+def content_delete_episode(ep_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM anime_episodes WHERE id = ?", (ep_id,))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/items/{anime_id}/favorite")
+def content_toggle_favorite(anime_id: int, user: sqlite3.Row = Depends(current_user)):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        exists = conn.execute(
+            "SELECT 1 FROM anime_favorites WHERE user_id = ? AND anime_id = ?",
+            (user["id"], anime_id),
+        ).fetchone()
+        if exists:
+            conn.execute("DELETE FROM anime_favorites WHERE user_id = ? AND anime_id = ?", (user["id"], anime_id))
+            conn.commit()
+            return {"ok": True, "is_favorite": False}
+        conn.execute(
+            "INSERT OR IGNORE INTO anime_favorites (user_id, anime_id, created_at) VALUES (?, ?, ?)",
+            (user["id"], anime_id, utc_now()),
+        )
+        conn.commit()
+        return {"ok": True, "is_favorite": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/progress")
+def content_save_progress(req: AnimeProgressReq, user: sqlite3.Row = Depends(current_user)):
+    _require_owner_for_content(user)
+    conn = get_conn()
+    try:
+        conn.execute(
+            """
+            INSERT INTO anime_progress (user_id, anime_id, episode_id, position_sec, duration_sec, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, anime_id) DO UPDATE SET
+                episode_id = excluded.episode_id,
+                position_sec = excluded.position_sec,
+                duration_sec = excluded.duration_sec,
+                updated_at = excluded.updated_at
+            """,
+            (user["id"], req.anime_id, req.episode_id, max(0.0, req.position_sec), max(0.0, req.duration_sec), utc_now()),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.get("/api/content/jikan-search")
+def content_jikan_search(q: str = "", user: sqlite3.Row = Depends(current_user)):
+    """Official MyAnimeList (Jikan v4) public metadata lookup so Owner can auto-fill HD posters, ratings & synopses."""
+    _require_owner_for_content(user)
+    term = (q or "").strip()
+    if len(term) < 2:
+        return {"results": []}
+    url = "https://api.jikan.moe/v4/anime?" + urllib.parse.urlencode({"q": term, "limit": "8"})
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Byjr-Cinema/2.4"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        out = []
+        for a in (payload.get("data") or []):
+            imgs = (a.get("images") or {}).get("jpg") or {}
+            genres = " • ".join(g.get("name", "") for g in (a.get("genres") or [])[:2])
+            out.append({
+                "mal_id": a.get("mal_id") or 0,
+                "title": a.get("title") or "",
+                "title_en": a.get("title_english") or a.get("title") or "",
+                "poster_url": imgs.get("large_image_url") or imgs.get("image_url") or "",
+                "synopsis": (a.get("synopsis") or "")[:450],
+                "item_type": "movie" if (a.get("type") or "").lower() == "movie" else "anime",
+                "category": genres or "أكشن",
+                "year": a.get("year") or ((a.get("aired") or {}).get("prop", {}).get("from", {}).get("year")) or 2024,
+                "rating": float(a.get("score") or 8.5),
+            })
+        return {"results": out}
+    except Exception:
+        return {"results": []}
 
 
 @app.get("/manifest.json")

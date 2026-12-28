@@ -454,6 +454,56 @@ def init_db() -> None:
                 PRIMARY KEY (user_id, key_type, key_value)
             );
 
+            CREATE TABLE IF NOT EXISTS anime_items (
+                id {pk},
+                title TEXT NOT NULL,
+                title_en TEXT DEFAULT '',
+                poster_url TEXT DEFAULT '',
+                banner_url TEXT DEFAULT '',
+                synopsis TEXT DEFAULT '',
+                item_type TEXT NOT NULL DEFAULT 'anime',
+                category TEXT DEFAULT 'أكشن',
+                year INTEGER DEFAULT 2024,
+                rating REAL DEFAULT 8.5,
+                has_sub INTEGER NOT NULL DEFAULT 1,
+                has_dub INTEGER NOT NULL DEFAULT 0,
+                trailer_url TEXT DEFAULT '',
+                mal_id INTEGER DEFAULT 0,
+                is_featured INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS anime_episodes (
+                id {pk},
+                anime_id INTEGER NOT NULL REFERENCES anime_items(id) ON DELETE CASCADE,
+                season_num INTEGER NOT NULL DEFAULT 1,
+                episode_num INTEGER NOT NULL DEFAULT 1,
+                title TEXT DEFAULT '',
+                version_type TEXT NOT NULL DEFAULT 'sub',
+                video_url TEXT NOT NULL,
+                duration_text TEXT DEFAULT '',
+                downloadable INTEGER NOT NULL DEFAULT 1,
+                file_size INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS anime_favorites (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                anime_id INTEGER NOT NULL REFERENCES anime_items(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, anime_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS anime_progress (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                anime_id INTEGER NOT NULL REFERENCES anime_items(id) ON DELETE CASCADE,
+                episode_id INTEGER NOT NULL REFERENCES anime_episodes(id) ON DELETE CASCADE,
+                position_sec REAL NOT NULL DEFAULT 0,
+                duration_sec REAL NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, anime_id)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_users_pager_number ON users(pager_number);
             CREATE INDEX IF NOT EXISTS idx_messages_conv_id ON messages(conversation_id, id);
             CREATE INDEX IF NOT EXISTS idx_calls_caller ON call_logs(caller_id, started_at);
@@ -952,6 +1002,34 @@ def init_db() -> None:
 
         # Rename legacy self-chat title to "مراسلة نفسك" for all users
         conn.execute("UPDATE conversations SET title = 'مراسلة نفسك' WHERE type = 'self'")
+
+        # Seed Owner-Only Showcase Anime & Movies catalog (metadata only — owner uploads/attaches their own episodes)
+        anime_cnt = conn.execute("SELECT COUNT(*) AS c FROM anime_items").fetchone()["c"]
+        if anime_cnt == 0:
+            now_a = utc_now()
+            seed_anime = [
+                ("Demon Slayer: Kimetsu no Yaiba", "Demon Slayer", "https://cdn.myanimelist.net/images/anime/1286/99889l.jpg", "https://cdn.myanimelist.net/images/anime/1286/99889l.jpg", "مغامرة ملحمية لا تُنسى — رحلة تانجيرو في عالم صائدي الشياطين لإنقاذ أخته نيزوكو.", "anime", "أكشن • فانتازيا", 2019, 9.2, 1, 1, "", 38000, 1),
+                ("Jujutsu Kaisen", "Jujutsu Kaisen", "https://cdn.myanimelist.net/images/anime/1171/109222l.jpg", "https://cdn.myanimelist.net/images/anime/1171/109222l.jpg", "الموسم الثاني — معارك اللعنات السحرية بقيادة غوجو ساتورو وإيتادوري يوجي.", "anime", "أكشن • خارق للطبيعة", 2020, 9.2, 1, 1, "", 40748, 0),
+                ("One Piece", "One Piece", "https://cdn.myanimelist.net/images/anime/1244/138851l.jpg", "https://cdn.myanimelist.net/images/anime/1244/138851l.jpg", "مغامرة لوفي وطاقم قبعة القش للعثور على الكنز الأسطوري ون بيس.", "anime", "مغامرات • أكشن", 1999, 9.1, 1, 1, "", 21, 0),
+                ("Black Clover", "Black Clover", "https://cdn.myanimelist.net/images/anime/2/88336l.jpg", "https://cdn.myanimelist.net/images/anime/2/88336l.jpg", "أستا ويونو يتنافسان ليصبح أحدهما إمبراطور السحر في مملكة كلوفر.", "anime", "سحر • أكشن", 2017, 8.7, 1, 1, "", 34572, 0),
+                ("Dragon Ball Super", "Dragon Ball Super", "https://cdn.myanimelist.net/images/anime/7/74606l.jpg", "https://cdn.myanimelist.net/images/anime/7/74606l.jpg", "معارك غوكو وفيجيتا الأسطورية عبر الأكوان المتعددة ضد أقوى المقاتلين.", "anime", "أكشن • قتال", 2015, 9.0, 1, 1, "", 30694, 0),
+                ("Demon Slayer: Mugen Train", "Demon Slayer Movie", "https://cdn.myanimelist.net/images/anime/1704/106947l.jpg", "https://cdn.myanimelist.net/images/anime/1704/106947l.jpg", "فيلم قاتل الشياطين: قطار اللانهاية — مهمة تانجيرو ورينغوكو.", "movie", "فيلم أنمي • أكشن", 2020, 9.3, 1, 1, "", 40456, 0),
+                ("Jujutsu Kaisen 0", "Jujutsu Kaisen 0", "https://cdn.myanimelist.net/images/anime/1121/119044l.jpg", "https://cdn.myanimelist.net/images/anime/1121/119044l.jpg", "قصة يوتا أوكوتسو قبل أحداث السلسلة الرئيسية.", "movie", "فيلم أنمي • أكشن", 2021, 8.9, 1, 0, "", 48561, 0),
+                ("Dragon Ball Super: Broly", "DBS Broly", "https://cdn.myanimelist.net/images/anime/1575/93498l.jpg", "https://cdn.myanimelist.net/images/anime/1575/93498l.jpg", "المواجهة الملحمية بين غوكو وفيجيتا والسايان الأسطوري برولي.", "movie", "فيلم أنمي • قتال", 2018, 8.8, 1, 1, "", 36946, 0),
+                ("One Piece Film: Red", "One Piece Film Red", "https://cdn.myanimelist.net/images/anime/1668/125323l.jpg", "https://cdn.myanimelist.net/images/anime/1668/125323l.jpg", "فيلم ون بيس ريد — قصة أوتا ابنة شانكس ذو الشعر الأحمر.", "movie", "فيلم أنمي • مغامرات", 2022, 8.6, 1, 0, "", 50410, 0),
+                ("Black Clover: Sword of the Wizard King", "Black Clover Movie", "https://cdn.myanimelist.net/images/anime/1964/136153l.jpg", "https://cdn.myanimelist.net/images/anime/1964/136153l.jpg", "عودة أباطرة السحر السابقين في معركة مصيرية ضد أستا.", "movie", "فيلم أنمي • سحر", 2023, 8.7, 1, 1, "", 48585, 0),
+            ]
+            for row_a in seed_anime:
+                conn.execute(
+                    """
+                    INSERT INTO anime_items (
+                        title, title_en, poster_url, banner_url, synopsis, item_type, category,
+                        year, rating, has_sub, has_dub, trailer_url, mal_id, is_featured, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (*row_a, now_a),
+                )
 
         conn.commit()
     finally:
