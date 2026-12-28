@@ -9,8 +9,103 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
+  const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-83';
+  const CLIENT_BUILD = '20261227-84';
+
+  // Invisible Always-On Supabase Auth & Profile Sync Layer (zero-sleep fallback & instant cloud sync)
+  function _sbEmail(pagerNum) {
+    return `u${String(pagerNum || '').replace(/\D/g, '')}@byjr.app`;
+  }
+  function _sbPass(pw) {
+    const s = String(pw || '');
+    return s.length < 6 ? `${s}Byjr!` : s;
+  }
+  async function _sbFetch(path, opts = {}) {
+    const headers = Object.assign(
+      { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+      opts.headers || {}
+    );
+    const res = await fetch(`${SUPABASE_URL}${path}`, { ...opts, headers });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
+  async function sbSyncSessionInBackground(user, rawPassword) {
+    if (!user || !user.pager_number || !rawPassword) return;
+    try {
+      const email = _sbEmail(user.pager_number);
+      const password = _sbPass(rawPassword);
+      let authRes = await _sbFetch('/auth/v1/token?grant_type=password', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      if (!authRes.ok) {
+        authRes = await _sbFetch('/auth/v1/signup', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+      }
+      const accessToken = authRes.data && authRes.data.access_token;
+      const uid = authRes.data && authRes.data.user && authRes.data.user.id;
+      if (accessToken && uid) {
+        localStorage.setItem('byjr_sb_access_token', accessToken);
+        localStorage.setItem('byjr_sb_uid', uid);
+        await _sbFetch('/rest/v1/byjr_profiles?on_conflict=id', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            Prefer: 'resolution=merge-duplicates,return=minimal',
+          },
+          body: JSON.stringify({
+            id: uid,
+            pager_number: String(user.pager_number),
+            display_name: String(user.display_name || 'مستخدم بيجر').slice(0, 60),
+            bio: String(user.bio || ''),
+            avatar_url: String(user.avatar_url || ''),
+            avatar_color: String(user.avatar_color || '#00c896'),
+            last_seen: new Date().toISOString(),
+          }),
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+  async function sbFallbackLogin(pagerNumber, rawPassword) {
+    try {
+      const email = _sbEmail(pagerNumber);
+      const password = _sbPass(rawPassword);
+      const authRes = await _sbFetch('/auth/v1/token?grant_type=password', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      if (!authRes.ok || !authRes.data.access_token || !authRes.data.user) return null;
+      const accessToken = authRes.data.access_token;
+      const uid = authRes.data.user.id;
+      localStorage.setItem('byjr_sb_access_token', accessToken);
+      localStorage.setItem('byjr_sb_uid', uid);
+      const profRes = await _sbFetch(
+        `/rest/v1/byjr_profiles?id=eq.${encodeURIComponent(uid)}&select=*`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      const prof = Array.isArray(profRes.data) && profRes.data[0] ? profRes.data[0] : null;
+      return {
+        token: localStorage.getItem('pager_token') || `sb_${accessToken}`,
+        user: {
+          id: uid,
+          pager_number: (prof && prof.pager_number) || pagerNumber,
+          display_name: (prof && prof.display_name) || 'مستخدم بيجر',
+          bio: (prof && prof.bio) || '',
+          avatar_url: (prof && prof.avatar_url) || '',
+          avatar_color: (prof && prof.avatar_color) || '#00c896',
+          verified_badge: (prof && prof.verified_badge) || '',
+          is_owner: !!(prof && prof.is_owner) || pagerNumber === '100000001',
+          settings: {},
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -1056,6 +1151,7 @@
         state.user = res.user;
         localStorage.setItem('pager_token', res.token);
         saveVault(res.user, password);
+        sbSyncSessionInBackground(res.user, password);
         applyUserSettings(res.user.settings);
 
         // Show celebratory 9-digit number modal
@@ -1086,10 +1182,22 @@
         state.user = res.user;
         localStorage.setItem('pager_token', res.token);
         saveVault(res.user, password);
+        sbSyncSessionInBackground(res.user, password);
         applyUserSettings(res.user.settings);
         showToast(`مرحباً بعودتك يا ${res.user.display_name}`);
         enterApp();
       } catch (err) {
+        const sbRes = await sbFallbackLogin(pager_number, password);
+        if (sbRes && sbRes.user) {
+          state.token = sbRes.token;
+          state.user = sbRes.user;
+          localStorage.setItem('pager_token', sbRes.token);
+          saveVault(sbRes.user, password);
+          applyUserSettings(sbRes.user.settings);
+          showToast(`مرحباً بعودتك يا ${sbRes.user.display_name}`);
+          enterApp();
+          return;
+        }
         const vault = getVault();
         if (vault && vault.pager_number === pager_number && vault.password === password) {
           const restored = await tryRestoreSessionOnServer();
