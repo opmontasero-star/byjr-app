@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-52';
+  const CLIENT_BUILD = '20261227-76';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
@@ -377,7 +377,13 @@
     window.location.origin === 'http://localhost' ||
     window.location.protocol === 'capacitor:';
   const apiBase = () => {
-    if (state.serverUrl) return state.serverUrl;
+    let raw = String(state.serverUrl || '').trim().replace(/\/+$/, '').replace(/\/app$/i, '');
+    if (raw && /pager-chat-backend\.onrender\.com/i.test(raw)) {
+      raw = DEFAULT_CLOUD_SERVER;
+      state.serverUrl = DEFAULT_CLOUD_SERVER;
+      try { localStorage.setItem('pager_server_url', DEFAULT_CLOUD_SERVER); } catch {}
+    }
+    if (raw) return raw;
     if (isCapacitorLocal()) return DEFAULT_CLOUD_SERVER;
     return window.location.origin;
   };
@@ -974,10 +980,11 @@
       applyLanguage(state.lang === 'ar' ? 'en' : 'ar');
     };
 
-    $('serverUrlInput').value = state.serverUrl;
+    $('serverUrlInput').value = state.serverUrl || DEFAULT_CLOUD_SERVER;
 
     $('saveServerUrlBtn').onclick = () => {
-      let val = $('serverUrlInput').value.trim().replace(/\/+$/, '');
+      let val = $('serverUrlInput').value.trim().replace(/\/+$/, '').replace(/\/app$/i, '');
+      if (!val || /pager-chat-backend\.onrender\.com/i.test(val)) val = DEFAULT_CLOUD_SERVER;
       if (val && !/^https?:\/\//i.test(val)) val = 'https://' + val;
       $('serverUrlInput').value = val;
       state.serverUrl = val;
