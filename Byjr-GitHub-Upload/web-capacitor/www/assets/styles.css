@@ -4303,16 +4303,38 @@ body.light .attach-opt:hover {
   position: absolute;
   inset: 0;
   background-size: cover;
-  background-position: 22% 24%;
+  background-position: 18% 22%;
   animation: cinemaKenBurns 6.5s ease-out forwards;
-  transition: background-image 0.55s ease;
+  transition: opacity 0.45s ease, transform 0.6s ease;
 }
 .cinema-hero-grad {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(270deg, rgba(2, 6, 18, 0.97) 24%, rgba(2, 6, 18, 0.78) 48%, rgba(2, 6, 18, 0.12) 82%, transparent 100%),
-    linear-gradient(0deg, rgba(2, 6, 18, 0.92) 0%, transparent 38%);
+    linear-gradient(270deg, rgba(2, 6, 18, 0.96) 18%, rgba(2, 6, 18, 0.76) 38%, rgba(2, 6, 18, 0.14) 64%, transparent 100%),
+    linear-gradient(0deg, rgba(2, 6, 18, 0.85) 0%, transparent 28%);
+}
+.cinema-hero-logo-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.cinema-hero-poster-badge {
+  width: 54px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  flex-shrink: 0;
+}
+@keyframes cinemaFadeIn {
+  from { opacity: 0.25; transform: scale(1.04); }
+  to { opacity: 1; transform: scale(1.01); }
+}
+.cinema-fade-in {
+  animation: cinemaFadeIn 0.55s ease forwards;
 }
 @media (max-width: 720px) {
   .cinema-hero {

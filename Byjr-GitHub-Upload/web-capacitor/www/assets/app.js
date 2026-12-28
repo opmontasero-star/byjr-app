@@ -8331,13 +8331,11 @@
   function renderCinemaCardHtml(item) {
     const poster = item.poster_url || '/assets/logo.jpg?v=2.4.1';
     const enTitle = item.title_en || item.title;
-    const logoCls = animeLogoClass(enTitle);
     return `
       <div class="cinema-card" data-anime-id="${item.id}">
         <div class="cinema-poster" style="background-image:url('${escapeHtml(poster)}');">
           <span class="cinema-rating">★ ${Number(item.rating || 8.5).toFixed(1)}</span>
           ${item.episodes_count > 0 ? `<span class="cinema-ep-badge">${item.episodes_count} حلقة</span>` : ''}
-          <div class="cinema-poster-logo ${logoCls}" dir="ltr">${escapeHtml(enTitle)}</div>
         </div>
         <div class="cinema-card-info">
           <div class="cinema-card-title" dir="ltr" style="text-align:right;">${escapeHtml(enTitle)}</div>
@@ -8399,17 +8397,21 @@
             : '';
 
           hero.innerHTML = `
-            <div class="cinema-hero-bg" style="background-image:url('${escapeHtml(curFrame)}');"></div>
+            <div class="cinema-hero-bg cinema-fade-in" style="background-image:url('${escapeHtml(curFrame)}');"></div>
             <div class="cinema-hero-grad"></div>
-            <span class="cinema-hero-teaser-pill">مشهد تشويقي ${(sceneStep % Math.max(allFrames.length, 1)) + 1}/${Math.max(allFrames.length, 1)} • ★ ${Number(f.rating || 9.0).toFixed(1)}</span>
             ${featList.length > 1 ? '<button type="button" class="cinema-hero-arrow prev" data-hnav="-1">‹</button><button type="button" class="cinema-hero-arrow next" data-hnav="1">›</button>' : ''}
             <div class="cinema-hero-content">
-              <h2 class="cinema-hero-title ${logoCls}" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
+              <div class="cinema-hero-logo-box">
+                <img class="cinema-hero-poster-badge" src="${escapeHtml(f.poster_url)}" alt="${escapeHtml(enName)}" />
+                <h2 class="cinema-hero-title ${logoCls}" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
+              </div>
               <div class="cinema-hero-meta-row">
                 <span class="cinema-age-badge">16+</span>
                 <span>${escapeHtml(verText || 'مترجم عربي')}</span>
                 <span>•</span>
                 <span>${escapeHtml(f.category || 'Action')}</span>
+                <span>•</span>
+                <span style="color:#fde047;">★ ${Number(f.rating || 9.0).toFixed(1)}</span>
               </div>
               <p class="cinema-hero-desc">${escapeHtml(f.synopsis || f.category)}</p>
               <div class="cinema-hero-actions">
@@ -8454,17 +8456,19 @@
           };
         };
         renderHeroSlide();
-        // Flip teaser scenes smoothly inside the current anime every 3.5s, and advance anime every 7s!
+        // Smooth Crunchyroll crossfade transition between episode scenes every 3.5s
         window._cinemaSceneTimer = setInterval(() => {
           if (state.activeTab === 'content') {
             sceneStep += 1;
             const bgEl = hero.querySelector('.cinema-hero-bg');
-            const pillEl = hero.querySelector('.cinema-hero-teaser-pill');
             const f = featList[hIdx % featList.length];
             const allFrames = [f.banner_url || f.poster_url, ...(f.scenes || [])].filter(Boolean);
             if (bgEl && allFrames.length > 1) {
-              bgEl.style.backgroundImage = `url('${allFrames[sceneStep % allFrames.length]}')`;
-              if (pillEl) pillEl.textContent = `مشهد تشويقي ${(sceneStep % allFrames.length) + 1}/${allFrames.length} • ★ ${Number(f.rating || 9.0).toFixed(1)}`;
+              bgEl.style.opacity = '0.15';
+              setTimeout(() => {
+                bgEl.style.backgroundImage = `url('${allFrames[sceneStep % allFrames.length]}')`;
+                bgEl.style.opacity = '1';
+              }, 260);
             }
           }
         }, 3500);
@@ -8489,7 +8493,13 @@
 
       const moviesRow = $('contentMoviesRow');
       if (moviesRow) {
-        moviesRow.innerHTML = (data.movies || []).map(renderCinemaCardHtml).join('');
+        const mvList = data.movies || [];
+        const mvHead = moviesRow.previousElementSibling;
+        moviesRow.classList.toggle('hidden', !mvList.length);
+        if (mvHead && mvHead.classList.contains('cinema-sec-head')) {
+          mvHead.classList.toggle('hidden', !mvList.length);
+        }
+        moviesRow.innerHTML = mvList.map(renderCinemaCardHtml).join('');
         moviesRow.querySelectorAll('.cinema-card').forEach((el) => {
           el.onclick = () => openContentDetail(Number(el.dataset.animeId));
         });

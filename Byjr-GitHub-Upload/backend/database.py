@@ -1007,144 +1007,81 @@ def init_db() -> None:
         # Rename legacy self-chat title to "مراسلة نفسك" for all users
         conn.execute("UPDATE conversations SET title = 'مراسلة نفسك' WHERE type = 'self'")
 
-        # Seed Owner-Only Showcase Anime & Movies catalog (metadata only — owner uploads/attaches their own episodes)
-        anime_cnt = conn.execute("SELECT COUNT(*) AS c FROM anime_items").fetchone()["c"]
-        if anime_cnt == 0:
-            now_a = utc_now()
-            seed_anime = [
-                ("Demon Slayer: Kimetsu no Yaiba", "Demon Slayer", "https://cdn.myanimelist.net/images/anime/1286/99889l.jpg", "https://cdn.myanimelist.net/images/anime/1286/99889l.jpg", "مغامرة ملحمية لا تُنسى — رحلة تانجيرو في عالم صائدي الشياطين لإنقاذ أخته نيزوكو.", "anime", "أكشن • فانتازيا", 2019, 9.2, 1, 1, "", 38000, 1),
-                ("Jujutsu Kaisen", "Jujutsu Kaisen", "https://cdn.myanimelist.net/images/anime/1171/109222l.jpg", "https://cdn.myanimelist.net/images/anime/1171/109222l.jpg", "الموسم الثاني — معارك اللعنات السحرية بقيادة غوجو ساتورو وإيتادوري يوجي.", "anime", "أكشن • خارق للطبيعة", 2020, 9.2, 1, 1, "", 40748, 0),
-                ("One Piece", "One Piece", "https://cdn.myanimelist.net/images/anime/1244/138851l.jpg", "https://cdn.myanimelist.net/images/anime/1244/138851l.jpg", "مغامرة لوفي وطاقم قبعة القش للعثور على الكنز الأسطوري ون بيس.", "anime", "مغامرات • أكشن", 1999, 9.1, 1, 1, "", 21, 0),
-                ("Black Clover", "Black Clover", "https://cdn.myanimelist.net/images/anime/2/88336l.jpg", "https://cdn.myanimelist.net/images/anime/2/88336l.jpg", "أستا ويونو يتنافسان ليصبح أحدهما إمبراطور السحر في مملكة كلوفر.", "anime", "سحر • أكشن", 2017, 8.7, 1, 1, "", 34572, 0),
-                ("Dragon Ball Super", "Dragon Ball Super", "https://cdn.myanimelist.net/images/anime/7/74606l.jpg", "https://cdn.myanimelist.net/images/anime/7/74606l.jpg", "معارك غوكو وفيجيتا الأسطورية عبر الأكوان المتعددة ضد أقوى المقاتلين.", "anime", "أكشن • قتال", 2015, 9.0, 1, 1, "", 30694, 0),
-                ("Demon Slayer: Mugen Train", "Demon Slayer Movie", "https://cdn.myanimelist.net/images/anime/1704/106947l.jpg", "https://cdn.myanimelist.net/images/anime/1704/106947l.jpg", "فيلم قاتل الشياطين: قطار اللانهاية — مهمة تانجيرو ورينغوكو.", "movie", "فيلم أنمي • أكشن", 2020, 9.3, 1, 1, "", 40456, 0),
-                ("Jujutsu Kaisen 0", "Jujutsu Kaisen 0", "https://cdn.myanimelist.net/images/anime/1121/119044l.jpg", "https://cdn.myanimelist.net/images/anime/1121/119044l.jpg", "قصة يوتا أوكوتسو قبل أحداث السلسلة الرئيسية.", "movie", "فيلم أنمي • أكشن", 2021, 8.9, 1, 0, "", 48561, 0),
-                ("Dragon Ball Super: Broly", "DBS Broly", "https://cdn.myanimelist.net/images/anime/1575/93498l.jpg", "https://cdn.myanimelist.net/images/anime/1575/93498l.jpg", "المواجهة الملحمية بين غوكو وفيجيتا والسايان الأسطوري برولي.", "movie", "فيلم أنمي • قتال", 2018, 8.8, 1, 1, "", 36946, 0),
-                ("One Piece Film: Red", "One Piece Film Red", "https://cdn.myanimelist.net/images/anime/1668/125323l.jpg", "https://cdn.myanimelist.net/images/anime/1668/125323l.jpg", "فيلم ون بيس ريد — قصة أوتا ابنة شانكس ذو الشعر الأحمر.", "movie", "فيلم أنمي • مغامرات", 2022, 8.6, 1, 0, "", 50410, 0),
-                ("Black Clover: Sword of the Wizard King", "Black Clover Movie", "https://cdn.myanimelist.net/images/anime/1964/136153l.jpg", "https://cdn.myanimelist.net/images/anime/1964/136153l.jpg", "عودة أباطرة السحر السابقين في معركة مصيرية ضد أستا.", "movie", "فيلم أنمي • سحر", 2023, 8.7, 1, 1, "", 48585, 0),
-            ]
-            for row_a in seed_anime:
-                conn.execute(
-                    """
-                    INSERT INTO anime_items (
-                        title, title_en, poster_url, banner_url, synopsis, item_type, category,
-                        year, rating, has_sub, has_dub, trailer_url, mal_id, is_featured, created_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (*row_a, now_a),
-                )
-
         if USE_POSTGRES:
             conn.execute("ALTER TABLE anime_items ADD COLUMN IF NOT EXISTS scenes_json TEXT DEFAULT '[]'")
-        # Upsert Owner's 5 Local Folder Anime (English titles, local HD posters, widescreen banners & episode scenes)
-        now_loc = utc_now()
-        local_anime_pack = [
-            (
-                "Jujutsu Kaisen",
-                "Jujutsu Kaisen",
-                "/assets/anime/jjk_poster.jpg",
-                "/assets/anime/jjk_banner.jpg",
-                "معارك اللعنات السحرية بقيادة غوجو ساتورو وإيتادوري يوجي — المواسم الكاملة مع مشاهد HD من الحلقات.",
-                "anime",
-                "Action • Supernatural",
-                2023,
-                9.2,
-                1,
-                1,
-                json.dumps([f"/assets/anime/jjk_scene_{i}.jpg" for i in range(1, 7)]),
-                40748,
-                1,
-            ),
-            (
-                "DAN DA DAN",
-                "DAN DA DAN",
-                "/assets/anime/dandadan_poster.jpg",
-                "/assets/anime/dandadan_banner.jpg",
-                "مغامرة مومو وأوكارون الجنونية بين الأشباح والكائنات الفضائية بأسلوب بصري مذهل.",
-                "anime",
-                "Action • Sci-Fi • Comedy",
-                2024,
-                9.1,
-                1,
-                1,
-                json.dumps([f"/assets/anime/dandadan_scene_{i}.jpg" for i in range(1, 7)]),
-                57334,
-                1,
-            ),
-            (
-                "Sakamoto Days",
-                "Sakamoto Days",
-                "/assets/anime/sakamoto_poster.jpg",
-                "/assets/anime/sakamoto_banner.jpg",
-                "تارو ساكاموتو القاتل الأسطوري المتقاعد يدافع عن عائلته ومتجره بأقوى مشاهد الأكشن والكوميديا.",
-                "anime",
-                "Action • Comedy",
-                2025,
-                8.9,
-                1,
-                1,
-                json.dumps([f"/assets/anime/sakamoto_scene_{i}.jpg" for i in range(1, 3)]),
-                58939,
-                1,
-            ),
-            (
-                "Mashle: Magic and Muscles",
-                "Mashle: Magic and Muscles",
-                "/assets/anime/mashle_poster.jpg",
-                "/assets/anime/mashle_banner.jpg",
-                "في عالم يحكمه السحر، يواجه ماش بيرنديد أقوى السحرة بقوته العضلية الخارقة فقط!",
-                "anime",
-                "Action • Fantasy • Comedy",
-                2024,
-                8.8,
-                1,
-                1,
-                json.dumps([f"/assets/anime/mashle_scene_{i}.jpg" for i in range(1, 5)]),
-                52211,
-                1,
-            ),
-            (
-                "Dragon Ball Super: Beerus",
-                "Dragon Ball Super: Beerus",
-                "/assets/anime/dbs_beerus_poster.jpg",
-                "/assets/anime/dbs_beerus_banner.jpg",
-                "المواجهة الأسطورية بين سون غوكو وحاكم الدمار بيروس وبداية تحولات السايان الخارقة.",
-                "anime",
-                "Action • Martial Arts",
-                2024,
-                9.0,
-                1,
-                1,
-                json.dumps([f"/assets/anime/dbs_beerus_scene_{i}.jpg" for i in range(1, 6)]),
-                30694,
-                1,
-            ),
-        ]
-        for a_title, a_en, a_post, a_ban, a_syn, a_type, a_cat, a_yr, a_rat, a_sub, a_dub, a_sc, a_mal, a_feat in local_anime_pack:
-            ex = conn.execute("SELECT id FROM anime_items WHERE title = ? OR title_en = ? LIMIT 1", (a_title, a_en)).fetchone()
-            if ex:
-                conn.execute(
-                    """
-                    UPDATE anime_items
-                    SET title = ?, title_en = ?, poster_url = ?, banner_url = ?, synopsis = ?,
-                        category = ?, year = ?, rating = ?, has_sub = ?, has_dub = ?,
-                        scenes_json = ?, is_featured = ?
-                    WHERE id = ?
-                    """,
-                    (a_title, a_en, a_post, a_ban, a_syn, a_cat, a_yr, a_rat, a_sub, a_dub, a_sc, a_feat, ex["id"]),
-                )
-            else:
-                conn.execute(
-                    """
-                    INSERT INTO anime_items (
-                        title, title_en, poster_url, banner_url, synopsis, item_type, category,
-                        year, rating, has_sub, has_dub, trailer_url, scenes_json, mal_id, is_featured, created_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)
-                    """,
-                    (a_title, a_en, a_post, a_ban, a_syn, a_type, a_cat, a_yr, a_rat, a_sub, a_dub, a_sc, a_mal, a_feat, now_loc),
-                )
+
+        # Sync ONLY the Owner's 9 real local anime seasons & 140 episodes (removing all placeholder/fake titles!)
+        cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
+        if cat_file.exists():
+            try:
+                local_cat = json.loads(cat_file.read_text(encoding="utf-8"))
+            except Exception:
+                local_cat = []
+            if local_cat:
+                valid_titles = {c["title"] for c in local_cat}
+                # Delete placeholder / fake anime that are not in the real folder
+                existing_all = conn.execute("SELECT id, title FROM anime_items").fetchall()
+                for row_ex in existing_all:
+                    if row_ex["title"] not in valid_titles:
+                        conn.execute("DELETE FROM anime_items WHERE id = ?", (row_ex["id"],))
+                now_loc = utc_now()
+                for c_item in local_cat:
+                    ex = conn.execute("SELECT id FROM anime_items WHERE title = ? LIMIT 1", (c_item["title"],)).fetchone()
+                    sc_json = json.dumps(c_item.get("scenes") or [])
+                    if ex:
+                        aid = ex["id"]
+                        conn.execute(
+                            """
+                            UPDATE anime_items
+                            SET title_en = ?, poster_url = ?, banner_url = ?, synopsis = ?,
+                                item_type = ?, category = ?, year = ?, rating = ?,
+                                has_sub = ?, has_dub = ?, scenes_json = ?, is_featured = 1
+                            WHERE id = ?
+                            """,
+                            (
+                                c_item["title_en"], c_item["poster_url"], c_item["banner_url"], c_item["synopsis"],
+                                c_item["item_type"], c_item["category"], c_item["year"], c_item["rating"],
+                                1 if c_item.get("has_sub", True) else 0, 1 if c_item.get("has_dub", False) else 0,
+                                sc_json, aid,
+                            ),
+                        )
+                    else:
+                        cur_a = conn.execute(
+                            """
+                            INSERT INTO anime_items (
+                                title, title_en, poster_url, banner_url, synopsis, item_type, category,
+                                year, rating, has_sub, has_dub, trailer_url, scenes_json, mal_id, is_featured, created_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, 1, ?)
+                            """,
+                            (
+                                c_item["title"], c_item["title_en"], c_item["poster_url"], c_item["banner_url"],
+                                c_item["synopsis"], c_item["item_type"], c_item["category"], c_item["year"],
+                                c_item["rating"], 1 if c_item.get("has_sub", True) else 0,
+                                1 if c_item.get("has_dub", False) else 0, sc_json, now_loc,
+                            ),
+                        )
+                        aid = cur_a.lastrowid
+                    # Sync real episodes for this season (idempotent by season_num + episode_num + version_type)
+                    for ep in (c_item.get("episodes") or []):
+                        ex_ep = conn.execute(
+                            "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? AND version_type = ? LIMIT 1",
+                            (aid, ep["season_num"], ep["episode_num"], ep["version_type"]),
+                        ).fetchone()
+                        if not ex_ep:
+                            conn.execute(
+                                """
+                                INSERT INTO anime_episodes (
+                                    anime_id, season_num, episode_num, title, version_type, video_url,
+                                    duration_text, downloadable, file_size, created_at
+                                )
+                                VALUES (?, ?, ?, ?, ?, ?, '', 1, ?, ?)
+                                """,
+                                (
+                                    aid, ep["season_num"], ep["episode_num"], ep["title"],
+                                    ep["version_type"], ep["video_url"], int(ep.get("file_size") or 0), now_loc,
+                                ),
+                            )
 
         conn.commit()
     finally:
