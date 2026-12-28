@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-54"
+APP_BUILD = "20261227-55"
 
 
 @app.get("/api/health")
@@ -4648,11 +4648,207 @@ def _sync_x_api_v2_once() -> int:
     return inserted
 
 
+_MASTODON_FEEDS = [
+    ("general", "https://mastodon.social/api/v1/trends/statuses?limit=15"),
+    ("yemen", "https://mastodon.social/api/v1/timelines/tag/%D8%A7%D9%84%D9%8A%D9%85%D9%86?limit=12"),
+    ("yemen", "https://mastodon.social/api/v1/timelines/tag/%D8%AA%D8%B9%D8%B2?limit=12"),
+    ("saudi", "https://mastodon.social/api/v1/timelines/tag/%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9?limit=12"),
+    ("general", "https://mastodon.social/api/v1/timelines/tag/%D8%B9%D8%B1%D8%A8%D9%8A?limit=12"),
+    ("news", "https://mastodon.social/api/v1/timelines/tag/%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1?limit=12"),
+    ("tech", "https://mastodon.social/api/v1/timelines/tag/%D8%AA%D9%82%D9%86%D9%8A%D8%A9?limit=12"),
+    ("sports", "https://mastodon.social/api/v1/timelines/tag/%D8%B1%D9%8A%D8%A7%D8%B6%D8%A9?limit=12"),
+    ("general", "https://mastodon.social/api/v1/timelines/tag/photography?limit=10"),
+    ("sports", "https://mastodon.social/api/v1/timelines/tag/football?limit=10"),
+    ("tech", "https://mastodon.social/api/v1/timelines/tag/technology?limit=10"),
+    ("general", "https://mastodon.social/api/v1/timelines/tag/science?limit=10"),
+    ("news", "https://mastodon.social/api/v1/timelines/tag/worldnews?limit=10"),
+    ("general", "https://mastodon.social/api/v1/timelines/tag/nature?limit=10"),
+]
+_mastodon_feed_idx = 0
+
+
+def _sync_social_mastodon_once(batch: int = 3) -> int:
+    """Official free Mastodon Public API sync (real everyday social users, photos & direct MP4 videos)."""
+    global _mastodon_feed_idx
+    inserted = 0
+    conn = get_conn()
+    try:
+        for _ in range(batch):
+            cat, url = _MASTODON_FEEDS[_mastodon_feed_idx % len(_MASTODON_FEEDS)]
+            _mastodon_feed_idx += 1
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Byjr-SocialFeed/2.4"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    items = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            except Exception:
+                continue
+            if not isinstance(items, list):
+                continue
+            for st in items:
+                sid = str(st.get("id") or "").strip()
+                raw_html = st.get("content") or ""
+                text = _html.unescape(re.sub(r"<br\s*/?>", "\n", raw_html, flags=re.I))
+                text = _html.unescape(re.sub(r"</p>", "\n", text, flags=re.I))
+                text = re.sub(r"<[^>]+>", "", text).strip()
+                text = re.sub(r"\n{3,}", "\n\n", text)
+                if not sid or len(text) < 6:
+                    continue
+                ext_guid = f"masto:{sid}"
+                if conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (ext_guid,)).fetchone():
+                    continue
+                acc = st.get("account") or {}
+                u_name = (acc.get("display_name") or acc.get("username") or "مستخدم اجتماعي").strip()
+                u_name = re.sub(r":[a-zA-Z0-9_]+:", "", u_name).strip()[:60] or (acc.get("username") or "مستخدم")
+                acct = (acc.get("acct") or acc.get("username") or "social").split("@")[0]
+                u_handle = f"@{acct}"
+                u_avatar = (acc.get("avatar_static") or acc.get("avatar") or "").strip()
+
+                m_url = ""
+                m_type = ""
+                atts = st.get("media_attachments") or []
+                if atts:
+                    first = atts[0]
+                    at_type = (first.get("type") or "").lower()
+                    if at_type in {"video", "gifv"} and first.get("url"):
+                        m_url = first["url"]
+                        m_type = "video"
+                    elif at_type == "image" and (first.get("url") or first.get("preview_url")):
+                        m_url = first.get("url") or first.get("preview_url")
+                        m_type = "image"
+
+                eng = int(st.get("favourites_count") or 0) + int(st.get("reblogs_count") or 0) + int(st.get("replies_count") or 0)
+                views = max(eng * 7 + secrets.randbelow(85) + 18, 20)
+                created_iso = st.get("created_at") or utc_now()
+                link = st.get("url") or f"https://mastodon.social/@{acct}/{sid}"
+                conn.execute(
+                    """
+                    INSERT INTO x_posts (
+                        author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                        ext_category, ext_guid, ext_link, content, media_url, media_type,
+                        reply_to_id, repost_of_id, views_count, created_at
+                    )
+                    VALUES (0, 'mastodon_user', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                    """,
+                    (u_name, u_handle, u_avatar, cat, ext_guid, link, text[:1500], m_url, m_type, views, created_iso),
+                )
+                inserted += 1
+        if inserted:
+            conn.commit()
+    finally:
+        conn.close()
+    return inserted
+
+
+_TG_PUBLIC_SOCIAL_CHANNELS = [
+    ("AlmashhadAlYemeni", "المشهد اليمني", "yemen"),
+    ("Sanaa_Now", "أخبار اليمن صنعاء", "yemen"),
+    ("yemen_news", "أخبار اليمن", "yemen"),
+    ("SaudiNews50", "أخبار السعودية", "saudi"),
+    ("HashKSA", "هاشتاق السعودية", "saudi"),
+    ("SabqOrg", "صحيفة سبق", "saudi"),
+    ("TRTArabi", "TRT عربي", "news"),
+    ("france24_ar", "فرانس 24", "news"),
+    ("sputnik_arabic", "سبوتنيك عربي", "news"),
+    ("AlArabiya", "العربية", "news"),
+    ("AlHadath", "الحدث", "news"),
+    ("BBCArabic", "BBC عربي", "news"),
+    ("kooora_com", "موقع كووورة", "sports"),
+    ("aitnews", "البوابة التقنية", "tech"),
+    ("TechWD", "عالم التقنية", "tech"),
+]
+_tg_pub_idx = 0
+
+
+def _sync_social_telegram_public_once(batch: int = 4) -> int:
+    """Sync diverse public Telegram social/news/tech/sports channels into Byjr X (strictly separate from Byjr's own Channels)."""
+    global _tg_pub_idx
+    inserted = 0
+    conn = get_conn()
+    try:
+        for _ in range(batch):
+            ch_user, fallback_name, cat = _TG_PUBLIC_SOCIAL_CHANNELS[_tg_pub_idx % len(_TG_PUBLIC_SOCIAL_CHANNELS)]
+            _tg_pub_idx += 1
+            try:
+                req = urllib.request.Request(
+                    f"https://t.me/s/{ch_user}",
+                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    page = resp.read().decode("utf-8", errors="ignore")
+            except Exception:
+                continue
+
+            title_m = re.search(r'<div class="tgme_channel_info_header_title"[^>]*><span[^>]*>(.*?)</span>', page, re.S)
+            ch_name = _html.unescape(re.sub(r"<[^>]+>", "", title_m.group(1))).strip()[:60] if title_m else fallback_name
+            av_m = re.search(r'class="tgme_page_photo_image"[^>]*><img[^>]+src="([^"]+)"', page, re.S)
+            ch_avatar = _html.unescape(av_m.group(1)).strip() if av_m else ""
+
+            blocks = re.split(r'(?=<div class="tgme_widget_message_wrap)', page)[1:]
+            for blk in blocks[-8:]:
+                dp_m = re.search(r'data-post="([^"]+)"', blk)
+                if not dp_m:
+                    continue
+                dp = dp_m.group(1).strip()
+                ext_guid = f"tgpub:{dp}"
+                if conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (ext_guid,)).fetchone():
+                    continue
+
+                txt_m = re.search(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', blk, re.S)
+                raw_txt = txt_m.group(1) if txt_m else ""
+                text = _html.unescape(re.sub(r"<br\s*/?>", "\n", raw_txt, flags=re.I))
+                text = re.sub(r"<[^>]+>", "", text).strip()
+                if len(text) < 10:
+                    continue
+
+                m_url = ""
+                m_type = ""
+                vid_m = re.search(r'<video[^>]+src="([^"]+)"', blk, re.S)
+                if vid_m:
+                    m_url = _html.unescape(vid_m.group(1)).strip()
+                    m_type = "video"
+                else:
+                    ph_m = re.search(r'tgme_widget_message_photo_wrap[^>]+style="[^"]*background-image:url\(\'([^\']+)\'\)', blk, re.S)
+                    if ph_m:
+                        m_url = _html.unescape(ph_m.group(1)).strip()
+                        m_type = "image"
+                    else:
+                        vt_m = re.search(r'tgme_widget_message_video_thumb[^>]+style="[^"]*background-image:url\(\'([^\']+)\'\)', blk, re.S)
+                        if vt_m:
+                            m_url = _html.unescape(vt_m.group(1)).strip()
+                            m_type = "image"
+
+                dt_m = re.search(r'<time[^>]+datetime="([^"]+)"', blk)
+                created_iso = dt_m.group(1) if dt_m else utc_now()
+                views = secrets.randbelow(380) + 45
+                conn.execute(
+                    """
+                    INSERT INTO x_posts (
+                        author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                        ext_category, ext_guid, ext_link, content, media_url, media_type,
+                        reply_to_id, repost_of_id, views_count, created_at
+                    )
+                    VALUES (0, 'tg_public', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                    """,
+                    (
+                        ch_name, f"@{ch_user}", ch_avatar, cat, ext_guid,
+                        f"https://t.me/{dp}", text[:1500], m_url, m_type, views, created_iso,
+                    ),
+                )
+                inserted += 1
+        if inserted:
+            conn.commit()
+    finally:
+        conn.close()
+    return inserted
+
+
 async def _x_external_feeds_sync_loop():
     await asyncio.sleep(8)
     while True:
         try:
             await asyncio.to_thread(_sync_x_external_feeds_once)
+            await asyncio.to_thread(_sync_social_mastodon_once, 3)
+            await asyncio.to_thread(_sync_social_telegram_public_once, 4)
             await asyncio.to_thread(_sync_x_api_v2_once)
         except Exception:
             pass
@@ -4700,7 +4896,7 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
                 is_av_url = True
         # Only major verified outlets or verified X API accounts get a blue checkmark; normal accounts stay unverified!
         disp_name = row["ext_author_name"] or "حساب عام"
-        if row["ext_source"] == "x_api_user":
+        if row["ext_source"] in {"x_api_user", "mastodon_user"}:
             major_verified = False
         elif row["ext_source"] == "x_api_verified":
             major_verified = True
@@ -4972,10 +5168,14 @@ async def trigger_x_sync(user: sqlite3.Row = Depends(current_user)):
             "x_api_error": _x_api_last_error,
         }
     inserted = await asyncio.to_thread(_sync_x_external_feeds_once)
+    inserted_masto = await asyncio.to_thread(_sync_social_mastodon_once, 5)
+    inserted_tg = await asyncio.to_thread(_sync_social_telegram_public_once, 6)
     inserted_x = await asyncio.to_thread(_sync_x_api_v2_once)
     return {
         "ok": True,
-        "inserted": inserted + inserted_x,
+        "inserted": inserted + inserted_masto + inserted_tg + inserted_x,
+        "mastodon_inserted": inserted_masto,
+        "telegram_social_inserted": inserted_tg,
         "x_api_inserted": inserted_x,
         "x_api_connected": bool(os.environ.get("X_BEARER_TOKEN", "").strip()),
         "x_api_error": _x_api_last_error,
