@@ -10,7 +10,7 @@
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-51';
+  const CLIENT_BUILD = '20261227-52';
 
   // -------------------------------------------------------------------------
   // Zero-Knowledge End-to-End Encryption Engine (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)

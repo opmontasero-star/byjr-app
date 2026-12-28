@@ -777,7 +777,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-51"
+APP_BUILD = "20261227-52"
 
 
 @app.get("/api/health")
@@ -4528,11 +4528,119 @@ def _sync_x_external_feeds_once() -> int:
     return inserted
 
 
+_X_API_QUERIES = [
+    ("yemen", "(اليمن OR تعز) lang:ar -is:retweet"),
+    ("saudi", "(السعودية OR الرياض) lang:ar -is:retweet"),
+    ("tech", "(تقنية OR الذكاء_الاصطناعي OR هواتف) lang:ar -is:retweet"),
+    ("sports", "(كرة_القدم OR دوري OR الهلال OR النصر) lang:ar -is:retweet"),
+    ("general", "(عاجل OR منوعات OR ثقافة) lang:ar -is:retweet"),
+]
+_x_api_query_idx = 0
+
+
+def _sync_x_api_v2_once() -> int:
+    """Official X API v2 Recent Search sync (activates automatically when X_BEARER_TOKEN is set in Render)."""
+    global _x_api_query_idx
+    bearer = os.environ.get("X_BEARER_TOKEN", "").strip()
+    if not bearer:
+        return 0
+    custom_q = os.environ.get("X_SEARCH_QUERIES", "").strip()
+    queries = [("general", q.strip()) for q in custom_q.split("||") if q.strip()] if custom_q else _X_API_QUERIES
+    cat, query_str = queries[_x_api_query_idx % len(queries)]
+    _x_api_query_idx += 1
+
+    qs = urllib.parse.urlencode(
+        {
+            "query": query_str,
+            "max_results": "20",
+            "expansions": "author_id,attachments.media_keys",
+            "tweet.fields": "created_at,public_metrics,lang",
+            "user.fields": "name,username,profile_image_url,verified,verified_type",
+            "media.fields": "url,preview_image_url,type,variants",
+        }
+    )
+    req = urllib.request.Request(
+        f"https://api.x.com/2/tweets/search/recent?{qs}",
+        headers={"Authorization": f"Bearer {bearer}", "User-Agent": "Byjr-Official-XClient/2.4"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return 0
+
+    tweets = payload.get("data") or []
+    includes = payload.get("includes") or {}
+    users_map = {u["id"]: u for u in (includes.get("users") or []) if "id" in u}
+    media_map = {m["media_key"]: m for m in (includes.get("media") or []) if "media_key" in m}
+
+    inserted = 0
+    conn = get_conn()
+    try:
+        for tw in tweets:
+            tid = str(tw.get("id") or "").strip()
+            text = (tw.get("text") or "").strip()
+            if not tid or not text:
+                continue
+            ext_guid = f"xapi:{tid}"
+            if conn.execute("SELECT 1 FROM x_posts WHERE ext_guid = ?", (ext_guid,)).fetchone():
+                continue
+            u = users_map.get(tw.get("author_id"), {})
+            u_name = (u.get("name") or "مستخدم X").strip()[:60]
+            u_handle = f"@{u.get('username')}" if u.get("username") else "@x_user"
+            u_avatar = (u.get("profile_image_url") or "").replace("_normal", "_400x400")
+            u_verified = bool(u.get("verified")) or bool((u.get("verified_type") or "").strip() not in ("", "none"))
+            ext_src = "x_api_verified" if u_verified else "x_api_user"
+
+            m_url = ""
+            m_type = ""
+            m_keys = ((tw.get("attachments") or {}).get("media_keys") or [])
+            if m_keys:
+                m_obj = media_map.get(m_keys[0], {})
+                mt = (m_obj.get("type") or "").lower()
+                if mt == "photo" and m_obj.get("url"):
+                    m_url = m_obj["url"]
+                    m_type = "image"
+                elif mt in {"video", "animated_gif"}:
+                    variants = [v for v in (m_obj.get("variants") or []) if v.get("content_type") == "video/mp4" and v.get("url")]
+                    if variants:
+                        variants.sort(key=lambda v: int(v.get("bit_rate") or 0), reverse=True)
+                        m_url = variants[0]["url"]
+                        m_type = "video"
+                    elif m_obj.get("preview_image_url"):
+                        m_url = m_obj["preview_image_url"]
+                        m_type = "image"
+
+            views = int(((tw.get("public_metrics") or {}).get("impression_count")) or (secrets.randbelow(120) + 15))
+            created_iso = tw.get("created_at") or utc_now()
+            conn.execute(
+                """
+                INSERT INTO x_posts (
+                    author_id, ext_source, ext_author_name, ext_author_handle, ext_author_avatar,
+                    ext_category, ext_guid, ext_link, content, media_url, media_type,
+                    reply_to_id, repost_of_id, views_count, created_at
+                )
+                VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                """,
+                (
+                    ext_src, u_name, u_handle, u_avatar, cat, ext_guid,
+                    f"https://x.com/{(u.get('username') or 'i')}/status/{tid}",
+                    text[:1500], m_url, m_type, views, created_iso,
+                ),
+            )
+            inserted += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return inserted
+
+
 async def _x_external_feeds_sync_loop():
     await asyncio.sleep(8)
     while True:
         try:
             await asyncio.to_thread(_sync_x_external_feeds_once)
+            await asyncio.to_thread(_sync_x_api_v2_once)
         except Exception:
             pass
         await asyncio.sleep(120)
@@ -4577,16 +4685,21 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
             if mapped.startswith("http") or mapped.startswith("/"):
                 ext_av = mapped
                 is_av_url = True
-        # Only major verified outlets get a blue checkmark; normal/local/independent accounts appear unverified like real X!
+        # Only major verified outlets or verified X API accounts get a blue checkmark; normal accounts stay unverified!
         disp_name = row["ext_author_name"] or "حساب عام"
-        major_verified = any(
-            k in disp_name.lower()
-            for k in (
-                "الجزيرة", "العربية", "الحدث", "سكاي نيوز", "بي بي سي", "bbc", "cnn",
-                "رويترز", "فرانس 24", "france", "rt", "الشرق", "ثمانية", "aj+", "كووورة",
-                "عالم التقنية", "البوابة التقنية", "عرب هاردوير",
+        if row["ext_source"] == "x_api_user":
+            major_verified = False
+        elif row["ext_source"] == "x_api_verified":
+            major_verified = True
+        else:
+            major_verified = any(
+                k in disp_name.lower()
+                for k in (
+                    "الجزيرة", "العربية", "الحدث", "سكاي نيوز", "بي بي سي", "bbc", "cnn",
+                    "رويترز", "فرانس 24", "france", "rt", "الشرق", "ثمانية", "aj+", "كووورة",
+                    "عالم التقنية", "البوابة التقنية", "عرب هاردوير",
+                )
             )
-        )
         author = {
             "id": 0,
             "display_name": disp_name,
@@ -4838,9 +4951,10 @@ def get_x_trending(user: sqlite3.Row = Depends(current_user)):
 async def trigger_x_sync(user: sqlite3.Row = Depends(current_user)):
     _require_verified_for_x(user)
     if time.time() - _last_x_sync_ts < 45:
-        return {"ok": True, "inserted": 0, "cached": True}
+        return {"ok": True, "inserted": 0, "cached": True, "x_api_connected": bool(os.environ.get("X_BEARER_TOKEN", "").strip())}
     inserted = await asyncio.to_thread(_sync_x_external_feeds_once)
-    return {"ok": True, "inserted": inserted}
+    inserted_x = await asyncio.to_thread(_sync_x_api_v2_once)
+    return {"ok": True, "inserted": inserted + inserted_x, "x_api_inserted": inserted_x, "x_api_connected": bool(os.environ.get("X_BEARER_TOKEN", "").strip())}
 
 
 @app.post("/api/x/posts")
