@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-116';
+  const CLIENT_BUILD = '20261227-117';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9334,8 +9334,35 @@
         };
         if ($('cinemaOpenNativeBtn')) $('cinemaOpenNativeBtn').onclick = launchNative;
         if ($('cinemaOpenNativeWarnBtn')) $('cinemaOpenNativeWarnBtn').onclick = launchNative;
+        const offlineCacheKey = currentEp ? `/__byjr_offline_ep__/${animeId}/${currentEp.id}` : '';
+        const useOfflineBlob = (blob) => {
+          try {
+            if (vid.__offlineObjUrl) URL.revokeObjectURL(vid.__offlineObjUrl);
+            const objUrl = URL.createObjectURL(blob);
+            vid.__offlineObjUrl = objUrl;
+            const curT = vid.currentTime || 0;
+            vid.src = objUrl;
+            if (curT > 1) {
+              vid.addEventListener('loadedmetadata', () => { try { vid.currentTime = curT; } catch {} }, { once: true });
+            }
+            vid.load();
+          } catch {}
+        };
         if (vid && currentEp) {
-          vid.onerror = () => {
+          vid.onerror = async () => {
+            // 1) If offline cached version exists, ALWAYS fall back to playing offline instantly!
+            if ('caches' in window && offlineCacheKey) {
+              try {
+                const c = await caches.open('byjr-anime-offline-v1');
+                const hit = (await c.match(offlineCacheKey)) || (await c.match(resolvedUrl));
+                if (hit) {
+                  useOfflineBlob(await hit.blob());
+                  showToast('تم تشغيل الحلقة من النسخة المحفوظة بدون إنترنت ✓');
+                  return;
+                }
+              } catch {}
+            }
+            // 2) Otherwise fallback from localhost bridge to active Cloudflare tunnel
             if (String(vid.src || '').startsWith('http://127.0.0.1:8765/')) {
               vid.src = String(vid.src).replace('http://127.0.0.1:8765', ANIME_TUNNEL_BASE);
               vid.load();
@@ -9403,17 +9430,16 @@
         }
         if ($('cinemaSaveOfflineBtn') && vid && currentEp) {
           const offlineBtn = $('cinemaSaveOfflineBtn');
-          const cacheKey = resolvedUrl;
+          const cacheKey = offlineCacheKey;
           if ('caches' in window) {
-            caches.open('byjr-anime-offline-v1').then((c) => c.match(cacheKey)).then((hit) => {
+            caches.open('byjr-anime-offline-v1').then(async (c) => {
+              const hit = (await c.match(cacheKey)) || (await c.match(resolvedUrl));
               if (hit) {
                 offlineBtn.textContent = '✓ محفوظة بدون نت';
                 offlineBtn.classList.add('cinema-offline-saved-btn');
-                hit.blob().then((b) => {
-                  if (!navigator.onLine) {
-                    vid.src = URL.createObjectURL(b);
-                  }
-                }).catch(() => {});
+                if (!navigator.onLine) {
+                  useOfflineBlob(await hit.blob());
+                }
               }
             }).catch(() => {});
           }
@@ -9424,14 +9450,35 @@
             }
             try {
               offlineBtn.disabled = true;
-              offlineBtn.textContent = '⏳ جاري الحفظ بدون نت...';
+              offlineBtn.textContent = '⏳ جاري الحفظ 0%...';
               const cache = await caches.open('byjr-anime-offline-v1');
-              const resp = await fetch(cacheKey, { mode: 'cors' });
+              const resp = await fetch(resolvedUrl, { mode: 'cors' });
               if (!resp.ok) throw new Error('تعذر جلب الحلقة');
-              await cache.put(cacheKey, resp.clone());
+              const total = Number(resp.headers.get('Content-Length') || 0);
+              if (resp.body && typeof resp.body.getReader === 'function' && total > 0) {
+                const reader = resp.body.getReader();
+                const chunks = [];
+                let received = 0;
+                let lastPct = -1;
+                while (true) {
+                  const { done, value } = await reader.read();
+                  if (done) break;
+                  chunks.push(value);
+                  received += value.byteLength;
+                  const pct = Math.min(99, Math.floor((received * 100) / total));
+                  if (pct !== lastPct) {
+                    lastPct = pct;
+                    offlineBtn.textContent = `⏳ جاري الحفظ ${pct}%...`;
+                  }
+                }
+                const blob = new Blob(chunks, { type: resp.headers.get('Content-Type') || 'video/mp4' });
+                await cache.put(cacheKey, new Response(blob, { headers: { 'Content-Type': blob.type } }));
+              } else {
+                await cache.put(cacheKey, resp.clone());
+              }
               offlineBtn.textContent = '✓ محفوظة بدون نت';
               offlineBtn.classList.add('cinema-offline-saved-btn');
-              showToast('تم حفظ الحلقة بنجاح — يمكنك مشاهدتها الآن بدون إنترنت ✓');
+              showToast('تم حفظ الحلقة بنجاح — تعمل الآن حتى عند انقطاع الإنترنت ✓');
             } catch {
               offlineBtn.textContent = '💾 حفظ للمشاهدة بدون نت';
               showToast('تعذر الحفظ المؤقت — يمكنك استخدام زر تنزيل للجهاز');

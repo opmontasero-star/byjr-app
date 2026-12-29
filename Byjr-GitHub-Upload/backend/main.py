@@ -792,7 +792,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-116"
+APP_BUILD = "20261227-117"
 
 
 @app.get("/api/health")
@@ -6799,6 +6799,33 @@ def content_admin_set_tunnel(req: TunnelUpdateReq, request: Request):
         )
         conn.commit()
         return {"ok": True, "tunnel_base": tb}
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/admin/delete-user-channels/{pager_number}")
+def content_admin_delete_user_channels(pager_number: str, request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    num = clean_number(pager_number)
+    conn = get_conn()
+    try:
+        u = conn.execute("SELECT id, display_name, is_owner FROM users WHERE pager_number = ? LIMIT 1", (num,)).fetchone()
+        if not u:
+            return {"ok": False, "detail": "user not found", "deleted": []}
+        if u["is_owner"]:
+            raise HTTPException(status_code=400, detail="Refusing to delete owner channels")
+        rows = conn.execute("SELECT id, title FROM channels WHERE owner_id = ?", (u["id"],)).fetchall()
+        deleted = [{"id": r["id"], "title": r["title"]} for r in rows]
+        for r in rows:
+            conn.execute("DELETE FROM channel_posts WHERE channel_id = ?", (r["id"],))
+            conn.execute("DELETE FROM channel_subscribers WHERE channel_id = ?", (r["id"],))
+            conn.execute("DELETE FROM channels WHERE id = ?", (r["id"],))
+        conn.commit()
+        return {"ok": True, "user": u["display_name"], "pager_number": num, "deleted_count": len(deleted), "deleted": deleted}
     finally:
         conn.close()
 
