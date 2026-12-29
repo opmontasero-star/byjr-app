@@ -1,5 +1,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import html as html_mod
 import json
 import mimetypes
@@ -7,6 +9,7 @@ import os
 import re
 import secrets
 import sqlite3
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -789,7 +792,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-112"
+APP_BUILD = "20261227-113"
 
 
 @app.get("/api/health")
