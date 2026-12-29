@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-93';
+  const CLIENT_BUILD = '20261227-94';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9131,15 +9131,22 @@
           : '';
 
         const epsHtml = filteredEps.length
-          ? `<div class="cr-ep-grid">${filteredEps.map((e, idx) => {
-              const thumb = e.thumbnail_url || (scenesArr.length ? scenesArr[idx % scenesArr.length] : heroBg);
+          ? `<div class="cr-ep-grid">${filteredEps.map((e) => {
+              const epStreamUrl = resolveAnimeStreamUrl(e.video_url);
               const isPlaying = currentEp && currentEp.id === e.id;
+              const thumbHtml = e.thumbnail_url
+                ? `<div class="cr-ep-thumb" style="background-image:url('${escapeHtml(e.thumbnail_url)}');">
+                     <span class="cr-ep-dur">${item.item_type === 'movie' ? '1h 40m' : '23m'}</span>
+                     <span class="cr-ep-play-overlay">▶</span>
+                   </div>`
+                : `<div class="cr-ep-thumb" style="background-image:url('${escapeHtml(heroBg)}');">
+                     <video class="cr-ep-thumb-vid" muted playsinline preload="metadata" src="${escapeHtml(epStreamUrl)}#t=210"></video>
+                     <span class="cr-ep-dur">${item.item_type === 'movie' ? '1h 40m' : '23m'}</span>
+                     <span class="cr-ep-play-overlay">▶</span>
+                   </div>`;
               return `
                 <div class="cr-ep-card ${isPlaying ? 'playing' : ''}" data-play-ep="${e.id}">
-                  <div class="cr-ep-thumb" style="background-image:url('${escapeHtml(thumb)}');">
-                    <span class="cr-ep-dur">${item.item_type === 'movie' ? '1h 40m' : '23m'}</span>
-                    <span class="cr-ep-play-overlay">▶</span>
-                  </div>
+                  ${thumbHtml}
                   <div class="cr-ep-meta">
                     <div class="cr-ep-anime-sub" dir="ltr">${escapeHtml(item.title_en || item.title)}</div>
                     <div class="cr-ep-title">ح${e.episode_num} — ${escapeHtml(e.title)}</div>

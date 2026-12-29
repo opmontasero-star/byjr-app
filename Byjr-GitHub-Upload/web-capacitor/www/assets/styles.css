@@ -5496,3 +5496,13 @@ body.x-fullscreen-mode .x-post-card:hover {
 body.content-cinema-mode .cinema-shell {
   max-width: 1320px;
 }
+
+
+.cr-ep-thumb-vid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
