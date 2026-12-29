@@ -791,7 +791,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-102"
+APP_BUILD = "20261227-103"
 
 
 @app.get("/api/health")
@@ -6057,6 +6057,34 @@ class AnimeProgressReq(BaseModel):
     duration_sec: float = 0.0
 
 
+_ANIME_LOGO_CACHE: dict[str, str] | None = None
+
+
+def _get_anime_logo_map() -> dict[str, str]:
+    global _ANIME_LOGO_CACHE
+    if _ANIME_LOGO_CACHE is not None:
+        return _ANIME_LOGO_CACHE
+    out: dict[str, str] = {}
+    try:
+        cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
+        if cat_file.exists():
+            raw_cat = json.loads(cat_file.read_text(encoding="utf-8"))
+            for ci in raw_cat:
+                lu = str(ci.get("logo_url") or "").strip()
+                if not lu:
+                    continue
+                t1 = str(ci.get("title") or "").strip().lower()
+                t2 = str(ci.get("title_en") or "").strip().lower()
+                if t1:
+                    out[t1] = lu
+                if t2:
+                    out[t2] = lu
+    except Exception:
+        pass
+    _ANIME_LOGO_CACHE = out
+    return out
+
+
 @app.get("/api/content/home")
 def content_home(
     q: str = "",
@@ -6076,20 +6104,7 @@ def content_home(
             r["anime_id"]: r["c"]
             for r in conn.execute("SELECT anime_id, COUNT(*) AS c FROM anime_episodes GROUP BY anime_id").fetchall()
         }
-        logo_map: dict[str, str] = {}
-        try:
-            cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
-            if cat_file.exists():
-                if not hasattr(content_home, "_logo_cache"):
-                    raw_cat = json.loads(cat_file.read_text(encoding="utf-8"))
-                    content_home._logo_cache = {
-                        str(ci.get("title") or "").strip().lower(): str(ci.get("logo_url") or "").strip()
-                        for ci in raw_cat
-                        if ci.get("logo_url")
-                    }
-                logo_map = content_home._logo_cache
-        except Exception:
-            logo_map = {}
+        logo_map = _get_anime_logo_map()
 
         rows = conn.execute("SELECT * FROM anime_items ORDER BY is_featured DESC, rating DESC, id DESC").fetchall()
         items = []
@@ -6115,7 +6130,7 @@ def content_home(
                 "title_en": r["title_en"] or "",
                 "poster_url": r["poster_url"] or "",
                 "banner_url": r["banner_url"] or r["poster_url"] or "",
-                "logo_url": logo_map.get(str(r["title"] or "").strip().lower(), ""),
+                "logo_url": logo_map.get(str(r["title"] or "").strip().lower()) or logo_map.get(str(r["title_en"] or "").strip().lower(), ""),
                 "synopsis": r["synopsis"] or "",
                 "item_type": r["item_type"],
                 "category": r["category"] or "أكشن",
@@ -6236,6 +6251,7 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
             scenes_arr = json.loads(r["scenes_json"] or "[]") if "scenes_json" in r.keys() else []
         except Exception:
             scenes_arr = []
+        _lmap = _get_anime_logo_map()
         return {
             "item": {
                 "id": r["id"],
@@ -6243,7 +6259,7 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
                 "title_en": r["title_en"] or "",
                 "poster_url": r["poster_url"] or "",
                 "banner_url": r["banner_url"] or r["poster_url"] or "",
-                "logo_url": getattr(content_home, "_logo_cache", {}).get(str(r["title"] or "").strip().lower(), ""),
+                "logo_url": _lmap.get(str(r["title"] or "").strip().lower()) or _lmap.get(str(r["title_en"] or "").strip().lower(), ""),
                 "synopsis": r["synopsis"] or "",
                 "item_type": r["item_type"],
                 "category": r["category"] or "أكشن",
