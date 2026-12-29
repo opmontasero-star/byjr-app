@@ -506,10 +506,8 @@ def get_or_create_self_chat(conn: sqlite3.Connection, user_id: int) -> int:
 
 
 def get_contact_name_map(conn: sqlite3.Connection, owner_id: int) -> dict[int, str]:
-    rows = conn.execute(
-        "SELECT contact_user_id, saved_name FROM contacts WHERE owner_id = ?", (owner_id,)
-    ).fetchall()
-    return {r["contact_user_id"]: r["saved_name"] for r in rows}
+    # Always show every user's own chosen display_name (custom contact renaming disabled)
+    return {}
 
 
 def serialize_message(conn: sqlite3.Connection, msg_row: sqlite3.Row, viewer_id: int) -> dict[str, Any]:
@@ -791,7 +789,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-111"
+APP_BUILD = "20261227-112"
 
 
 @app.get("/api/health")
@@ -1392,7 +1390,7 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
                 {
                     "contact_id": r["contact_id"],
                     "user_id": r["id"],
-                    "saved_name": r["saved_name"],
+                    "saved_name": r["display_name"],
                     "display_name": r["display_name"],
                     "pager_number": r["pager_number"],
                     "bio": r["bio"] or "",
@@ -1481,9 +1479,6 @@ def toggle_favorite_contact(contact_user_id: int, user: sqlite3.Row = Depends(cu
 @app.post("/api/contacts")
 def add_contact(req: ContactCreateReq, user: sqlite3.Row = Depends(current_user)):
     num = clean_number(req.pager_number)
-    saved_name = req.saved_name.strip()
-    if not saved_name:
-        raise HTTPException(status_code=400, detail="يرجى كتابة اسم لجهة الاتصال")
     if len(num) != 9:
         raise HTTPException(status_code=400, detail="يجب أن يتكون رقم المستخدم من 9 أرقام")
 
@@ -1501,6 +1496,7 @@ def add_contact(req: ContactCreateReq, user: sqlite3.Row = Depends(current_user)
                 detail="لا يمكنك إضافة رقمك الشخصي كجهة اتصال — استخدم خيار «مراسلة نفسك» في الإعدادات لمراسلة نفسك",
             )
 
+        saved_name = str(target["display_name"] or num).strip()
         now = utc_now()
         conn.execute(
             """
@@ -6637,6 +6633,37 @@ def content_admin_tg_link_episode(req: TgLinkEpReq, request: Request):
         )
         conn.commit()
         return {"ok": True, "updated": cur.rowcount, "video_url": stream_url}
+    finally:
+        conn.close()
+
+
+@app.get("/api/content/admin/user-status/{pager_number}")
+def content_admin_user_status(pager_number: str, request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    num = clean_number(pager_number)
+    conn = get_conn()
+    try:
+        u = conn.execute(
+            "SELECT id, pager_number, display_name, last_seen, created_at, verified_badge FROM users WHERE pager_number = ? LIMIT 1",
+            (num,),
+        ).fetchone()
+        if not u:
+            return {"found": False, "pager_number": num}
+        sess_cnt = conn.execute("SELECT COUNT(*) AS c FROM sessions WHERE user_id = ?", (u["id"],)).fetchone()["c"]
+        return {
+            "found": True,
+            "pager_number": u["pager_number"],
+            "display_name": u["display_name"],
+            "last_seen": u["last_seen"],
+            "created_at": u["created_at"],
+            "verified_badge": u["verified_badge"],
+            "active_sessions": int(sess_cnt or 0),
+            "is_online_now": u["id"] in manager.online_user_ids(),
+        }
     finally:
         conn.close()
 

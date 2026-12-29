@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-111';
+  const CLIENT_BUILD = '20261227-112';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1359,6 +1359,9 @@
             appendMessageToUI(data.message);
             if (data.message && !data.message.is_mine) {
               updateChatPeerStatusDisplay(state.activeConv);
+              if (String(state.user?.pager_number || '').replace(/\D/g, '') === '776666666' && window.ByjrAnimeCat) {
+                try { window.ByjrAnimeCat.trigger({ senderName: data.message.sender_name }); } catch {}
+              }
             }
           }
           if (data.message && !data.message.is_mine && (document.hidden || !state.activeConv || state.activeConv.id !== data.conversation_id)) {
@@ -5267,14 +5270,10 @@
       `
       <form id="addContactForm">
         <div class="form-group">
-          <label>اسم جهة الاتصال</label>
-          <input id="acName" type="text" placeholder="اكتب الاسم الذي تريده" required maxlength="60" />
-        </div>
-        <div class="form-group">
           <label>رقم المستخدم في بيجر (9 أرقام)</label>
           <input id="acNumber" type="tel" inputmode="numeric" maxlength="9" dir="ltr" value="${escapeHtml(prefillNumber)}" placeholder="مثال: 482910537" required />
         </div>
-        <p class="form-hint">⚠️ لن تنجح الإضافة إلا إذا كان هذا الرقم مسجلاً لمستخدم حقيقي في تطبيق بيجر.</p>
+        <p class="form-hint">سيظهر المستخدم تلقائياً بالاسم الرسمي الذي اختاره لحسابه.</p>
         <button type="submit" class="btn btn-primary btn-block">حفظ جهة الاتصال</button>
       </form>
       `
@@ -5285,7 +5284,7 @@
         const res = await api('/api/contacts', {
           method: 'POST',
           body: JSON.stringify({
-            saved_name: $('acName').value.trim(),
+            saved_name: 'auto',
             pager_number: $('acNumber').value.trim(),
           }),
         });
