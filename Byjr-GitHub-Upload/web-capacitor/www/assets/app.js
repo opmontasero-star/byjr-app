@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-97';
+  const CLIENT_BUILD = '20261227-98';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1069,6 +1069,9 @@
     if (t === 'green') {
       return '<img class="verified-badge-img green" src="/assets/badge-green.png?v=2.4.2" alt="✓" title="المستوى الثاني • توثيق أخضر" />';
     }
+    if (t === 'pink') {
+      return '<img class="verified-badge-img pink" src="/assets/badge-red.png?v=2.4.2" alt="✓" title="توثيق وردي ماسي VIP 💎" />';
+    }
     if (t === 'red') {
       return '<img class="verified-badge-img red" src="/assets/badge-red.png?v=2.4.2" alt="✓" title="المستوى الأول • توثيق أحمر" />';
     }
@@ -1850,11 +1853,14 @@
         ? ' avatar-vip-premium'
         : conv.verified_badge === 'gold'
         ? ' avatar-vip-gold'
+        : conv.verified_badge === 'pink'
+        ? ' avatar-vip-pink'
         : conv.verified_badge === 'green'
         ? ' avatar-vip-green'
         : conv.verified_badge === 'red'
         ? ' avatar-vip-red'
         : '';
+      if (conv.verified_badge === 'pink') row.classList.add('chat-item-pink-diamond');
 
       row.innerHTML = `
         ${checkHtml}
@@ -2192,10 +2198,11 @@
     });
     const peerAvEl = $('chatPeerAvatar');
     if (peerAvEl) {
-      peerAvEl.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
+      peerAvEl.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-pink', 'avatar-vip-green', 'avatar-vip-red');
       const pvb = String(conv.verified_badge || '').toLowerCase();
       if (pvb === 'premium') peerAvEl.classList.add('avatar-vip-premium');
       else if (pvb === 'gold') peerAvEl.classList.add('avatar-vip-gold');
+      else if (pvb === 'pink') peerAvEl.classList.add('avatar-vip-pink');
       else if (pvb === 'green') peerAvEl.classList.add('avatar-vip-green');
       else if (pvb === 'red') peerAvEl.classList.add('avatar-vip-red');
     }
@@ -2213,6 +2220,8 @@
     }
 
     applyUserSettings(state.user?.settings);
+    const isPinkChat = String(conv.verified_badge || '').toLowerCase() === 'pink' || String(state.user?.verified_badge || '').toLowerCase() === 'pink';
+    $('chatMessagesContainer')?.classList.toggle('wallpaper-pink-diamond', isPinkChat);
     await loadMessages(conv.id);
     if (state.activeConv && state.activeConv.id === conv.id) {
       updateChatPeerStatusDisplay(state.activeConv, true);
@@ -4657,11 +4666,13 @@
       $('profileMediaHeaderTitle').textContent = 'الملف الشخصي';
       renderAvatar($('pmAvatar'), { name: targetObj.title, color: targetObj.avatar_color, url: targetObj.avatar_url });
       const pmAv = $('pmAvatar');
+      const vb = String(targetObj.verified_badge || '').toLowerCase();
+      $('profileMediaView')?.classList.toggle('pink-diamond-profile', vb === 'pink');
       if (pmAv) {
-        pmAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
-        const vb = String(targetObj.verified_badge || '').toLowerCase();
+        pmAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-pink', 'avatar-vip-green', 'avatar-vip-red');
         if (vb === 'premium') pmAv.classList.add('avatar-vip-premium');
         else if (vb === 'gold') pmAv.classList.add('avatar-vip-gold');
+        else if (vb === 'pink') pmAv.classList.add('avatar-vip-pink');
         else if (vb === 'green') pmAv.classList.add('avatar-vip-green');
         else if (vb === 'red') pmAv.classList.add('avatar-vip-red');
       }
@@ -4737,6 +4748,7 @@
           created_at: m.created_at,
         }));
     } else {
+      $('profileMediaView')?.classList.remove('pink-diamond-profile');
       $('profileMediaHeaderTitle').textContent = 'معلومات القناة';
       renderAvatar($('pmAvatar'), { name: '📢', color: targetObj.avatar_color, url: targetObj.avatar_url });
       $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified, targetObj.verified_badge);
