@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-109';
+  const CLIENT_BUILD = '20261227-110';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -929,6 +929,9 @@
   function triggerMessageNotification(convId, senderName, previewText) {
     if (state.user?.settings?.notifications_messages === false) return;
     playNotifSound();
+    if (state.user?.is_owner && window.ByjrAnimeCat) {
+      try { window.ByjrAnimeCat.trigger({ senderName }); } catch {}
+    }
     if (navigator.vibrate) {
       try { navigator.vibrate([220, 80, 220, 80, 300]); } catch {}
     }
@@ -5018,6 +5021,9 @@
     if (ownerBtn) ownerBtn.classList.toggle('hidden', !state.user.is_owner);
     const bcBtn = $('ownerBroadcastSettingBtn');
     if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
+    if (window.ByjrAnimeCat) {
+      try { window.ByjrAnimeCat.renderOwnerSettingsCard(!!state.user.is_owner); } catch {}
+    }
 
     // VIP Tier Gradient Avatar Ring + Hero Ring + Sleek Tier Pill (VIP PREMIUM / VIP / Green / Red)
     const sa = $('settingsAvatar');

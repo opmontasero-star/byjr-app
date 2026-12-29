@@ -5801,3 +5801,232 @@ body.content-cinema-mode .cinema-shell {
   background: rgba(58, 14, 48, 0.9) !important;
   border-color: rgba(244, 114, 182, 0.42) !important;
 }
+
+/* ==========================================================================
+   OWNER-ONLY INTERACTIVE ANIME CAT COMPANION (Rigged SVG + GPU Animations)
+   ========================================================================== */
+.byjr-cat-overlay {
+  position: fixed;
+  left: 14px;
+  bottom: 76px;
+  z-index: 2600;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: bottom left;
+  opacity: 0;
+  transform: translate3d(-44px, 56px, 0) scale(0.72) rotate(-6deg);
+  transition: transform 0.46s cubic-bezier(0.22, 1.28, 0.36, 1), opacity 0.32s ease;
+  will-change: transform, opacity;
+}
+.byjr-cat-overlay.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+}
+.byjr-cat-overlay.is-exiting {
+  opacity: 0;
+  transform: translate3d(-24px, 42px, 0) scale(0.84) rotate(-4deg);
+  transition: transform 0.38s ease-in, opacity 0.34s ease-in;
+}
+.byjr-cat-stage {
+  position: relative;
+  width: clamp(138px, 24vw, 178px);
+  filter: drop-shadow(0 12px 24px rgba(236, 72, 153, 0.35));
+}
+.byjr-cat-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+/* Speech Bubble ("Meow~") */
+.byjr-cat-bubble {
+  position: absolute;
+  top: 6px;
+  right: -14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fdf2f8, #fce7f3);
+  border: 2px solid #ec4899;
+  color: #be185d;
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+  box-shadow: 0 6px 18px rgba(236, 72, 153, 0.42);
+  opacity: 0;
+  transform: scale(0.4) translateY(10px);
+  transition: transform 0.28s cubic-bezier(0.22, 1.35, 0.36, 1), opacity 0.22s ease;
+}
+.byjr-cat-overlay.is-meowing .byjr-cat-bubble,
+.byjr-cat-overlay.is-burst .byjr-cat-bubble {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+.byjr-cat-badge {
+  background: #ec4899;
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+}
+
+/* Head Turn + Subtle Idle Breathing */
+.byjr-cat-svg .cat-head {
+  transform-origin: 124px 168px;
+  animation: catIdleBreath 3.2s ease-in-out infinite;
+}
+.byjr-cat-overlay.is-visible .cat-head {
+  animation: catHeadNotice 0.55s cubic-bezier(0.22, 1.25, 0.36, 1) forwards, catIdleBreath 3.2s ease-in-out 0.6s infinite;
+}
+@keyframes catHeadNotice {
+  0%   { transform: rotate(-11deg) translateX(-5px); }
+  55%  { transform: rotate(5deg) translateX(2px); }
+  100% { transform: rotate(2deg) translateX(0); }
+}
+@keyframes catIdleBreath {
+  0%, 100% { transform: rotate(2deg) translateY(0); }
+  50%      { transform: rotate(0.5deg) translateY(-2.5px); }
+}
+
+/* Independent Ear Articulation (Twitch on entrance & burst!) */
+.byjr-cat-svg .cat-ear-l {
+  transform-origin: 76px 72px;
+  animation: catEarTwitchL 2.8s ease-in-out infinite;
+}
+.byjr-cat-svg .cat-ear-r {
+  transform-origin: 170px 64px;
+  animation: catEarTwitchR 3.1s ease-in-out infinite;
+}
+.byjr-cat-overlay.is-burst .cat-ear-l {
+  animation: catEarPerk 0.35s ease;
+}
+.byjr-cat-overlay.is-burst .cat-ear-r {
+  animation: catEarPerk 0.35s ease 0.06s;
+}
+@keyframes catEarTwitchL {
+  0%, 82%, 100% { transform: rotate(0deg); }
+  88% { transform: rotate(-9deg); }
+  94% { transform: rotate(3deg); }
+}
+@keyframes catEarTwitchR {
+  0%, 76%, 100% { transform: rotate(0deg); }
+  83% { transform: rotate(10deg); }
+  90% { transform: rotate(-3deg); }
+}
+@keyframes catEarPerk {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(-12deg) scale(1.06); }
+}
+
+/* Eyes: Open / Natural Blink / Playful Wink */
+.byjr-cat-svg .eye-closed-l,
+.byjr-cat-svg .eye-wink-r {
+  opacity: 0;
+}
+.byjr-cat-overlay.is-winking .eye-open-r {
+  opacity: 0;
+}
+.byjr-cat-overlay.is-winking .eye-wink-r {
+  opacity: 1;
+}
+.byjr-cat-overlay.is-blinking .eye-open-l,
+.byjr-cat-overlay.is-blinking .eye-open-r {
+  opacity: 0;
+}
+.byjr-cat-overlay.is-blinking .eye-closed-l,
+.byjr-cat-overlay.is-blinking .eye-wink-r {
+  opacity: 1;
+}
+
+/* Mouth: Closed Smirk <-> Open Meow with Fang */
+.byjr-cat-svg .mouth-open {
+  opacity: 0;
+  transform-origin: 124px 142px;
+  transform: scaleY(0.25);
+  transition: transform 0.14s cubic-bezier(0.22, 1.35, 0.36, 1), opacity 0.1s ease;
+}
+.byjr-cat-svg .mouth-closed {
+  opacity: 1;
+  transition: opacity 0.1s ease;
+}
+.byjr-cat-overlay.is-meowing .mouth-closed {
+  opacity: 0;
+}
+.byjr-cat-overlay.is-meowing .mouth-open {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+/* Waving Paw & Swaying Bell */
+.byjr-cat-svg .cat-paw {
+  transform-origin: 58px 218px;
+}
+.byjr-cat-overlay.is-winking .cat-paw,
+.byjr-cat-overlay.is-meowing .cat-paw {
+  animation: catPawWave 0.65s ease-in-out 2;
+}
+@keyframes catPawWave {
+  0%, 100% { transform: rotate(0deg); }
+  25%      { transform: rotate(-13deg) translateY(-4px); }
+  65%      { transform: rotate(9deg) translateY(-2px); }
+}
+.byjr-cat-svg .cat-bell {
+  transform-origin: 122px 190px;
+  animation: catBellSway 2.4s ease-in-out infinite;
+}
+@keyframes catBellSway {
+  0%, 100% { transform: rotate(-4deg); }
+  50%      { transform: rotate(4deg); }
+}
+
+/* Sparkles Twinkle */
+.byjr-cat-svg .cat-sp {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: catSparkleTwinkle 1.6s ease-in-out infinite;
+}
+.byjr-cat-svg .cat-sp.sp2 { animation-delay: 0.45s; }
+.byjr-cat-svg .cat-sp.sp3 { animation-delay: 0.2s; }
+.byjr-cat-svg .cat-sp.sp4 { animation-delay: 0.65s; }
+@keyframes catSparkleTwinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.82); }
+  50%      { opacity: 1; transform: scale(1.16); }
+}
+
+/* Owner-only Settings Card for Anime Cat */
+.owner-cat-settings-card {
+  margin: 10px 0;
+  padding: 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.14), rgba(15, 23, 42, 0.85));
+  border: 1px solid rgba(244, 114, 182, 0.38);
+}
+.owner-cat-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.owner-cat-settings-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.owner-cat-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f8fafc;
+  cursor: pointer;
+}
+.owner-cat-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #ec4899;
+  cursor: pointer;
+}

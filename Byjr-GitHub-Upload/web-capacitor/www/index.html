@@ -16,7 +16,7 @@
 
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
 
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-109" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-110" />
 
   <script>
 
@@ -1027,6 +1027,27 @@
           </button>
 
 
+
+          <div id="ownerAnimeCatSettingCard" class="owner-cat-settings-card hidden">
+            <div class="owner-cat-settings-head">
+              <span class="settings-icon" style="background:linear-gradient(135deg,#ec489944,#f472b633);color:#f9a8d4;">🐾</span>
+              <div class="settings-text">
+                <strong>قطة الأنمي التفاعلية (تجربة خاصة بك)</strong>
+                <span>تظهر وتغمز وتقول «مياو» عند وصول رسالة جديدة</span>
+              </div>
+            </div>
+            <div class="owner-cat-settings-rows">
+              <label class="owner-cat-toggle-row">
+                <span>تفعيل القطة عند وصول الرسائل</span>
+                <input id="ownerCatEnabledToggle" type="checkbox" checked />
+              </label>
+              <label class="owner-cat-toggle-row">
+                <span>تشغيل صوت «مياو»</span>
+                <input id="ownerCatSoundToggle" type="checkbox" checked />
+              </label>
+              <button id="ownerCatTestBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;background:linear-gradient(135deg,#ec4899,#f472b6);border:none;font-weight:800;">🐾 تجربة القطة والصوت الآن</button>
+            </div>
+          </div>
 
           <button class="settings-item" data-setting="chat-settings">
 
@@ -2534,7 +2555,8 @@
 
 
 
-  <script src="assets/app.js?v=2.4.0&b=20261227-109"></script>
+  <script src="assets/anime-cat.js?v=2.4.0&b=20261227-110"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-110"></script>
 
 </body>
 
