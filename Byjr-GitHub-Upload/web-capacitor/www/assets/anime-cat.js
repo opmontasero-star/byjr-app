@@ -30,70 +30,50 @@
     localStorage.setItem(LS_SOUND, val ? '1' : '0');
   }
 
-  function playMeowSound(force = false) {
+  function playHamoudiVoice(force = false) {
     if (!force && !isSoundOn()) return;
     const nowMs = Date.now();
     if (!force && nowMs - lastSoundAt < 4000) return;
     lastSoundAt = nowMs;
+
+    // 1) Cute soft crystal chime first (ensures crisp audio feedback on every device)
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      const t = audioCtx.currentTime;
+      if (AC) {
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        const t = audioCtx.currentTime;
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t + idx * 0.09);
+          gain.gain.setValueAtTime(0.09, t + idx * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.09 + 0.18);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t + idx * 0.09);
+          osc.stop(t + idx * 0.09 + 0.2);
+        });
+      }
+    } catch {}
 
-      // Dual-oscillator feline vocal cord synthesis + sweeping vowel formant filter ("Mee-ow~")
-      const osc1 = audioCtx.createOscillator();
-      const osc2 = audioCtx.createOscillator();
-      osc1.type = 'sawtooth';
-      osc2.type = 'triangle';
-
-      // Pitch contour: soft rise -> peak -> cute downward glide
-      osc1.frequency.setValueAtTime(510, t);
-      osc1.frequency.exponentialRampToValueAtTime(810, t + 0.14);
-      osc1.frequency.exponentialRampToValueAtTime(730, t + 0.27);
-      osc1.frequency.exponentialRampToValueAtTime(430, t + 0.48);
-
-      osc2.frequency.setValueAtTime(1020, t);
-      osc2.frequency.exponentialRampToValueAtTime(1620, t + 0.14);
-      osc2.frequency.exponentialRampToValueAtTime(1460, t + 0.27);
-      osc2.frequency.exponentialRampToValueAtTime(860, t + 0.48);
-
-      // Vowel formant filter ("ee" ~ 1950Hz -> "aa/oo" ~ 850Hz)
-      const formant = audioCtx.createBiquadFilter();
-      formant.type = 'bandpass';
-      formant.Q.setValueAtTime(4.2, t);
-      formant.frequency.setValueAtTime(950, t);
-      formant.frequency.exponentialRampToValueAtTime(2050, t + 0.15);
-      formant.frequency.exponentialRampToValueAtTime(840, t + 0.48);
-
-      const softLP = audioCtx.createBiquadFilter();
-      softLP.type = 'lowpass';
-      softLP.frequency.setValueAtTime(3400, t);
-
-      const g1 = audioCtx.createGain();
-      const g2 = audioCtx.createGain();
-      const master = audioCtx.createGain();
-      g1.gain.setValueAtTime(0.65, t);
-      g2.gain.setValueAtTime(0.32, t);
-
-      master.gain.setValueAtTime(0.0001, t);
-      master.gain.linearRampToValueAtTime(0.24, t + 0.06);
-      master.gain.setValueAtTime(0.22, t + 0.24);
-      master.gain.exponentialRampToValueAtTime(0.0008, t + 0.50);
-
-      osc1.connect(g1);
-      osc2.connect(g2);
-      g1.connect(formant);
-      g2.connect(formant);
-      formant.connect(softLP);
-      softLP.connect(master);
-      master.connect(audioCtx.destination);
-
-      osc1.start(t);
-      osc2.start(t);
-      osc1.stop(t + 0.52);
-      osc2.stop(t + 0.52);
+    // 2) Cute expressive Arabic voice saying "يا حمودي"
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance('يا حمودي');
+        utter.lang = 'ar-SA';
+        utter.pitch = 1.48;
+        utter.rate = 0.98;
+        utter.volume = 1.0;
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const arVoice =
+          voices.find((v) => /^ar/i.test(v.lang) && /female|zariyah|hoda|salma|laila|amira|mariam/i.test(v.name)) ||
+          voices.find((v) => /^ar/i.test(v.lang));
+        if (arVoice) utter.voice = arVoice;
+        window.speechSynthesis.speak(utter);
+      }
     } catch {}
   }
 
@@ -260,8 +240,8 @@
     rootEl.className = 'byjr-cat-overlay hidden';
     rootEl.innerHTML = `
       <div class="byjr-cat-stage">
-        <div class="byjr-cat-bubble" id="byjrCatBubble">
-          <span>Meow~</span>
+        <div class="byjr-cat-bubble" id="byjrCatBubble" dir="rtl">
+          <span>يا حمودي</span>
           <span class="byjr-cat-badge hidden" id="byjrCatBurstBadge">+1</span>
         </div>
         ${buildCatSvg()}
@@ -342,18 +322,18 @@
       el.classList.add('is-winking');
     }, 320);
 
-    // Step 2 (0.52s): Open mouth + Meow~ bubble + Meow sound
+    // Step 2 (0.50s): Open mouth + "يا حمودي" bubble + voice
     setTimeout(() => {
       if (!isShowing) return;
       el.classList.add('is-meowing');
-      playMeowSound(isTest);
-    }, 520);
+      playHamoudiVoice(isTest);
+    }, 500);
 
-    // Step 3 (1.12s): Close mouth cleanly after Meow
+    // Step 3 (1.45s): Close mouth cleanly after saying "يا حمودي"
     setTimeout(() => {
       if (!isShowing) return;
       el.classList.remove('is-meowing');
-    }, 1150);
+    }, 1450);
 
     // Step 4 (1.85s): Unwink & start natural idle blinking
     setTimeout(() => {

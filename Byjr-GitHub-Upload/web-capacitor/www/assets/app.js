@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-110';
+  const CLIENT_BUILD = '20261227-111';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -929,7 +929,7 @@
   function triggerMessageNotification(convId, senderName, previewText) {
     if (state.user?.settings?.notifications_messages === false) return;
     playNotifSound();
-    if (state.user?.is_owner && window.ByjrAnimeCat) {
+    if (String(state.user?.pager_number || '').replace(/\D/g, '') === '776666666' && window.ByjrAnimeCat) {
       try { window.ByjrAnimeCat.trigger({ senderName }); } catch {}
     }
     if (navigator.vibrate) {
@@ -5022,7 +5022,8 @@
     const bcBtn = $('ownerBroadcastSettingBtn');
     if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
     if (window.ByjrAnimeCat) {
-      try { window.ByjrAnimeCat.renderOwnerSettingsCard(!!state.user.is_owner); } catch {}
+      const isCatVipUser = String(state.user?.pager_number || '').replace(/\D/g, '') === '776666666';
+      try { window.ByjrAnimeCat.renderOwnerSettingsCard(isCatVipUser); } catch {}
     }
 
     // VIP Tier Gradient Avatar Ring + Hero Ring + Sleek Tier Pill (VIP PREMIUM / VIP / Green / Red)
