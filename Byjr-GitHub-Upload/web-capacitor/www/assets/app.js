@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-107';
+  const CLIENT_BUILD = '20261227-108';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9152,6 +9152,9 @@
         `;
 
         const savedQual = localStorage.getItem('byjr_anime_quality') || '1080';
+        const altAudioEp = currentEp
+          ? eps.find((e) => e.season_num === currentEp.season_num && e.episode_num === currentEp.episode_num && e.version_type !== currentEp.version_type)
+          : null;
         const playerHtml = currentEp
           ? `
             <div class="cinema-player-wrap" id="crActivePlayerWrap">
@@ -9166,6 +9169,7 @@
                   <span class="${currentEp.version_type === 'dub' ? 'cinema-tag-dub' : 'cinema-tag-sub'}" style="margin-inline-start:6px;">${currentEp.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}</span>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  ${altAudioEp ? `<button id="cinemaSwitchAudioBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">🔊 تبديل الصوت إلى: ${altAudioEp.version_type === 'dub' ? 'مدبلج عربي 🎤' : 'ياباني مترجم 🖹'}</button>` : ''}
                   <select id="cinemaQualitySelect" class="cinema-quality-select" title="اختيار دقة العرض">
                     <option value="1080" ${savedQual === '1080' ? 'selected' : ''}>⚙ الدقة: 1080p HD (أصلي)</option>
                     <option value="720" ${savedQual === '720' ? 'selected' : ''}>⚙ الدقة: 720p HD</option>
@@ -9304,6 +9308,25 @@
                 }),
               }).catch(() => {});
             }
+          };
+        }
+        if ($('cinemaSwitchAudioBtn') && altAudioEp && vid) {
+          $('cinemaSwitchAudioBtn').onclick = () => {
+            const curT = vid.currentTime || 0;
+            const wasPlaying = !vid.paused;
+            currentEp = altAudioEp;
+            activeVer = altAudioEp.version_type;
+            renderDetail();
+            setTimeout(() => {
+              const nv = $('cinemaVideoPlayer');
+              if (nv) {
+                nv.addEventListener('loadedmetadata', () => {
+                  try { if (curT > 1) nv.currentTime = curT; } catch {}
+                  if (wasPlaying) nv.play().catch(() => {});
+                }, { once: true });
+              }
+            }, 40);
+            showToast(altAudioEp.version_type === 'dub' ? 'تم التبديل إلى الدبلجة العربية 🎤' : 'تم التبديل إلى الصوت الياباني المترجم 🖹');
           };
         }
         if ($('cinemaQualitySelect') && vid && currentEp) {

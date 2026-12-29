@@ -1082,11 +1082,20 @@ def init_db() -> None:
                                 ),
                             )
                             aid = cur_a.lastrowid
-                        for ep in (c_item.get("episodes") or []):
-                            ex_ep = c2.execute(
-                                "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? LIMIT 1",
-                                (aid, ep["season_num"], ep["episode_num"]),
-                            ).fetchone()
+                        ep_list_cat = c_item.get("episodes") or []
+                        ep_vers = {str(e.get("version_type") or "sub") for e in ep_list_cat}
+                        has_both_vers = ("sub" in ep_vers and "dub" in ep_vers)
+                        for ep in ep_list_cat:
+                            if has_both_vers:
+                                ex_ep = c2.execute(
+                                    "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? AND version_type = ? LIMIT 1",
+                                    (aid, ep["season_num"], ep["episode_num"], ep["version_type"]),
+                                ).fetchone()
+                            else:
+                                ex_ep = c2.execute(
+                                    "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? LIMIT 1",
+                                    (aid, ep["season_num"], ep["episode_num"]),
+                                ).fetchone()
                             if not ex_ep:
                                 c2.execute(
                                     """
