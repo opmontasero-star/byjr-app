@@ -791,7 +791,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-108"
+APP_BUILD = "20261227-109"
 
 
 @app.get("/api/health")
@@ -6493,6 +6493,152 @@ def content_jikan_search(q: str = "", user: sqlite3.Row = Depends(current_user))
         return {"results": out}
     except Exception:
         return {"results": []}
+
+
+# ---------------------------------------------------------------------------
+# Telegram MTProto Cloud Anime Streamer (24/7, up to 2GB/file, HTTP 206 Range)
+# ---------------------------------------------------------------------------
+_TG_CLIENT = None
+_TG_LOCK = asyncio.Lock()
+_TG_DOC_CACHE: dict[int, tuple[float, object, int, str]] = {}
+
+
+async def _get_tg_stream_client():
+    global _TG_CLIENT
+    api_id = int(os.environ.get("TG_API_ID") or "0")
+    api_hash = (os.environ.get("TG_API_HASH") or "").strip()
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    if not (api_id and api_hash and bot_token):
+        raise HTTPException(status_code=503, detail="Telegram cloud streaming is not configured on server yet")
+    async with _TG_LOCK:
+        if _TG_CLIENT is not None and _TG_CLIENT.is_connected():
+            return _TG_CLIENT
+        from telethon import TelegramClient
+        from telethon.sessions import MemorySession
+        client = TelegramClient(MemorySession(), api_id, api_hash)
+        await client.start(bot_token=bot_token)
+        _TG_CLIENT = client
+        return _TG_CLIENT
+
+
+async def _get_tg_doc(msg_id: int):
+    now_ts = time.time()
+    cached = _TG_DOC_CACHE.get(msg_id)
+    if cached and (now_ts - cached[0]) < 1800:
+        return cached[1], cached[2], cached[3]
+    channel_id = int(os.environ.get("TG_CHANNEL_ID") or "0")
+    if not channel_id:
+        raise HTTPException(status_code=503, detail="TG_CHANNEL_ID not configured")
+    client = await _get_tg_stream_client()
+    msg = await client.get_messages(channel_id, ids=msg_id)
+    if not msg or not msg.media or not getattr(msg, "document", None):
+        raise HTTPException(status_code=404, detail="Episode media not found in Telegram archive")
+    doc = msg.document
+    size = int(doc.size or 0)
+    mime = str(getattr(doc, "mime_type", None) or "video/mp4")
+    if "matroska" in mime or "mkv" in mime:
+        mime = "video/mp4"
+    _TG_DOC_CACHE[msg_id] = (now_ts, doc, size, mime)
+    return doc, size, mime
+
+
+@app.api_route("/api/content/tg-stream/{msg_id}", methods=["GET", "HEAD"])
+async def content_tg_stream(msg_id: int, request: Request):
+    doc, file_size, mime = await _get_tg_doc(msg_id)
+    if file_size <= 0:
+        raise HTTPException(status_code=404, detail="Empty media")
+    range_hdr = request.headers.get("range") or request.headers.get("Range")
+    start, end = 0, file_size - 1
+    status_code = 200
+    if range_hdr:
+        m = re.match(r"bytes=(\d*)-(\d*)", range_hdr.strip())
+        if m:
+            if m.group(1):
+                start = int(m.group(1))
+            if m.group(2):
+                end = min(int(m.group(2)), file_size - 1)
+            elif m.group(1):
+                # Cap single range chunk to 8MB for smooth instant scrubbing
+                end = min(start + 8 * 1024 * 1024 - 1, file_size - 1)
+            if start >= file_size:
+                raise HTTPException(status_code=416, detail="Range Not Satisfiable")
+            status_code = 206
+    length = end - start + 1
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(length),
+        "Content-Type": mime,
+        "Cache-Control": "public, max-age=3600",
+        "Access-Control-Allow-Origin": "*",
+    }
+    if status_code == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+    if request.method == "HEAD":
+        return Response(status_code=status_code, headers=headers)
+
+    client = await _get_tg_stream_client()
+
+    async def _aiter():
+        # Telethon iter_download aligns offset to 4KB blocks cleanly
+        align_off = (start // 4096) * 4096
+        skip = start - align_off
+        remaining = length
+        async for chunk in client.iter_download(doc, offset=align_off, request_size=512 * 1024):
+            if skip > 0:
+                if len(chunk) <= skip:
+                    skip -= len(chunk)
+                    continue
+                chunk = chunk[skip:]
+                skip = 0
+            if remaining <= 0:
+                break
+            if len(chunk) > remaining:
+                yield chunk[:remaining]
+                break
+            yield chunk
+            remaining -= len(chunk)
+
+    return StreamingResponse(_aiter(), status_code=status_code, media_type=mime, headers=headers)
+
+
+class TgLinkEpReq(BaseModel):
+    title: str
+    season_num: int
+    episode_num: int
+    version_type: str = "sub"
+    msg_id: int
+    file_size: int = 0
+
+
+@app.post("/api/content/admin/tg-link-episode")
+def content_admin_tg_link_episode(req: TgLinkEpReq, request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Invalid sync secret")
+    stream_url = f"/api/content/tg-stream/{int(req.msg_id)}"
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id FROM anime_items WHERE LOWER(title) = LOWER(?) OR LOWER(title_en) = LOWER(?) LIMIT 1",
+            (req.title, req.title),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "detail": "anime not found"}
+        aid = row["id"]
+        cur = conn.execute(
+            """
+            UPDATE anime_episodes
+               SET video_url = ?, file_size = CASE WHEN ? > 0 THEN ? ELSE file_size END
+             WHERE anime_id = ? AND season_num = ? AND episode_num = ? AND version_type = ?
+            """,
+            (stream_url, req.file_size, req.file_size, aid, req.season_num, req.episode_num, req.version_type),
+        )
+        conn.commit()
+        return {"ok": True, "updated": cur.rowcount, "video_url": stream_url}
+    finally:
+        conn.close()
 
 
 @app.get("/manifest.json")
