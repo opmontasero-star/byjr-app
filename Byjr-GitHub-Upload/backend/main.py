@@ -792,7 +792,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-114"
+APP_BUILD = "20261227-115"
 
 
 @app.get("/api/health")
@@ -2540,6 +2540,8 @@ async def create_channel(
     avatar: Optional[UploadFile] = File(default=None),
     user: sqlite3.Row = Depends(current_user),
 ):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="إنشاء القنوات محصور بمالك التطبيق فقط")
     title = title.strip()
     if len(title) < 2:
         raise HTTPException(status_code=400, detail="يرجى كتابة اسم للقناة (حرفين على الأقل)")
@@ -2625,8 +2627,8 @@ def create_channel_text_post(channel_id: int, req: ChannelTextPostReq, user: sql
         ch = conn.execute("SELECT * FROM channels WHERE id = ?", (channel_id,)).fetchone()
         if not ch:
             raise HTTPException(status_code=404, detail="القناة غير موجودة")
-        if ch["owner_id"] != user["id"] and not user["is_owner"]:
-            raise HTTPException(status_code=403, detail="فقط مالك القناة يمكنه النشر فيها")
+        if not user["is_owner"]:
+            raise HTTPException(status_code=403, detail="النشر والتعديل في القنوات محصور بمالك التطبيق فقط")
         cur = conn.execute(
             """
             INSERT INTO channel_posts (channel_id, author_id, post_type, title, content, created_at)
@@ -2655,8 +2657,8 @@ async def create_channel_media_post(
         ch = conn.execute("SELECT * FROM channels WHERE id = ?", (channel_id,)).fetchone()
         if not ch:
             raise HTTPException(status_code=404, detail="القناة غير موجودة")
-        if ch["owner_id"] != user["id"] and not user["is_owner"]:
-            raise HTTPException(status_code=403, detail="فقط مالك القناة يمكنه النشر فيها")
+        if not user["is_owner"]:
+            raise HTTPException(status_code=403, detail="النشر والتعديل في القنوات محصور بمالك التطبيق فقط")
         data = await file.read()
         if len(data) > 50 * 1024 * 1024:
             raise HTTPException(status_code=400, detail="حجم الملف يتجاوز 50 ميجابايت")
@@ -2684,8 +2686,8 @@ def delete_channel_post(channel_id: int, post_id: int, user: sqlite3.Row = Depen
     conn = get_conn()
     try:
         ch = conn.execute("SELECT * FROM channels WHERE id = ?", (channel_id,)).fetchone()
-        if not ch or (ch["owner_id"] != user["id"] and not user["is_owner"]):
-            raise HTTPException(status_code=403, detail="ليس لديك صلاحية حذف هذا المنشور")
+        if not ch or not user["is_owner"]:
+            raise HTTPException(status_code=403, detail="حذف المنشورات في القنوات محصور بمالك التطبيق فقط")
         conn.execute("DELETE FROM channel_posts WHERE id = ? AND channel_id = ?", (post_id, channel_id))
         conn.commit()
         return {"ok": True}

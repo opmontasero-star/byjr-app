@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-114';
+  const CLIENT_BUILD = '20261227-115';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -925,12 +925,20 @@
     } catch {}
   }
 
+  function getAnimeCatProfileForMe() {
+    const num = String(state.user?.pager_number || '').replace(/\D/g, '');
+    if (num === '776666666') return { theme: 'pink', phrase: 'يا حمودي' };
+    if (num === '770303030') return { theme: 'green', phrase: 'مجد ميو' };
+    return null;
+  }
+
   let notifBannerTimer = null;
   function triggerMessageNotification(convId, senderName, previewText) {
     if (state.user?.settings?.notifications_messages === false) return;
     playNotifSound();
-    if (String(state.user?.pager_number || '').replace(/\D/g, '') === '776666666' && window.ByjrAnimeCat) {
-      try { window.ByjrAnimeCat.trigger({ senderName }); } catch {}
+    const catProf = getAnimeCatProfileForMe();
+    if (catProf && window.ByjrAnimeCat) {
+      try { window.ByjrAnimeCat.trigger({ senderName, profile: catProf }); } catch {}
     }
     if (navigator.vibrate) {
       try { navigator.vibrate([220, 80, 220, 80, 300]); } catch {}
@@ -1359,8 +1367,9 @@
             appendMessageToUI(data.message);
             if (data.message && !data.message.is_mine) {
               updateChatPeerStatusDisplay(state.activeConv);
-              if (String(state.user?.pager_number || '').replace(/\D/g, '') === '776666666' && window.ByjrAnimeCat) {
-                try { window.ByjrAnimeCat.trigger({ senderName: data.message.sender_name }); } catch {}
+              const catProf = getAnimeCatProfileForMe();
+              if (catProf && window.ByjrAnimeCat) {
+                try { window.ByjrAnimeCat.trigger({ senderName: data.message.sender_name, profile: catProf }); } catch {}
               }
             }
           }
@@ -4940,7 +4949,12 @@
         renderProfileMediaItems();
       };
     });
-    if ($('createChannelBtn')) $('createChannelBtn').onclick = openCreateChannelModal;
+    if ($('createChannelBtn')) {
+      const isOw = !!(state.user && state.user.is_owner);
+      $('createChannelBtn').classList.toggle('hidden', !isOw);
+      $('createChannelBtn').style.display = isOw ? '' : 'none';
+      $('createChannelBtn').onclick = isOw ? openCreateChannelModal : null;
+    }
     if ($('channelBackBtn')) {
       $('channelBackBtn').onclick = () => {
         $('channelRoomView').classList.add('hidden');
@@ -5028,8 +5042,12 @@
     const bcBtn = $('ownerBroadcastSettingBtn');
     if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
     if (window.ByjrAnimeCat) {
-      const isCatVipUser = String(state.user?.pager_number || '').replace(/\D/g, '') === '776666666';
-      try { window.ByjrAnimeCat.renderOwnerSettingsCard(isCatVipUser); } catch {}
+      try { window.ByjrAnimeCat.renderOwnerSettingsCard(getAnimeCatProfileForMe()); } catch {}
+    }
+    if ($('createChannelBtn')) {
+      const isOw = !!(state.user && state.user.is_owner);
+      $('createChannelBtn').classList.toggle('hidden', !isOw);
+      $('createChannelBtn').style.display = isOw ? '' : 'none';
     }
 
     // VIP Tier Gradient Avatar Ring + Hero Ring + Sleek Tier Pill (VIP PREMIUM / VIP / Green / Red)

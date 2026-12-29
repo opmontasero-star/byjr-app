@@ -30,7 +30,23 @@
     localStorage.setItem(LS_SOUND, val ? '1' : '0');
   }
 
-  function playHamoudiVoice(force = false) {
+  let activeProfile = { theme: 'pink', phrase: 'يا حمودي' };
+
+  function setProfile(profile) {
+    if (profile && typeof profile === 'object') {
+      activeProfile = {
+        theme: profile.theme === 'green' ? 'green' : 'pink',
+        phrase: String(profile.phrase || 'يا حمودي'),
+      };
+      if (rootEl) {
+        rootEl.classList.toggle('cat-theme-green', activeProfile.theme === 'green');
+        const txtEl = document.getElementById('byjrCatPhraseText');
+        if (txtEl) txtEl.textContent = activeProfile.phrase;
+      }
+    }
+  }
+
+  function playCatVoice(force = false) {
     if (!force && !isSoundOn()) return;
     const nowMs = Date.now();
     if (!force && nowMs - lastSoundAt < 4000) return;
@@ -43,7 +59,8 @@
         if (!audioCtx) audioCtx = new AC();
         if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
         const t = audioCtx.currentTime;
-        [880, 1174.66].forEach((freq, idx) => {
+        const freqs = activeProfile.theme === 'green' ? [784, 1046.5] : [880, 1174.66];
+        freqs.forEach((freq, idx) => {
           const osc = audioCtx.createOscillator();
           const gain = audioCtx.createGain();
           osc.type = 'sine';
@@ -58,11 +75,11 @@
       }
     } catch {}
 
-    // 2) Cute expressive Arabic voice saying "يا حمودي"
+    // 2) Cute expressive Arabic voice speaking the user's custom phrase ("يا حمودي" or "مجد ميو")
     try {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance('يا حمودي');
+        const utter = new SpeechSynthesisUtterance(activeProfile.phrase || 'يا حمودي');
         utter.lang = 'ar-SA';
         utter.pitch = 1.48;
         utter.rate = 0.98;
@@ -241,12 +258,13 @@
     rootEl.innerHTML = `
       <div class="byjr-cat-stage">
         <div class="byjr-cat-bubble" id="byjrCatBubble" dir="rtl">
-          <span>يا حمودي</span>
+          <span id="byjrCatPhraseText">${activeProfile.phrase}</span>
           <span class="byjr-cat-badge hidden" id="byjrCatBurstBadge">+1</span>
         </div>
         ${buildCatSvg()}
       </div>
     `;
+    if (activeProfile.theme === 'green') rootEl.classList.add('cat-theme-green');
     document.body.appendChild(rootEl);
     return rootEl;
   }
@@ -288,7 +306,11 @@
   function trigger(opts = {}) {
     const isTest = !!opts.test;
     if (!isTest && !isEnabled()) return;
+    if (opts.profile) setProfile(opts.profile);
     const el = ensureOverlay();
+    el.classList.toggle('cat-theme-green', activeProfile.theme === 'green');
+    const txtEl = document.getElementById('byjrCatPhraseText');
+    if (txtEl) txtEl.textContent = activeProfile.phrase;
 
     // Smart batching: if cat is already visible, do a cute ear-twitch + sparkle pulse without spamming!
     if (isShowing && !isTest) {
@@ -322,11 +344,11 @@
       el.classList.add('is-winking');
     }, 320);
 
-    // Step 2 (0.50s): Open mouth + "يا حمودي" bubble + voice
+    // Step 2 (0.50s): Open mouth + custom phrase bubble + voice
     setTimeout(() => {
       if (!isShowing) return;
       el.classList.add('is-meowing');
-      playHamoudiVoice(isTest);
+      playCatVoice(isTest);
     }, 500);
 
     // Step 3 (1.45s): Close mouth cleanly after saying "يا حمودي"
@@ -346,11 +368,18 @@
     hideTimer = setTimeout(hideNow, 4600);
   }
 
-  function renderOwnerSettingsCard(isOwner) {
+  function renderOwnerSettingsCard(profile) {
     const card = document.getElementById('ownerAnimeCatSettingCard');
     if (!card) return;
-    card.classList.toggle('hidden', !isOwner);
-    if (!isOwner) return;
+    const enabledForUser = !!profile;
+    card.classList.toggle('hidden', !enabledForUser);
+    if (!enabledForUser) return;
+    if (typeof profile === 'object') setProfile(profile);
+    card.classList.toggle('cat-card-green', activeProfile.theme === 'green');
+    const subEl = card.querySelector('.settings-text span');
+    if (subEl) subEl.textContent = `تظهر وتغمز وتقول «${activeProfile.phrase}» عند وصول رسالة جديدة`;
+    const sndLbl = card.querySelectorAll('.owner-cat-toggle-row span')[1];
+    if (sndLbl) sndLbl.textContent = `تشغيل صوت «${activeProfile.phrase}»`;
 
     const enCb = document.getElementById('ownerCatEnabledToggle');
     const sndCb = document.getElementById('ownerCatSoundToggle');
@@ -364,12 +393,13 @@
       sndCb.onchange = () => setSoundOn(sndCb.checked);
     }
     if (testBtn) {
-      testBtn.onclick = () => trigger({ test: true });
+      testBtn.onclick = () => trigger({ test: true, profile: activeProfile });
     }
   }
 
   window.ByjrAnimeCat = {
     trigger,
+    setProfile,
     hide: hideNow,
     isEnabled,
     isSoundOn,
