@@ -5636,3 +5636,34 @@ body.content-cinema-mode .cinema-shell {
     radial-gradient(circle at 15% 80%, rgba(219, 39, 119, 0.2), transparent 48%),
     linear-gradient(180deg, #1d081c 0%, #140615 100%) !important;
 }
+
+
+/* Luminous Pink Diamond Notification Banner & Chat Bubbles */
+.notif-banner.notif-pink-diamond {
+  background: linear-gradient(135deg, rgba(80, 14, 58, 0.96), rgba(45, 9, 38, 0.97)) !important;
+  border: 1.5px solid rgba(244, 114, 182, 0.85) !important;
+  box-shadow: 0 10px 34px rgba(236, 72, 153, 0.45), 0 0 22px rgba(249, 168, 212, 0.35), inset 0 0 18px rgba(251, 207, 232, 0.16) !important;
+}
+.notif-banner.notif-pink-diamond #notifTitle {
+  color: #fdf2f8 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.notif-banner.notif-pink-diamond #notifAvatar {
+  background: linear-gradient(135deg, #ec4899, #f472b6) !important;
+  box-shadow: 0 0 12px rgba(244, 114, 182, 0.8) !important;
+}
+.wallpaper-pink-diamond .msg-bubble {
+  border: 1px solid rgba(244, 114, 182, 0.45) !important;
+  box-shadow: 0 4px 16px rgba(236, 72, 153, 0.18), inset 0 0 12px rgba(251, 207, 232, 0.08) !important;
+}
+.wallpaper-pink-diamond .msg-row.mine .msg-bubble {
+  background: linear-gradient(135deg, #db2777, #ec4899, #f472b6) !important;
+  border-color: rgba(251, 207, 232, 0.72) !important;
+  box-shadow: 0 6px 20px rgba(236, 72, 153, 0.38) !important;
+}
+.wallpaper-pink-diamond .msg-row.theirs .msg-bubble {
+  background: rgba(58, 14, 48, 0.9) !important;
+  border-color: rgba(244, 114, 182, 0.42) !important;
+}

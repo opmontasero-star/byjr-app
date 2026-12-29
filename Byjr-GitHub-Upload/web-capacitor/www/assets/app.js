@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-98';
+  const CLIENT_BUILD = '20261227-99';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -958,7 +958,14 @@
 
     const banner = $('notifBanner');
     if (banner) {
-      $('notifTitle').textContent = senderName || 'بيجر';
+      const convMatch = (state.conversations || []).find((c) => Number(c.id) === Number(convId));
+      const isPinkNotif =
+        String(state.user?.verified_badge || '').toLowerCase() === 'pink' ||
+        String(state.user?.pager_number || '') === '776666666' ||
+        String(convMatch?.verified_badge || '').toLowerCase() === 'pink' ||
+        getConvPeerPager(convMatch) === '776666666';
+      banner.classList.toggle('notif-pink-diamond', isPinkNotif);
+      $('notifTitle').innerHTML = escapeHtml(senderName || 'بيجر') + (isPinkNotif ? verifiedBadgeHtml(true, 'pink') : '');
       $('notifText').textContent = previewText || 'رسالة جديدة';
       banner.classList.remove('hidden');
       banner.onclick = async () => {
