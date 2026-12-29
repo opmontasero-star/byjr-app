@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-104';
+  const CLIENT_BUILD = '20261227-105';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -2538,8 +2538,15 @@
       ? `<span class="msg-receipt ${escapeHtml(rStatus)}" data-receipt-msg="${msg.id}">${rStatus === 'sent' ? '✓' : '✓✓'}</span>`
       : '';
 
+    const hasVisibleCaption = Boolean(msg.content && !isE2EEEnvelope && String(msg.content).trim());
+    const isMediaBubble = (msg.msg_type === 'image' || msg.msg_type === 'video') && Boolean(msg.media_url);
+    const isVoiceBubble = msg.msg_type === 'voice' && Boolean(msg.media_url);
+    const bubbleExtraCls = isMediaBubble
+      ? (hasVisibleCaption ? ' msg-bubble-media has-caption' : ' msg-bubble-media media-only')
+      : (isVoiceBubble ? ' msg-bubble-voice' : '');
+
     wrap.innerHTML = `
-      <div class="msg-bubble">
+      <div class="msg-bubble${bubbleExtraCls}">
         ${showSender ? `<div class="msg-sender">${escapeHtml(msg.sender_name)} (${escapeHtml(msg.sender_number)})</div>` : ''}
         ${bodyHtml}
         <div class="msg-time">${msg.is_pinned ? '📌 ' : ''}${msg.is_starred ? '⭐ ' : ''}${formatTime(msg.created_at)}${editedTag} ${receiptHtml}</div>
