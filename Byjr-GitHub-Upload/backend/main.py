@@ -791,7 +791,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-94"
+APP_BUILD = "20261227-95"
 
 
 @app.get("/api/health")
@@ -6076,6 +6076,21 @@ def content_home(
             r["anime_id"]: r["c"]
             for r in conn.execute("SELECT anime_id, COUNT(*) AS c FROM anime_episodes GROUP BY anime_id").fetchall()
         }
+        logo_map: dict[str, str] = {}
+        try:
+            cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
+            if cat_file.exists():
+                if not hasattr(content_home, "_logo_cache"):
+                    raw_cat = json.loads(cat_file.read_text(encoding="utf-8"))
+                    content_home._logo_cache = {
+                        str(ci.get("title") or "").strip().lower(): str(ci.get("logo_url") or "").strip()
+                        for ci in raw_cat
+                        if ci.get("logo_url")
+                    }
+                logo_map = content_home._logo_cache
+        except Exception:
+            logo_map = {}
+
         rows = conn.execute("SELECT * FROM anime_items ORDER BY is_featured DESC, rating DESC, id DESC").fetchall()
         items = []
         q_low = (q or "").strip().lower()
@@ -6100,6 +6115,7 @@ def content_home(
                 "title_en": r["title_en"] or "",
                 "poster_url": r["poster_url"] or "",
                 "banner_url": r["banner_url"] or r["poster_url"] or "",
+                "logo_url": logo_map.get(str(r["title"] or "").strip().lower(), ""),
                 "synopsis": r["synopsis"] or "",
                 "item_type": r["item_type"],
                 "category": r["category"] or "أكشن",
@@ -6227,6 +6243,7 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
                 "title_en": r["title_en"] or "",
                 "poster_url": r["poster_url"] or "",
                 "banner_url": r["banner_url"] or r["poster_url"] or "",
+                "logo_url": getattr(content_home, "_logo_cache", {}).get(str(r["title"] or "").strip().lower(), ""),
                 "synopsis": r["synopsis"] or "",
                 "item_type": r["item_type"],
                 "category": r["category"] or "أكشن",

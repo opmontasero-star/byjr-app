@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-94';
+  const CLIENT_BUILD = '20261227-95';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1513,8 +1513,14 @@
       el.classList.toggle('hidden', !canSeeContent);
     });
     const isOwner = !!(state.user && state.user.is_owner);
-    if ($('contentAddAnimeBtn')) $('contentAddAnimeBtn').classList.toggle('hidden', !isOwner);
-    if ($('contentAddEpBtn')) $('contentAddEpBtn').classList.toggle('hidden', !isOwner);
+    if ($('contentAddAnimeBtn')) {
+      $('contentAddAnimeBtn').classList.toggle('hidden', !isOwner);
+      $('contentAddAnimeBtn').style.display = isOwner ? '' : 'none';
+    }
+    if ($('contentAddEpBtn')) {
+      $('contentAddEpBtn').classList.toggle('hidden', !isOwner);
+      $('contentAddEpBtn').style.display = isOwner ? '' : 'none';
+    }
     if (!canSeeX && state.activeTab === 'x') {
       activateTab('chats');
     }
@@ -8714,7 +8720,7 @@
 
   function matchAnimeGenre(item, g) {
     if (!g) return true;
-    if (g === 'new2025') return Number(item.year || 0) >= 2025;
+    if (g === 'new2025' || g === 'new2026') return Number(item.year || 0) >= 2026;
     return getPrimaryAnimeGenre(item) === g;
   }
 
@@ -8788,11 +8794,15 @@
     const progPct = prog && prog.duration_sec > 0 ? Math.min(100, Math.round((prog.position_sec / prog.duration_sec) * 100)) : 0;
     const epCount = Number(item.episodes_count || 0);
     const verSummary = [item.has_sub ? 'مترجم' : '', item.has_dub ? 'مدبلج' : ''].filter(Boolean).join(' • ');
+    const posterLogoHtml = item.logo_url
+      ? `<img class="cinema-poster-logo" src="${escapeHtml(item.logo_url)}" alt="${escapeHtml(enTitle)}" loading="lazy" />`
+      : '';
     return `
       <div class="cinema-card" data-anime-id="${item.id}">
         <div class="cinema-poster" style="background-image:url('${escapeHtml(poster)}');">
           <span class="cinema-rating">★ ${Number(item.rating || 8.5).toFixed(1)}</span>
           ${epCount > 0 ? `<span class="cinema-ep-badge">${epCount} حلقة</span>` : ''}
+          ${posterLogoHtml}
           ${progPct > 2 ? `<div class="cinema-card-prog"><div class="cinema-card-prog-fill" style="width:${progPct}%;"></div></div>` : ''}
           <div class="cinema-card-hover">
             <div class="cinema-hover-title" dir="ltr">${escapeHtml(enTitle)}</div>
@@ -8823,6 +8833,11 @@
 
   async function loadContentHub() {
     if (!canAccessContentHub()) return;
+    const isOwner = !!(state.user && state.user.is_owner);
+    if ($('contentAddAnimeBtn')) {
+      $('contentAddAnimeBtn').classList.toggle('hidden', !isOwner);
+      $('contentAddAnimeBtn').style.display = isOwner ? '' : 'none';
+    }
     bindContentHubEvents();
     const params = new URLSearchParams();
     if (contentState.q) params.set('q', contentState.q);
@@ -8858,7 +8873,7 @@
       const allAnimePool = data.anime || data.items || [];
       const newAndUpcoming = allAnimePool.filter((x) => {
         const yr = Number(x.year || 0);
-        return (yr >= 2025 || Number(x.episodes_count || 0) === 0) && (x.banner_url || x.poster_url);
+        return yr >= 2026 && (x.banner_url || x.poster_url);
       });
       const seenHeroBase = new Set();
       const featList = [];
@@ -8887,8 +8902,9 @@
                   <div class="cinema-hero-grad"></div>
                   <div class="cinema-hero-content">
                     <div class="cinema-hero-logo-box">
-                      <img class="cinema-hero-poster-badge" src="${escapeHtml(f.poster_url)}" alt="${escapeHtml(enName)}" />
-                      <h2 class="cinema-hero-title-clean" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>
+                      ${f.logo_url
+                        ? `<img class="cr-hero-official-logo" src="${escapeHtml(f.logo_url)}" alt="${escapeHtml(enName)}" />`
+                        : `<h2 class="cinema-hero-title-clean" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>`}
                     </div>
                     <div class="cinema-hero-meta-row">
                       <span class="cinema-age-badge">${Number(f.year || 2025) >= 2025 ? f.year : 'قريباً'}</span>
@@ -8964,10 +8980,10 @@
         const animeOnly = data.anime || [];
         const moviesOnly = data.movies || [];
         const newThisYear = [...animeOnly]
-          .filter((x) => Number(x.year || 0) >= 2025)
+          .filter((x) => Number(x.year || 0) >= 2026)
           .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.rating || 0) - (a.rating || 0));
         const shelves = [
-          { title: 'أنميات جديدة هذا العام (2025 – 2026)', genre: 'new2025', items: newThisYear },
+          { title: 'أنميات جديدة 2026', genre: 'new2026', items: newThisYear },
           { title: 'شونين (Shonen)', genre: 'shonen', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'shonen') },
           { title: 'أكشن (Action)', genre: 'action', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'action') },
           { title: 'فانتازيا (Fantasy)', genre: 'fantasy', items: animeOnly.filter((x) => getPrimaryAnimeGenre(x) === 'fantasy') },
@@ -9035,6 +9051,9 @@
         };
       }
       if ($('contentAddEpBtn')) {
+        const isOwner = !!(state.user && state.user.is_owner);
+        $('contentAddEpBtn').classList.toggle('hidden', !isOwner);
+        $('contentAddEpBtn').style.display = isOwner ? '' : 'none';
         $('contentAddEpBtn').onclick = () => openAddEpisodeModal(animeId, item.title);
       }
 
@@ -9070,7 +9089,9 @@
               </div>
             </div>
             <div class="cr-detail-hero-inner">
-              <h1 class="cr-detail-title" dir="ltr">${escapeHtml(item.title_en || item.title)}</h1>
+              ${item.logo_url
+                ? `<img class="cr-detail-official-logo" src="${escapeHtml(item.logo_url)}" alt="${escapeHtml(item.title_en || item.title)}" />`
+                : `<h1 class="cr-detail-title" dir="ltr">${escapeHtml(item.title_en || item.title)}</h1>`}
               <div class="cr-detail-meta">
                 <span class="cinema-age-badge">14+</span>
                 <span>${escapeHtml(verLabel)}</span>
