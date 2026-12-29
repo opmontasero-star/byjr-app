@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-92';
+  const CLIENT_BUILD = '20261227-93';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9144,8 +9144,7 @@
                     <div class="cr-ep-anime-sub" dir="ltr">${escapeHtml(item.title_en || item.title)}</div>
                     <div class="cr-ep-title">ح${e.episode_num} — ${escapeHtml(e.title)}</div>
                     <div class="cr-ep-foot">
-                      <span>${e.version_type === 'dub' ? 'العربية 🎤' : 'العربية 🖹'}</span>
-                      ${isOwnerUser ? `<button type="button" class="cr-ep-del" data-del-ep="${e.id}" title="حذف">✕</button>` : ''}
+                      <span>${e.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}</span>
                     </div>
                   </div>
                 </div>
