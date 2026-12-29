@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160">
+  <defs>
+    <linearGradient id="mpP" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ff2e93"/><stop offset="50%" stop-color="#f43f5e"/><stop offset="100%" stop-color="#d946ef"/></linearGradient>
+    <filter id="sh"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#000" flood-opacity="0.9"/></filter>
+  </defs>
+  <g filter="url(#sh)" transform="skewX(-8)">
+    <text x="335" y="76" text-anchor="middle" font-family="Impact,Arial Black,sans-serif" font-size="70" font-weight="900" letter-spacing="4" fill="url(#mpP)" stroke="#ffffff" stroke-width="8" paint-order="stroke">MOB PSYCHO</text>
+    <text x="335" y="146" text-anchor="middle" font-family="Impact,Arial Black,sans-serif" font-size="72" font-weight="900" letter-spacing="10" fill="#ffffff" stroke="#ec4899" stroke-width="9" paint-order="stroke">100</text>
+  </g>
+</svg>

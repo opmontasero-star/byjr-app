@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 165">
+  <defs>
+    <linearGradient id="sdR" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff3b30"/><stop offset="100%" stop-color="#dc2626"/></linearGradient>
+    <filter id="sh"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity="0.85"/></filter>
+  </defs>
+  <g filter="url(#sh)">
+    <text x="310" y="76" text-anchor="middle" font-family="Impact,Arial Black,sans-serif" font-size="78" font-weight="900" letter-spacing="4" fill="url(#sdR)" stroke="#ffffff" stroke-width="10" paint-order="stroke">SAKAMOTO</text>
+    <text x="310" y="146" text-anchor="middle" font-family="Impact,Arial Black,sans-serif" font-size="66" font-weight="900" letter-spacing="14" fill="#fde047" stroke="#111827" stroke-width="10" paint-order="stroke">DAYS</text>
+  </g>
+</svg>

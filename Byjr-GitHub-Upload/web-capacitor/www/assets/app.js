@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-105';
+  const CLIENT_BUILD = '20261227-106';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9097,11 +9097,18 @@
         const ctaText = resumeEp && data.progress && data.progress.position_sec > 5
           ? `متابعة ح${resumeEp.episode_num}`
           : (ctaEp ? `ابدأ المشاهدة ح${ctaEp.episode_num}` : 'قريباً');
+        const _logoContrastCls = (u) => {
+          const s = String(u || '').toLowerCase();
+          if (s.includes('death_note') || s.includes('black_clover') || s.includes('vinland_saga') || s.includes('monster_manga') || s.includes('gachiakuta')) return ' cr-logo-invert';
+          if (s.includes('attack_on_titan') || s.includes('solo_leveling')) return ' cr-logo-glow';
+          return '';
+        };
         const scenesArr = item.scenes || [];
         const isOwnerUser = !!(state.user && state.user.is_owner);
+        const heroBgClean = (scenesArr && scenesArr.length && scenesArr[0]) ? scenesArr[0] : heroBg;
 
         const heroHtml = `
-          <div class="cr-detail-hero" style="background-image:url('${escapeHtml(heroBg)}');">
+          <div class="cr-detail-hero" style="background-image:url('${escapeHtml(heroBgClean)}');">
             <div class="cr-detail-hero-grad"></div>
             <div class="cr-detail-more-wrap">
               <button type="button" id="crMoreMenuBtn" class="cr-more-btn">⋮ المزيد</button>
@@ -9112,7 +9119,7 @@
             </div>
             <div class="cr-detail-hero-inner">
               ${item.logo_url
-                ? `<img class="cr-detail-official-logo" src="${escapeHtml(item.logo_url)}" alt="${escapeHtml(item.title_en || item.title)}" />`
+                ? `<img class="cr-detail-official-logo${_logoContrastCls(item.logo_url)}" src="${escapeHtml(item.logo_url)}" alt="${escapeHtml(item.title_en || item.title)}" />`
                 : `<h1 class="cr-detail-title" dir="ltr">${escapeHtml(item.title_en || item.title)}</h1>`}
               <div class="cr-detail-meta">
                 <span class="cinema-age-badge">14+</span>
@@ -9144,6 +9151,7 @@
           </div>
         `;
 
+        const savedQual = localStorage.getItem('byjr_anime_quality') || '1080';
         const playerHtml = currentEp
           ? `
             <div class="cinema-player-wrap" id="crActivePlayerWrap">
@@ -9157,9 +9165,16 @@
                   <strong style="color:#fff;font-size:14px;">الموسم ${currentEp.season_num} • ح${currentEp.episode_num} — ${escapeHtml(currentEp.title)}</strong>
                   <span class="${currentEp.version_type === 'dub' ? 'cinema-tag-dub' : 'cinema-tag-sub'}" style="margin-inline-start:6px;">${currentEp.version_type === 'dub' ? 'مدبلج عربي' : 'مترجم عربي'}</span>
                 </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <select id="cinemaQualitySelect" class="cinema-quality-select" title="اختيار دقة العرض">
+                    <option value="1080" ${savedQual === '1080' ? 'selected' : ''}>⚙ الدقة: 1080p HD (أصلي)</option>
+                    <option value="720" ${savedQual === '720' ? 'selected' : ''}>⚙ الدقة: 720p HD</option>
+                    <option value="480" ${savedQual === '480' ? 'selected' : ''}>⚙ الدقة: 480p SD</option>
+                    <option value="360" ${savedQual === '360' ? 'selected' : ''}>⚙ الدقة: 360p توفير</option>
+                  </select>
+                  <button id="cinemaSaveOfflineBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">💾 حفظ للمشاهدة بدون نت</button>
                   ${isLocalBridgeEp ? `<button id="cinemaOpenNativeBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">▶ المشغّل الأصلي</button>` : ''}
-                  <button id="cinemaDownloadEpBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">⬇ تنزيل الحلقة للمشاهدة بدون نت</button>
+                  <button id="cinemaDownloadEpBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">⬇ تنزيل للجهاز</button>
                 </div>
               </div>
             </div>
@@ -9288,6 +9303,61 @@
                   duration_sec: vid.duration || 0,
                 }),
               }).catch(() => {});
+            }
+          };
+        }
+        if ($('cinemaQualitySelect') && vid && currentEp) {
+          $('cinemaQualitySelect').onchange = () => {
+            const qVal = $('cinemaQualitySelect').value || '1080';
+            localStorage.setItem('byjr_anime_quality', qVal);
+            const curT = vid.currentTime || 0;
+            const wasPlaying = !vid.paused;
+            const sep = resolvedUrl.includes('?') ? '&' : '?';
+            vid.src = qVal === '1080' ? resolvedUrl : `${resolvedUrl}${sep}q=${encodeURIComponent(qVal)}`;
+            vid.addEventListener('loadedmetadata', () => {
+              try { if (curT > 1) vid.currentTime = curT; } catch {}
+              if (wasPlaying) vid.play().catch(() => {});
+            }, { once: true });
+            vid.load();
+            showToast(`تم ضبط دقة العرض على ${qVal}p ✓`);
+          };
+        }
+        if ($('cinemaSaveOfflineBtn') && vid && currentEp) {
+          const offlineBtn = $('cinemaSaveOfflineBtn');
+          const cacheKey = resolvedUrl;
+          if ('caches' in window) {
+            caches.open('byjr-anime-offline-v1').then((c) => c.match(cacheKey)).then((hit) => {
+              if (hit) {
+                offlineBtn.textContent = '✓ محفوظة بدون نت';
+                offlineBtn.classList.add('cinema-offline-saved-btn');
+                hit.blob().then((b) => {
+                  if (!navigator.onLine) {
+                    vid.src = URL.createObjectURL(b);
+                  }
+                }).catch(() => {});
+              }
+            }).catch(() => {});
+          }
+          offlineBtn.onclick = async () => {
+            if (!('caches' in window)) {
+              showToast('المتصفح لا يدعم التخزين المؤقت، استخدم زر التنزيل للجهاز');
+              return;
+            }
+            try {
+              offlineBtn.disabled = true;
+              offlineBtn.textContent = '⏳ جاري الحفظ بدون نت...';
+              const cache = await caches.open('byjr-anime-offline-v1');
+              const resp = await fetch(cacheKey, { mode: 'cors' });
+              if (!resp.ok) throw new Error('تعذر جلب الحلقة');
+              await cache.put(cacheKey, resp.clone());
+              offlineBtn.textContent = '✓ محفوظة بدون نت';
+              offlineBtn.classList.add('cinema-offline-saved-btn');
+              showToast('تم حفظ الحلقة بنجاح — يمكنك مشاهدتها الآن بدون إنترنت ✓');
+            } catch {
+              offlineBtn.textContent = '💾 حفظ للمشاهدة بدون نت';
+              showToast('تعذر الحفظ المؤقت — يمكنك استخدام زر تنزيل للجهاز');
+            } finally {
+              offlineBtn.disabled = false;
             }
           };
         }
