@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-96';
+  const CLIENT_BUILD = '20261227-97';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -8794,15 +8794,11 @@
     const progPct = prog && prog.duration_sec > 0 ? Math.min(100, Math.round((prog.position_sec / prog.duration_sec) * 100)) : 0;
     const epCount = Number(item.episodes_count || 0);
     const verSummary = [item.has_sub ? 'مترجم' : '', item.has_dub ? 'مدبلج' : ''].filter(Boolean).join(' • ');
-    const posterLogoHtml = item.logo_url
-      ? `<img class="cinema-poster-logo" src="${escapeHtml(item.logo_url)}" alt="${escapeHtml(enTitle)}" loading="lazy" />`
-      : '';
     return `
       <div class="cinema-card" data-anime-id="${item.id}">
         <div class="cinema-poster" style="background-image:url('${escapeHtml(poster)}');">
           <span class="cinema-rating">★ ${Number(item.rating || 8.5).toFixed(1)}</span>
           ${epCount > 0 ? `<span class="cinema-ep-badge">${epCount} حلقة</span>` : ''}
-          ${posterLogoHtml}
           ${progPct > 2 ? `<div class="cinema-card-prog"><div class="cinema-card-prog-fill" style="width:${progPct}%;"></div></div>` : ''}
           <div class="cinema-card-hover">
             <div class="cinema-hover-title" dir="ltr">${escapeHtml(enTitle)}</div>
