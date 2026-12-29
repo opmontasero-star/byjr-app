@@ -120,6 +120,7 @@ class _PgCursorWrapper:
     def __init__(self, cur, lastrowid=None):
         self._cur = cur
         self.lastrowid = lastrowid
+        self.rowcount = getattr(cur, "rowcount", 0)
 
     def fetchone(self):
         return self._cur.fetchone()

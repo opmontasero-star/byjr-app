@@ -792,7 +792,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-115"
+APP_BUILD = "20261227-116"
 
 
 @app.get("/api/health")
@@ -6186,6 +6186,7 @@ def content_home(
             "anime": [x for x in items if x["item_type"] == "anime"],
             "movies": [x for x in items if x["item_type"] == "movie"],
             "continue_watching": continue_watching,
+            "tunnel_base": _get_active_tunnel_base(conn),
         }
     finally:
         conn.close()
@@ -6281,6 +6282,7 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
                 "position_sec": float(prog["position_sec"] or 0),
                 "duration_sec": float(prog["duration_sec"] or 0),
             } if prog else None,
+            "tunnel_base": _get_active_tunnel_base(conn),
         }
     finally:
         conn.close()
@@ -6761,6 +6763,42 @@ def content_admin_vip_transfer(req: VipTransferReq, request: Request):
             "upgraded": {"id": target["id"], "display_name": target["display_name"], "old_number": from_num, "new_number": gold_num, "badge": "gold"},
             "moved_previous_holder": moved_holder,
         }
+    finally:
+        conn.close()
+
+
+def _get_active_tunnel_base(conn: sqlite3.Connection) -> str:
+    try:
+        row = conn.execute("SELECT value FROM app_meta WHERE key = 'anime_tunnel_base'").fetchone()
+        if row and row["value"]:
+            return str(row["value"]).strip().rstrip("/")
+    except Exception:
+        pass
+    return (os.environ.get("ANIME_TUNNEL_BASE") or "https://tools-step-orders-server.trycloudflare.com").strip().rstrip("/")
+
+
+class TunnelUpdateReq(BaseModel):
+    tunnel_base: str
+
+
+@app.post("/api/content/admin/set-tunnel")
+def content_admin_set_tunnel(req: TunnelUpdateReq, request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    tb = (req.tunnel_base or "").strip().rstrip("/")
+    if not tb.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Invalid tunnel URL")
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO app_meta (key, value) VALUES ('anime_tunnel_base', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (tb,),
+        )
+        conn.commit()
+        return {"ok": True, "tunnel_base": tb}
     finally:
         conn.close()
 

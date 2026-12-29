@@ -6057,3 +6057,282 @@ body.content-cinema-mode .cinema-shell {
 .owner-cat-settings-card.cat-card-green #ownerCatTestBtn {
   background: linear-gradient(135deg, #059669, #10b981) !important;
 }
+
+/* ==========================================================================
+   EXCLUSIVE ANIMATED ANIME LION VIP & BLAZING GOLD-FIRE FRAME (User 229900666)
+   ========================================================================== */
+.lion-vip-avatar-host {
+  position: relative !important;
+  overflow: visible !important;
+  background: #140702 !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+.byjr-lion-svg-wrap {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.byjr-lion-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Blazing Gold + Fire Animated Avatar Frame */
+.avatar-vip-gold-fire {
+  position: relative !important;
+  overflow: visible !important;
+  animation: lionFireGlow 1.9s ease-in-out infinite !important;
+}
+.avatar-vip-gold-fire::before {
+  content: "";
+  position: absolute;
+  inset: -3.5px;
+  border-radius: 50%;
+  padding: 3px;
+  background: conic-gradient(
+    from 0deg,
+    #fef08a 0%,
+    #f59e0b 18%,
+    #ea580c 34%,
+    #dc2626 48%,
+    #f97316 64%,
+    #fbbf24 82%,
+    #fef08a 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: lionFireSpin 2.6s linear infinite;
+}
+.avatar-vip-gold-fire::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: rgba(254, 240, 138, 0.92);
+  border-right-color: rgba(249, 115, 22, 0.85);
+  border-bottom-color: rgba(220, 38, 38, 0.72);
+  pointer-events: none;
+  animation: lionFireSpinRev 3.2s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.9));
+}
+
+.ring-vip-gold-fire,
+.settings-hero-ring.ring-vip-gold-fire {
+  position: relative !important;
+  overflow: visible !important;
+  background: conic-gradient(
+    from 0deg,
+    #fef08a 0%,
+    #f59e0b 20%,
+    #ea580c 42%,
+    #dc2626 56%,
+    #f97316 74%,
+    #fbbf24 88%,
+    #fef08a 100%
+  ) !important;
+  animation: lionFireGlow 1.9s ease-in-out infinite !important;
+}
+.ring-vip-gold-fire::after,
+.settings-hero-ring.ring-vip-gold-fire::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: #fef08a;
+  border-bottom-color: #f97316;
+  pointer-events: none;
+  animation: lionFireSpinRev 3s linear infinite;
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.95));
+}
+
+@keyframes lionFireSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes lionFireSpinRev {
+  to { transform: rotate(-360deg); }
+}
+@keyframes lionFireGlow {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.72), 0 0 24px rgba(234, 88, 12, 0.5), 0 0 36px rgba(220, 38, 38, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(254, 240, 138, 0.92), 0 0 32px rgba(249, 115, 22, 0.75), 0 0 46px rgba(220, 38, 38, 0.42);
+  }
+}
+
+/* Subtle Fiery Gold Chat Row Accent */
+.chat-item.chat-item-gold-fire {
+  border: 1px solid rgba(251, 191, 36, 0.26) !important;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.10), rgba(234, 88, 12, 0.05), rgba(15, 23, 42, 0.22)) !important;
+  box-shadow: inset 0 0 18px rgba(245, 158, 11, 0.08), 0 0 12px rgba(234, 88, 12, 0.1) !important;
+}
+.chat-item.chat-item-gold-fire:hover {
+  border-color: rgba(251, 191, 36, 0.58) !important;
+  box-shadow: inset 0 0 24px rgba(245, 158, 11, 0.16), 0 0 18px rgba(249, 115, 22, 0.26) !important;
+}
+
+/* Regal Obsidian + Molten Gold Fire Profile Atmosphere */
+#profileMediaView.gold-fire-profile {
+  background: radial-gradient(circle at 22% 14%, rgba(245, 158, 11, 0.28), transparent 46%),
+              radial-gradient(circle at 80% 24%, rgba(234, 88, 12, 0.24), transparent 48%),
+              linear-gradient(180deg, #240f04 0%, #160903 52%, #0c0603 100%) !important;
+}
+#profileMediaView.gold-fire-profile .pm-hero-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(160deg, rgba(245, 158, 11, 0.24), rgba(154, 52, 18, 0.42), rgba(26, 10, 4, 0.92)) !important;
+  border: 1.5px solid rgba(251, 191, 36, 0.52) !important;
+  box-shadow: 0 12px 38px rgba(234, 88, 12, 0.34), inset 0 0 32px rgba(254, 240, 138, 0.12) !important;
+}
+
+/* ---- Articulated Lion SVG Animations (60fps GPU) ---- */
+.byjr-lion-svg .lion-mane-fire {
+  transform-origin: 100px 100px;
+  animation: lionManeBurn 2.2s ease-in-out infinite;
+}
+.byjr-lion-svg .lion-mane-inner {
+  transform-origin: 100px 100px;
+  animation: lionManeBreath 3.0s ease-in-out infinite;
+}
+.byjr-lion-svg .lion-head {
+  transform-origin: 100px 108px;
+  animation: lionHeadBreath 3.4s ease-in-out infinite;
+}
+.byjr-lion-svg .lion-aura {
+  transform-origin: 100px 96px;
+  animation: lionAuraPulse 2.4s ease-in-out infinite;
+}
+.byjr-lion-svg .lion-ear-l {
+  transform-origin: 68px 62px;
+  animation: lionEarTwitchL 4.1s ease-in-out infinite;
+}
+.byjr-lion-svg .lion-ear-r {
+  transform-origin: 132px 62px;
+  animation: lionEarTwitchR 4.7s ease-in-out infinite;
+}
+.byjr-lion-svg .lion-eyes {
+  transform-origin: 100px 96px;
+  animation: lionBlink 4.6s ease-in-out infinite;
+}
+.byjr-lion-svg .lion-eye-flare {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.byjr-lion-svg .lion-mouth-roar {
+  opacity: 0;
+  transform-origin: 100px 124px;
+  transform: scaleY(0.25);
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.byjr-lion-svg .lion-mouth-closed {
+  opacity: 1;
+  transition: opacity 0.14s ease;
+}
+.byjr-lion-svg .lion-crest-mark {
+  animation: lionCrestPulse 2.2s ease-in-out infinite;
+}
+
+/* Rising Fire Embers */
+.byjr-lion-svg .emb {
+  animation: lionEmberRise 2.6s ease-out infinite;
+}
+.byjr-lion-svg .emb.e2 { animation-delay: 0.45s; animation-duration: 2.3s; }
+.byjr-lion-svg .emb.e3 { animation-delay: 0.9s;  animation-duration: 2.8s; }
+.byjr-lion-svg .emb.e4 { animation-delay: 1.3s;  animation-duration: 2.4s; }
+.byjr-lion-svg .emb.e5 { animation-delay: 1.7s;  animation-duration: 2.9s; }
+.byjr-lion-svg .emb.e6 { animation-delay: 2.1s;  animation-duration: 2.5s; }
+
+/* Interactive Hover & Blazing Roar Burst State */
+.lion-vip-avatar-host:hover .byjr-lion-svg .lion-eye-flare,
+.lion-vip-avatar-host.is-roaring .byjr-lion-svg .lion-eye-flare {
+  opacity: 0.95;
+}
+.lion-vip-avatar-host.is-roaring .byjr-lion-svg .lion-mouth-closed {
+  opacity: 0;
+}
+.lion-vip-avatar-host.is-roaring .byjr-lion-svg .lion-mouth-roar {
+  opacity: 1;
+  transform: scaleY(1);
+}
+.lion-vip-avatar-host.is-roaring .byjr-lion-svg .lion-head {
+  animation: lionRoarShake 0.68s ease-in-out !important;
+}
+.lion-vip-avatar-host.is-roaring .byjr-lion-svg .lion-mane-fire {
+  animation: lionManeFlare 0.72s ease-out !important;
+}
+.lion-vip-avatar-host.is-roaring .byjr-lion-svg .lion-shockwave.sw1 {
+  animation: lionShockwave 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.lion-vip-avatar-host.is-roaring .byjr-lion-svg .lion-shockwave.sw2 {
+  animation: lionShockwave 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
+}
+
+@keyframes lionManeBurn {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  25%      { transform: scale(1.045) rotate(2deg); }
+  50%      { transform: scale(0.98) rotate(-1.5deg); }
+  75%      { transform: scale(1.055) rotate(1deg); }
+}
+@keyframes lionManeBreath {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50%      { transform: scale(1.03) rotate(-1.5deg); }
+}
+@keyframes lionHeadBreath {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-2px) scale(1.015); }
+}
+@keyframes lionAuraPulse {
+  0%, 100% { opacity: 0.65; transform: scale(0.96); }
+  50%      { opacity: 1; transform: scale(1.08); }
+}
+@keyframes lionEarTwitchL {
+  0%, 88%, 100% { transform: rotate(0deg); }
+  92% { transform: rotate(-9deg); }
+  96% { transform: rotate(3deg); }
+}
+@keyframes lionEarTwitchR {
+  0%, 84%, 100% { transform: rotate(0deg); }
+  89% { transform: rotate(9deg); }
+  94% { transform: rotate(-3deg); }
+}
+@keyframes lionBlink {
+  0%, 44%, 49%, 100% { transform: scaleY(1); }
+  46.5% { transform: scaleY(0.12); }
+}
+@keyframes lionCrestPulse {
+  0%, 100% { opacity: 0.85; }
+  50%      { opacity: 1; filter: drop-shadow(0 0 4px #fef08a); }
+}
+@keyframes lionEmberRise {
+  0%   { opacity: 0; transform: translateY(0) scale(0.6); }
+  25%  { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-86px) translateX(8px) scale(1.25); }
+}
+@keyframes lionRoarShake {
+  0%   { transform: scale(1) translateY(0); }
+  18%  { transform: scale(1.08) translateY(-3px) rotate(-1.5deg); }
+  36%  { transform: scale(1.06) translateY(-2px) rotate(1.5deg); }
+  54%  { transform: scale(1.09) translateY(-3px) rotate(-1deg); }
+  75%  { transform: scale(1.04) translateY(-1px) rotate(0.5deg); }
+  100% { transform: scale(1) translateY(0); }
+}
+@keyframes lionManeFlare {
+  0%   { transform: scale(1) rotate(0deg); }
+  35%  { transform: scale(1.16) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes lionShockwave {
+  0%   { opacity: 0.95; transform: scale(0.6); stroke-width: 5px; }
+  100% { opacity: 0; transform: scale(2.8); stroke-width: 1px; }
+}

@@ -9,11 +9,11 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  const ANIME_TUNNEL_BASE = 'https://ecology-bone-jennifer-better.trycloudflare.com';
+  let ANIME_TUNNEL_BASE = 'https://tools-step-orders-server.trycloudflare.com';
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-115';
+  const CLIENT_BUILD = '20261227-116';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1874,7 +1874,11 @@
         ? `<span class="unread-badge-green">${unreadNum > 99 ? '99+' : unreadNum}</span>`
         : '';
 
-      const vipAvatarCls = conv.verified_badge === 'premium'
+      const peerNumConv = conv.type === 'direct' ? getConvPeerPager(conv) : '';
+      const isLionConv = !!(window.ByjrLionVip && window.ByjrLionVip.isLionUser(peerNumConv));
+      const vipAvatarCls = isLionConv
+        ? ' lion-vip-avatar-host avatar-vip-gold-fire'
+        : conv.verified_badge === 'premium'
         ? ' avatar-vip-premium'
         : conv.verified_badge === 'gold'
         ? ' avatar-vip-gold'
@@ -1886,11 +1890,12 @@
         ? ' avatar-vip-red'
         : '';
       if (conv.verified_badge === 'pink') row.classList.add('chat-item-pink-diamond');
+      if (isLionConv) row.classList.add('chat-item-gold-fire');
 
       row.innerHTML = `
         ${checkHtml}
-        <div class="avatar${vipAvatarCls}" style="${avatarStyle}">
-          ${conv.avatar_url ? '' : escapeHtml(initial)}
+        <div class="avatar${vipAvatarCls}" style="${isLionConv ? 'background-color:#140702' : avatarStyle}">
+          ${isLionConv ? window.ByjrLionVip.inlineMiniHtml() : (conv.avatar_url ? '' : escapeHtml(initial))}
           ${conv.is_online && conv.type === 'direct' ? '<span class="online-badge"></span>' : ''}
         </div>
         <div class="row-content">
@@ -2223,13 +2228,17 @@
     });
     const peerAvEl = $('chatPeerAvatar');
     if (peerAvEl) {
-      peerAvEl.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-pink', 'avatar-vip-green', 'avatar-vip-red');
-      const pvb = String(conv.verified_badge || '').toLowerCase();
-      if (pvb === 'premium') peerAvEl.classList.add('avatar-vip-premium');
-      else if (pvb === 'gold') peerAvEl.classList.add('avatar-vip-gold');
-      else if (pvb === 'pink') peerAvEl.classList.add('avatar-vip-pink');
-      else if (pvb === 'green') peerAvEl.classList.add('avatar-vip-green');
-      else if (pvb === 'red') peerAvEl.classList.add('avatar-vip-red');
+      peerAvEl.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-gold-fire', 'avatar-vip-pink', 'avatar-vip-green', 'avatar-vip-red');
+      const peerPagerHdr = conv.type === 'direct' ? getConvPeerPager(conv) : '';
+      const mountedLion = !!(window.ByjrLionVip && window.ByjrLionVip.mountAvatar(peerAvEl, peerPagerHdr, { detailed: false }));
+      if (!mountedLion) {
+        const pvb = String(conv.verified_badge || '').toLowerCase();
+        if (pvb === 'premium') peerAvEl.classList.add('avatar-vip-premium');
+        else if (pvb === 'gold') peerAvEl.classList.add('avatar-vip-gold');
+        else if (pvb === 'pink') peerAvEl.classList.add('avatar-vip-pink');
+        else if (pvb === 'green') peerAvEl.classList.add('avatar-vip-green');
+        else if (pvb === 'red') peerAvEl.classList.add('avatar-vip-red');
+      }
     }
     $('chatPeerName').innerHTML = escapeHtml(conv.title) + verifiedBadgeHtml(conv.is_verified, conv.verified_badge);
     updateChatPeerStatusDisplay(conv, false);
@@ -3711,7 +3720,10 @@
         ? `background-image:url('${mediaFullUrl(c.avatar_url)}');background-color:${c.avatar_color}`
         : `background-color:${c.avatar_color}`;
       const srcBadge = `<span class="contact-source-badge">بيجر</span>`;
-      const cVipCls = c.verified_badge === 'premium'
+      const isLionC = !!(window.ByjrLionVip && window.ByjrLionVip.isLionUser(c.pager_number));
+      const cVipCls = isLionC
+        ? ' lion-vip-avatar-host avatar-vip-gold-fire'
+        : c.verified_badge === 'premium'
         ? ' avatar-vip-premium'
         : c.verified_badge === 'gold'
         ? ' avatar-vip-gold'
@@ -3723,8 +3735,8 @@
 
       row.innerHTML = `
         ${checkHtml}
-        <div class="avatar${cVipCls}" style="${avStyle}">
-          ${c.avatar_url ? '' : escapeHtml((c.saved_name || 'م').charAt(0))}
+        <div class="avatar${cVipCls}" style="${isLionC ? 'background-color:#140702' : avStyle}">
+          ${isLionC ? window.ByjrLionVip.inlineMiniHtml() : (c.avatar_url ? '' : escapeHtml((c.saved_name || 'م').charAt(0)))}
           ${c.is_online ? '<span class="online-badge"></span>' : ''}
         </div>
         <div class="row-content">
@@ -4699,14 +4711,20 @@
       renderAvatar($('pmAvatar'), { name: targetObj.title, color: targetObj.avatar_color, url: targetObj.avatar_url });
       const pmAv = $('pmAvatar');
       const vb = String(targetObj.verified_badge || '').toLowerCase();
+      const pmPeerNum = targetObj.type === 'direct' ? getConvPeerPager(targetObj) : '';
+      const isLionPm = !!(window.ByjrLionVip && window.ByjrLionVip.isLionUser(pmPeerNum));
       $('profileMediaView')?.classList.toggle('pink-diamond-profile', vb === 'pink');
+      $('profileMediaView')?.classList.toggle('gold-fire-profile', isLionPm);
       if (pmAv) {
-        pmAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-pink', 'avatar-vip-green', 'avatar-vip-red');
-        if (vb === 'premium') pmAv.classList.add('avatar-vip-premium');
-        else if (vb === 'gold') pmAv.classList.add('avatar-vip-gold');
-        else if (vb === 'pink') pmAv.classList.add('avatar-vip-pink');
-        else if (vb === 'green') pmAv.classList.add('avatar-vip-green');
-        else if (vb === 'red') pmAv.classList.add('avatar-vip-red');
+        pmAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-gold-fire', 'avatar-vip-pink', 'avatar-vip-green', 'avatar-vip-red');
+        const mountedPmLion = !!(window.ByjrLionVip && window.ByjrLionVip.mountAvatar(pmAv, pmPeerNum, { detailed: true, interactive: true, entranceRoar: true }));
+        if (!mountedPmLion) {
+          if (vb === 'premium') pmAv.classList.add('avatar-vip-premium');
+          else if (vb === 'gold') pmAv.classList.add('avatar-vip-gold');
+          else if (vb === 'pink') pmAv.classList.add('avatar-vip-pink');
+          else if (vb === 'green') pmAv.classList.add('avatar-vip-green');
+          else if (vb === 'red') pmAv.classList.add('avatar-vip-red');
+        }
       }
       $('pmName').innerHTML = escapeHtml(targetObj.title) + verifiedBadgeHtml(targetObj.is_verified, targetObj.verified_badge);
       const isBot = !!((targetObj.peer && targetObj.peer.is_bot) || getConvPeerPager(targetObj) === '100000000');
@@ -5013,6 +5031,7 @@
       color: state.user.avatar_color,
       url: state.user.avatar_url,
     });
+    const myLion = !!(window.ByjrLionVip && window.ByjrLionVip.isLionUser(state.user.pager_number));
     if ($('railUserAvatar')) {
       renderAvatar($('railUserAvatar'), {
         name: state.user.display_name,
@@ -5020,12 +5039,14 @@
         url: state.user.avatar_url,
       });
       const railAv = $('railUserAvatar');
-      railAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
-      const rvb = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
-      if (rvb === 'premium') railAv.classList.add('avatar-vip-premium');
-      else if (rvb === 'gold') railAv.classList.add('avatar-vip-gold');
-      else if (rvb === 'green') railAv.classList.add('avatar-vip-green');
-      else if (rvb === 'red') railAv.classList.add('avatar-vip-red');
+      railAv.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-gold-fire', 'avatar-vip-green', 'avatar-vip-red');
+      if (!myLion || !window.ByjrLionVip.mountAvatar(railAv, state.user.pager_number, { detailed: false })) {
+        const rvb = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
+        if (rvb === 'premium') railAv.classList.add('avatar-vip-premium');
+        else if (rvb === 'gold') railAv.classList.add('avatar-vip-gold');
+        else if (rvb === 'green') railAv.classList.add('avatar-vip-green');
+        else if (rvb === 'red') railAv.classList.add('avatar-vip-red');
+      }
     }
     if ($('desktopNavRail')) $('desktopNavRail').classList.remove('hidden');
     updateXTabVisibility();
@@ -5056,21 +5077,23 @@
     const heroRing = $('settingsHeroRing');
     const tierPill = $('settingsTierPill');
     const vb = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
-    const ringCls = vb === 'premium' ? 'ring-vip-premium'
+    const ringCls = myLion ? 'ring-vip-gold-fire'
+      : vb === 'premium' ? 'ring-vip-premium'
       : vb === 'gold' ? 'ring-vip-gold'
       : vb === 'green' ? 'ring-vip-green'
       : vb === 'red' ? 'ring-vip-red'
       : 'ring-standard';
     if (saRing) {
-      saRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
+      saRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-gold-fire', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
       saRing.classList.add(ringCls);
     }
     if (heroRing) {
-      heroRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
+      heroRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-gold-fire', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
       heroRing.classList.add(ringCls);
     }
     if (sa) {
-      sa.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-green', 'avatar-vip-red');
+      sa.classList.remove('avatar-vip-premium', 'avatar-vip-gold', 'avatar-vip-gold-fire', 'avatar-vip-green', 'avatar-vip-red');
+      if (window.ByjrLionVip) window.ByjrLionVip.mountAvatar(sa, state.user.pager_number, { detailed: true, interactive: true });
     }
     if (tierPill) {
       tierPill.classList.remove('hidden', 'tier-premium', 'tier-gold', 'tier-green', 'tier-red');
@@ -8896,6 +8919,9 @@
 
     try {
       const data = await api(`/api/content/home?${params.toString()}`);
+      if (data && data.tunnel_base && /^https:\/\//.test(data.tunnel_base)) {
+        ANIME_TUNNEL_BASE = String(data.tunnel_base).replace(/\/+$/, '');
+      }
       contentState.progressMap = {};
       (data.continue_watching || []).forEach((cw) => { contentState.progressMap[cw.anime_id] = cw; });
 
@@ -9083,6 +9109,9 @@
   async function openContentDetail(animeId, autoPlayEpId = null) {
     try {
       const data = await api(`/api/content/items/${animeId}`);
+      if (data && data.tunnel_base && /^https:\/\//.test(data.tunnel_base)) {
+        ANIME_TUNNEL_BASE = String(data.tunnel_base).replace(/\/+$/, '');
+      }
       contentState.activeDetail = data;
       const item = data.item;
       $('contentDetailView')?.classList.remove('hidden');
