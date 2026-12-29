@@ -1019,87 +1019,103 @@ def init_db() -> None:
         if USE_POSTGRES:
             conn.execute("ALTER TABLE anime_items ADD COLUMN IF NOT EXISTS scenes_json TEXT DEFAULT '[]'")
 
-        # Sync ONLY the Owner's 9 real local anime seasons & 140 episodes (removing all placeholder/fake titles!)
-        cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
-        if cat_file.exists():
-            try:
-                local_cat = json.loads(cat_file.read_text(encoding="utf-8"))
-            except Exception:
-                local_cat = []
-            if local_cat:
-                valid_titles = {c["title"] for c in local_cat}
-                # Delete placeholder / fake anime that are not in the real folder
-                existing_all = conn.execute("SELECT id, title FROM anime_items").fetchall()
-                for row_ex in existing_all:
-                    if row_ex["title"] not in valid_titles:
-                        conn.execute("DELETE FROM anime_items WHERE id = ?", (row_ex["id"],))
-                now_loc = utc_now()
-                for c_item in local_cat:
-                    ex = conn.execute("SELECT id FROM anime_items WHERE title = ? LIMIT 1", (c_item["title"],)).fetchone()
-                    sc_json = json.dumps(c_item.get("scenes") or [])
-                    if ex:
-                        aid = ex["id"]
-                        conn.execute(
-                            """
-                            UPDATE anime_items
-                            SET title_en = ?, poster_url = ?, banner_url = ?, synopsis = ?,
-                                item_type = ?, category = ?, year = ?, rating = ?,
-                                has_sub = ?, has_dub = ?, scenes_json = ?, is_featured = 1
-                            WHERE id = ?
-                            """,
-                            (
-                                c_item["title_en"], c_item["poster_url"], c_item["banner_url"], c_item["synopsis"],
-                                c_item["item_type"], c_item["category"], c_item["year"], c_item["rating"],
-                                1 if c_item.get("has_sub", True) else 0, 1 if c_item.get("has_dub", False) else 0,
-                                sc_json, aid,
-                            ),
-                        )
-                    else:
-                        cur_a = conn.execute(
-                            """
-                            INSERT INTO anime_items (
-                                title, title_en, poster_url, banner_url, synopsis, item_type, category,
-                                year, rating, has_sub, has_dub, trailer_url, scenes_json, mal_id, is_featured, created_at
-                            )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, 1, ?)
-                            """,
-                            (
-                                c_item["title"], c_item["title_en"], c_item["poster_url"], c_item["banner_url"],
-                                c_item["synopsis"], c_item["item_type"], c_item["category"], c_item["year"],
-                                c_item["rating"], 1 if c_item.get("has_sub", True) else 0,
-                                1 if c_item.get("has_dub", False) else 0, sc_json, now_loc,
-                            ),
-                        )
-                        aid = cur_a.lastrowid
-                    # Sync real episodes for this season (match by season_num + episode_num so dub/sub updates cleanly without duplicates)
-                    for ep in (c_item.get("episodes") or []):
-                        ex_ep = conn.execute(
-                            "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? LIMIT 1",
-                            (aid, ep["season_num"], ep["episode_num"]),
-                        ).fetchone()
-                        if not ex_ep:
-                            conn.execute(
-                                """
-                                INSERT INTO anime_episodes (
-                                    anime_id, season_num, episode_num, title, version_type, video_url,
-                                    duration_text, downloadable, file_size, created_at
-                                )
-                                VALUES (?, ?, ?, ?, ?, ?, '', 1, ?, ?)
-                                """,
-                                (
-                                    aid, ep["season_num"], ep["episode_num"], ep["title"],
-                                    ep["version_type"], ep["video_url"], int(ep.get("file_size") or 0), now_loc,
-                                ),
-                            )
-                        else:
-                            conn.execute(
-                                "UPDATE anime_episodes SET video_url = ?, title = ?, version_type = ?, file_size = ? WHERE id = ? AND video_url LIKE ?",
-                                (ep["video_url"], ep["title"], ep["version_type"], int(ep.get("file_size") or 0), ex_ep["id"], "http://127.0.0.1:8765%"),
-                            )
-
         conn.commit()
     finally:
         conn.close()
+
+    # Run anime catalog sync asynchronously (hash-gated) so Render binds port 8080 in < 1s!
+    cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
+    if cat_file.exists():
+        import threading
+        def _bg_sync_anime():
+            try:
+                raw_bytes = cat_file.read_bytes()
+                cat_hash = hashlib.sha256(raw_bytes).hexdigest()[:16]
+                c2 = get_conn()
+                try:
+                    prev = c2.execute("SELECT value FROM app_meta WHERE key = 'anime_catalog_hash'").fetchone()
+                    if prev and prev["value"] == cat_hash:
+                        return
+                    local_cat = json.loads(raw_bytes.decode("utf-8"))
+                    if not local_cat:
+                        return
+                    valid_titles = {c["title"] for c in local_cat}
+                    existing_all = c2.execute("SELECT id, title FROM anime_items").fetchall()
+                    for row_ex in existing_all:
+                        if row_ex["title"] not in valid_titles:
+                            c2.execute("DELETE FROM anime_items WHERE id = ?", (row_ex["id"],))
+                    now_loc = utc_now()
+                    for c_item in local_cat:
+                        ex = c2.execute("SELECT id FROM anime_items WHERE title = ? LIMIT 1", (c_item["title"],)).fetchone()
+                        sc_json = json.dumps(c_item.get("scenes") or [])
+                        if ex:
+                            aid = ex["id"]
+                            c2.execute(
+                                """
+                                UPDATE anime_items
+                                SET title_en = ?, poster_url = ?, banner_url = ?, synopsis = ?,
+                                    item_type = ?, category = ?, year = ?, rating = ?,
+                                    has_sub = ?, has_dub = ?, scenes_json = ?, is_featured = 1
+                                WHERE id = ?
+                                """,
+                                (
+                                    c_item["title_en"], c_item["poster_url"], c_item["banner_url"], c_item["synopsis"],
+                                    c_item["item_type"], c_item["category"], c_item["year"], c_item["rating"],
+                                    1 if c_item.get("has_sub", True) else 0, 1 if c_item.get("has_dub", False) else 0,
+                                    sc_json, aid,
+                                ),
+                            )
+                        else:
+                            cur_a = c2.execute(
+                                """
+                                INSERT INTO anime_items (
+                                    title, title_en, poster_url, banner_url, synopsis, item_type, category,
+                                    year, rating, has_sub, has_dub, trailer_url, scenes_json, mal_id, is_featured, created_at
+                                )
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, 1, ?)
+                                """,
+                                (
+                                    c_item["title"], c_item["title_en"], c_item["poster_url"], c_item["banner_url"],
+                                    c_item["synopsis"], c_item["item_type"], c_item["category"], c_item["year"],
+                                    c_item["rating"], 1 if c_item.get("has_sub", True) else 0,
+                                    1 if c_item.get("has_dub", False) else 0, sc_json, now_loc,
+                                ),
+                            )
+                            aid = cur_a.lastrowid
+                        for ep in (c_item.get("episodes") or []):
+                            ex_ep = c2.execute(
+                                "SELECT id FROM anime_episodes WHERE anime_id = ? AND season_num = ? AND episode_num = ? LIMIT 1",
+                                (aid, ep["season_num"], ep["episode_num"]),
+                            ).fetchone()
+                            if not ex_ep:
+                                c2.execute(
+                                    """
+                                    INSERT INTO anime_episodes (
+                                        anime_id, season_num, episode_num, title, version_type, video_url,
+                                        duration_text, downloadable, file_size, created_at
+                                    )
+                                    VALUES (?, ?, ?, ?, ?, ?, '', 1, ?, ?)
+                                    """,
+                                    (
+                                        aid, ep["season_num"], ep["episode_num"], ep["title"],
+                                        ep["version_type"], ep["video_url"], int(ep.get("file_size") or 0), now_loc,
+                                    ),
+                                )
+                            else:
+                                c2.execute(
+                                    "UPDATE anime_episodes SET video_url = ?, title = ?, version_type = ?, file_size = ? WHERE id = ? AND video_url LIKE ?",
+                                    (ep["video_url"], ep["title"], ep["version_type"], int(ep.get("file_size") or 0), ex_ep["id"], "http://127.0.0.1:8765%"),
+                                )
+                    c2.execute(
+                        "INSERT INTO app_meta (key, value) VALUES ('anime_catalog_hash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (cat_hash,),
+                    )
+                    c2.commit()
+                finally:
+                    c2.close()
+            except Exception:
+                pass
+        threading.Thread(target=_bg_sync_anime, daemon=True).start()
 
 
 def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
