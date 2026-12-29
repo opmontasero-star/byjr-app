@@ -792,7 +792,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-113"
+APP_BUILD = "20261227-114"
 
 
 @app.get("/api/health")
@@ -6629,10 +6629,10 @@ def content_admin_tg_link_episode(req: TgLinkEpReq, request: Request):
         cur = conn.execute(
             """
             UPDATE anime_episodes
-               SET video_url = ?, file_size = CASE WHEN ? > 0 THEN ? ELSE file_size END
+               SET video_url = ?, file_size = ?
              WHERE anime_id = ? AND season_num = ? AND episode_num = ? AND version_type = ?
             """,
-            (stream_url, req.file_size, req.file_size, aid, req.season_num, req.episode_num, req.version_type),
+            (stream_url, int(req.file_size or 0), aid, req.season_num, req.episode_num, req.version_type),
         )
         conn.commit()
         return {"ok": True, "updated": cur.rowcount, "video_url": stream_url}
@@ -6666,6 +6666,98 @@ def content_admin_user_status(pager_number: str, request: Request):
             "verified_badge": u["verified_badge"],
             "active_sessions": int(sess_cnt or 0),
             "is_online_now": u["id"] in manager.online_user_ids(),
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/api/content/admin/users-report")
+def content_admin_users_report(request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.pager_number, u.display_name, u.verified_badge, u.is_owner, u.is_bot,
+                   u.last_seen, u.created_at,
+                   (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id) AS active_sessions
+            FROM users u
+            ORDER BY u.id ASC
+            """
+        ).fetchall()
+        online_ids = manager.online_user_ids()
+        return {
+            "count": len(rows),
+            "users": [
+                {
+                    "id": r["id"],
+                    "pager_number": r["pager_number"],
+                    "display_name": r["display_name"],
+                    "verified_badge": r["verified_badge"] or "",
+                    "is_owner": bool(r["is_owner"]),
+                    "is_bot": bool(r["is_bot"]),
+                    "last_seen": r["last_seen"],
+                    "created_at": r["created_at"],
+                    "active_sessions": int(r["active_sessions"] or 0),
+                    "is_online": r["id"] in online_ids,
+                }
+                for r in rows
+            ],
+        }
+    finally:
+        conn.close()
+
+
+class VipTransferReq(BaseModel):
+    from_number: str
+    new_gold_number: str
+    old_holder_fallback_number: str = "774400222"
+
+
+@app.post("/api/content/admin/vip-transfer")
+def content_admin_vip_transfer(req: VipTransferReq, request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    from_num = clean_number(req.from_number)
+    gold_num = clean_number(req.new_gold_number)
+    fallback_num = clean_number(req.old_holder_fallback_number)
+    conn = get_conn()
+    try:
+        target = conn.execute("SELECT id, display_name, pager_number FROM users WHERE pager_number = ?", (from_num,)).fetchone()
+        if not target:
+            return {"ok": False, "detail": f"User {from_num} not found"}
+        holder = conn.execute("SELECT id, display_name, pager_number FROM users WHERE pager_number = ? AND id != ?", (gold_num, target["id"])).fetchone()
+        moved_holder = None
+        if holder:
+            # Ensure fallback number is free
+            cand = fallback_num
+            while conn.execute("SELECT 1 FROM users WHERE pager_number = ?", (cand,)).fetchone():
+                cand = str(int(cand) + 1)
+            conn.execute("UPDATE users SET pager_number = ?, verified_badge = 'green', is_verified = 1 WHERE id = ?", (cand, holder["id"]))
+            moved_holder = {"id": holder["id"], "display_name": holder["display_name"], "new_number": cand}
+        conn.execute(
+            "UPDATE users SET pager_number = ?, verified_badge = 'gold', is_verified = 1 WHERE id = ?",
+            (gold_num, target["id"]),
+        )
+        msg_txt = (
+            f"👑 تهانينا {target['display_name']}!\n"
+            f"تمت ترقية حسابك رسمياً إلى التوثيق الذهبي VIP ⭐\n"
+            f"رقمك المميز الجديد في بيجر هو: {gold_num}\n"
+            f"استمتع بجميع مزايا التوثيق الذهبي الحصرية!"
+        )
+        send_admin_bot_message_sync(conn, target["id"], msg_txt)
+        conn.commit()
+        return {
+            "ok": True,
+            "upgraded": {"id": target["id"], "display_name": target["display_name"], "old_number": from_num, "new_number": gold_num, "badge": "gold"},
+            "moved_previous_holder": moved_holder,
         }
     finally:
         conn.close()

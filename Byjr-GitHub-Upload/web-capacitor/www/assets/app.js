@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-113';
+  const CLIENT_BUILD = '20261227-114';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1354,7 +1354,7 @@
 
       switch (data.event) {
         case 'new_message':
-          await loadConversations();
+          // Render incoming message INSTANTLY (0ms) — never block on HTTP loadConversations()!
           if (state.activeConv && state.activeConv.id === data.conversation_id) {
             appendMessageToUI(data.message);
             if (data.message && !data.message.is_mine) {
@@ -1384,6 +1384,9 @@
             }
             triggerMessageNotification(data.conversation_id, data.message.sender_name, preview);
           }
+          // Refresh conversation sidebar asynchronously without blocking message display
+          clearTimeout(window.__byjrConvRefreshT);
+          window.__byjrConvRefreshT = setTimeout(() => { loadConversations().catch(() => {}); }, 220);
           break;
 
         case 'messages_deleted':
