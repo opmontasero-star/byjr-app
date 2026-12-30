@@ -455,6 +455,43 @@ def get_tier_limits(user_row) -> dict[str, Any]:
     return {"tier": "standard", "max_upload_mb": 100, "max_pins": 2, "story_viewers": False, "stealth": False, "auto_reply": False, "early_access": False}
 
 
+APP_LOCK_MESSAGE = "قام صاحب التطبيق هذا المذهل بإغلاقه"
+_APP_LOCK_CACHE: dict[str, Any] = {"val": None, "ts": 0.0}
+
+
+def is_app_locked(conn: Optional[sqlite3.Connection] = None) -> bool:
+    now_ts = time.time()
+    if _APP_LOCK_CACHE["val"] is not None and (now_ts - float(_APP_LOCK_CACHE["ts"])) < 5.0:
+        return bool(_APP_LOCK_CACHE["val"])
+    own_conn = conn is None
+    c = get_conn() if own_conn else conn
+    try:
+        row = c.execute("SELECT value FROM app_meta WHERE key = 'app_locked'").fetchone()
+        if not row:
+            # Default to locked per owner instruction
+            locked = True
+        else:
+            locked = str(row["value"] or "").strip() not in ("0", "false", "no", "")
+        _APP_LOCK_CACHE["val"] = locked
+        _APP_LOCK_CACHE["ts"] = now_ts
+        return locked
+    except Exception:
+        return True
+    finally:
+        if own_conn:
+            c.close()
+
+
+def set_app_locked(conn: sqlite3.Connection, locked: bool) -> None:
+    conn.execute(
+        "INSERT INTO app_meta (key, value) VALUES ('app_locked', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        ("1" if locked else "0",),
+    )
+    conn.commit()
+    _APP_LOCK_CACHE["val"] = bool(locked)
+    _APP_LOCK_CACHE["ts"] = time.time()
+
+
 def current_user(authorization: Optional[str] = Header(default=None)) -> sqlite3.Row:
     if not authorization:
         raise HTTPException(status_code=401, detail="يرجى تسجيل الدخول أولاً")
@@ -462,6 +499,8 @@ def current_user(authorization: Optional[str] = Header(default=None)) -> sqlite3
     user = get_user_by_token(token)
     if not user:
         raise HTTPException(status_code=401, detail="انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً")
+    if is_app_locked() and not user["is_owner"]:
+        raise HTTPException(status_code=423, detail=APP_LOCK_MESSAGE)
     return user
 
 
@@ -792,12 +831,21 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-117"
+APP_BUILD = "20261227-118"
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": "بيجر (Pager)", "version": APP_VERSION, "build": APP_BUILD, "time": utc_now()}
+    locked = is_app_locked()
+    return {
+        "status": "ok",
+        "app": "بيجر (Pager)",
+        "version": APP_VERSION,
+        "build": APP_BUILD,
+        "app_locked": locked,
+        "lock_message": APP_LOCK_MESSAGE if locked else "",
+        "time": utc_now(),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -919,6 +967,8 @@ def ensure_default_contacts_for_user(conn: sqlite3.Connection, user_id: int, dis
 
 @app.post("/api/auth/register")
 def register(req: RegisterReq):
+    if is_app_locked():
+        raise HTTPException(status_code=423, detail=APP_LOCK_MESSAGE)
     display_name = req.display_name.strip()
     if len(display_name) < 2:
         raise HTTPException(status_code=400, detail="يجب أن يكون اسم الملف الشخصي حرفين على الأقل")
@@ -1093,6 +1143,8 @@ def login(req: LoginReq, request: Request):
         if not user_row or not pw_ok:
             _record_login_failure(rl_key)
             raise HTTPException(status_code=401, detail="رقم بيجر أو كلمة السر غير صحيحة")
+        if is_app_locked(conn) and not user_row["is_owner"]:
+            raise HTTPException(status_code=423, detail=APP_LOCK_MESSAGE)
         _login_fail_buckets.pop(rl_key, None)
 
         now = utc_now()
@@ -2056,17 +2108,22 @@ async def _validate_and_broadcast_message(
     conn.commit()
 
     msg_row = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
-    # Broadcast personalized payload to each member
+    # Broadcast personalized payload to each member concurrently for minimal latency
+    ws_tasks = []
     for uid in member_ids:
         payload_msg = serialize_message(conn, msg_row, uid)
-        await manager.send_to_user(
-            uid,
-            {
-                "event": "new_message",
-                "conversation_id": conversation_id,
-                "message": payload_msg,
-            },
+        ws_tasks.append(
+            manager.send_to_user(
+                uid,
+                {
+                    "event": "new_message",
+                    "conversation_id": conversation_id,
+                    "message": payload_msg,
+                },
+            )
         )
+    if ws_tasks:
+        await asyncio.gather(*ws_tasks, return_exceptions=True)
 
     # 24/7 Smart Conversational Admin Bot Auto-Responder (varied, detailed, non-repeating!)
     if conv["type"] == "direct" and msg_type == "text":
@@ -3284,6 +3341,14 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
     user = get_user_by_token(token)
     if not user:
         await ws.close(code=4001)
+        return
+    if is_app_locked() and not user["is_owner"]:
+        await ws.accept()
+        try:
+            await ws.send_json({"event": "app_locked", "message": APP_LOCK_MESSAGE})
+        except Exception:
+            pass
+        await ws.close(code=4023)
         return
 
     user_id = user["id"]
@@ -6826,6 +6891,45 @@ def content_admin_delete_user_channels(pager_number: str, request: Request):
             conn.execute("DELETE FROM channels WHERE id = ?", (r["id"],))
         conn.commit()
         return {"ok": True, "user": u["display_name"], "pager_number": num, "deleted_count": len(deleted), "deleted": deleted}
+    finally:
+        conn.close()
+
+
+class AppLockReq(BaseModel):
+    locked: bool
+
+
+@app.post("/api/owner/app-lock")
+async def owner_toggle_app_lock(req: AppLockReq, user: sqlite3.Row = Depends(current_user)):
+    if not user["is_owner"]:
+        raise HTTPException(status_code=403, detail="هذه الصلاحية محصورة بمالك التطبيق فقط")
+    conn = get_conn()
+    try:
+        set_app_locked(conn, bool(req.locked))
+        if req.locked:
+            # Broadcast instant lock event to all connected non-owner users
+            rows = conn.execute("SELECT id FROM users WHERE COALESCE(is_owner, 0) = 0").fetchall()
+            non_owner_ids = [r["id"] for r in rows]
+            await manager.send_to_users(non_owner_ids, {"event": "app_locked", "message": APP_LOCK_MESSAGE})
+        return {"ok": True, "app_locked": bool(req.locked), "message": APP_LOCK_MESSAGE if req.locked else "تم فتح التطبيق للجميع"}
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/admin/set-app-lock")
+async def content_admin_set_app_lock(req: AppLockReq, request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    conn = get_conn()
+    try:
+        set_app_locked(conn, bool(req.locked))
+        if req.locked:
+            rows = conn.execute("SELECT id FROM users WHERE COALESCE(is_owner, 0) = 0").fetchall()
+            await manager.send_to_users([r["id"] for r in rows], {"event": "app_locked", "message": APP_LOCK_MESSAGE})
+        return {"ok": True, "app_locked": bool(req.locked)}
     finally:
         conn.close()
 

@@ -16,7 +16,7 @@
 
   <link rel="icon" href="assets/logo.jpg?v=2.4.1" type="image/jpeg" />
 
-  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-117" />
+  <link rel="stylesheet" href="assets/styles.css?v=2.4.0&b=20261227-118" />
 
   <script>
 
@@ -35,6 +35,22 @@
 </head>
 
 <body>
+
+  <!-- Full-Screen App Lockdown Overlay (15s total, visible 10s countdown before close) -->
+  <div id="appLockedOverlay" class="app-locked-overlay hidden" dir="rtl">
+    <div class="app-locked-card">
+      <div class="app-locked-icon">🔒</div>
+      <h2 id="appLockedTitle" class="app-locked-title">قام صاحب التطبيق هذا المذهل بإغلاقه</h2>
+      <p id="appLockedSub" class="app-locked-sub">سيُغلق التطبيق بعد 15 ثانية…</p>
+      <div id="appLockedTimerWrap" class="app-locked-timer-wrap hidden">
+        <div class="app-locked-timer-ring">
+          <span id="appLockedCountdown">10</span>
+        </div>
+        <div class="app-locked-bar"><div id="appLockedBarFill" class="app-locked-bar-fill"></div></div>
+        <span class="app-locked-timer-label">ثوانٍ متبقية قبل إغلاق التطبيق</span>
+      </div>
+    </div>
+  </div>
 
   <!-- Offline / Reconnecting Banner -->
 
@@ -1246,6 +1262,17 @@
           </button>
 
 
+
+          <button id="ownerAppLockBtn" class="settings-item hidden" data-setting="owner-app-lock">
+            <span class="settings-icon" style="background:rgba(239,68,68,0.18);color:#f87171;">
+              <svg class="ui-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <div class="settings-text">
+              <strong id="ownerAppLockTitle">قفل / فتح التطبيق للجميع (مالك التطبيق)</strong>
+              <span id="ownerAppLockSub">التطبيق مقفول حالياً أمام المستخدمين</span>
+            </div>
+            <span class="chevron">‹</span>
+          </button>
 
           <button id="ownerBroadcastSettingBtn" class="settings-item hidden" data-setting="owner-broadcast">
 
@@ -2555,9 +2582,9 @@
 
 
 
-  <script src="assets/anime-cat.js?v=2.4.0&b=20261227-117"></script>
-  <script src="assets/lion-vip.js?v=2.4.0&b=20261227-117"></script>
-  <script src="assets/app.js?v=2.4.0&b=20261227-117"></script>
+  <script src="assets/anime-cat.js?v=2.4.0&b=20261227-118"></script>
+  <script src="assets/lion-vip.js?v=2.4.0&b=20261227-118"></script>
+  <script src="assets/app.js?v=2.4.0&b=20261227-118"></script>
 
 </body>
 

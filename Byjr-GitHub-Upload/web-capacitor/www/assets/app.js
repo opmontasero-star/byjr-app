@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-117';
+  const CLIENT_BUILD = '20261227-118';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1051,6 +1051,9 @@
       throw new Error(t('serverUnreachable'));
     }
     if (!res.ok) {
+      if (res.status === 423 && !(state.user && state.user.is_owner)) {
+        triggerAppLockScreen(data.detail || 'قام صاحب التطبيق هذا المذهل بإغلاقه');
+      }
       // Never auto-logout during server updates/restarts; only logout when user clicks Logout!
       throw new Error(data.detail || (state.lang === 'en' ? 'Server error' : 'حدث خطأ في الاتصال بالخادم'));
     }
@@ -1347,12 +1350,16 @@
       flushOfflineOutbox();
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       clearInterval(state.wsPingInterval);
       $('connectionDot').classList.remove('online');
       $('connectionDot').classList.add('offline');
+      if (ev && ev.code === 4023) {
+        triggerAppLockScreen('قام صاحب التطبيق هذا المذهل بإغلاقه');
+        return;
+      }
       if (state.token) {
-        state.wsReconnectTimer = setTimeout(connectWebSocket, 1800);
+        state.wsReconnectTimer = setTimeout(connectWebSocket, 900);
       }
     };
 
@@ -1361,6 +1368,11 @@
       try { data = JSON.parse(ev.data); } catch { return; }
 
       switch (data.event) {
+        case 'app_locked':
+          if (!(state.user && state.user.is_owner)) {
+            triggerAppLockScreen(data.message || 'قام صاحب التطبيق هذا المذهل بإغلاقه');
+          }
+          break;
         case 'new_message':
           // Render incoming message INSTANTLY (0ms) — never block on HTTP loadConversations()!
           if (state.activeConv && state.activeConv.id === data.conversation_id) {
@@ -3281,16 +3293,56 @@
         return;
       }
 
+      // 0ms Optimistic Instant Send: draw bubble immediately before network finishes!
+      const tempId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const optimisticMsg = {
+        id: tempId,
+        sender_id: state.user?.id || 0,
+        sender_name: state.user?.display_name || 'أنا',
+        sender_number: state.user?.pager_number || '',
+        content,
+        msg_type: 'text',
+        receipt_status: 'sending',
+        created_at: new Date().toISOString(),
+        is_mine: true,
+      };
+      appendMessageToUI(optimisticMsg, true);
+      bumpConversationToTop(state.activeConv.id, optimisticMsg);
+
       try {
         const res = await api(`/api/conversations/${state.activeConv.id}/messages`, {
           method: 'POST',
+          noRetry: true,
           body: JSON.stringify({ content, reply_to_id: replyId }),
         });
         if (res && res.message) {
-          appendMessageToUI(res.message, true);
+          // Swap temporary optimistic bubble with the confirmed server message cleanly (no duplicate!)
+          const tmpEl = document.querySelector(`.msg-wrap[data-msg-id="${tempId}"]`);
+          const alreadyHasReal = !!document.querySelector(`.msg-wrap[data-msg-id="${res.message.id}"]`);
+          if (tmpEl && !alreadyHasReal) {
+            tmpEl.dataset.msgId = String(res.message.id);
+            const rc = tmpEl.querySelector('.msg-receipt');
+            if (rc) {
+              rc.dataset.receiptMsg = String(res.message.id);
+              rc.className = `msg-receipt ${res.message.receipt_status || 'sent'}`;
+              rc.textContent = (res.message.receipt_status || 'sent') === 'sent' ? '✓' : '✓✓';
+            }
+            const idx = state.messages.findIndex((m) => m.id === tempId);
+            if (idx >= 0) state.messages[idx] = res.message;
+            else state.messages.push(res.message);
+          } else {
+            if (tmpEl) tmpEl.remove();
+            state.messages = state.messages.filter((m) => m.id !== tempId);
+            appendMessageToUI(res.message, true);
+          }
           bumpConversationToTop(state.activeConv.id, res.message);
         }
       } catch (err) {
+        const tmpEl = document.querySelector(`.msg-wrap[data-msg-id="${tempId}"]`);
+        if (tmpEl) {
+          const rc = tmpEl.querySelector('.msg-receipt');
+          if (rc) rc.textContent = '!';
+        }
         showToast(err?.message || 'تعذر إرسال الرسالة، تأكد من الاتصال بالإنترنت');
       }
     };
@@ -5062,6 +5114,37 @@
     if (ownerBtn) ownerBtn.classList.toggle('hidden', !state.user.is_owner);
     const bcBtn = $('ownerBroadcastSettingBtn');
     if (bcBtn) bcBtn.classList.toggle('hidden', !state.user.is_owner);
+    const lockBtn = $('ownerAppLockBtn');
+    if (lockBtn) {
+      lockBtn.classList.toggle('hidden', !state.user.is_owner);
+      if (state.user.is_owner) {
+        fetch(`${apiBase()}/api/health?t=${Date.now()}`, { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((h) => {
+            const locked = !!h.app_locked;
+            if ($('ownerAppLockSub')) $('ownerAppLockSub').textContent = locked ? 'الحالة الآن: 🔒 مقفول أمام جميع المستخدمين' : 'الحالة الآن: 🔓 مفتوح لجميع المستخدمين';
+            if ($('ownerAppLockTitle')) $('ownerAppLockTitle').textContent = locked ? 'فتح التطبيق للجميع' : 'قفل التطبيق للجميع';
+            lockBtn.dataset.locked = locked ? '1' : '0';
+          }).catch(() => {});
+        lockBtn.onclick = async () => {
+          const currentlyLocked = lockBtn.dataset.locked === '1';
+          const nextLocked = !currentlyLocked;
+          if (!confirm(nextLocked ? 'هل تريد قفل التطبيق فوراً أمام جميع المستخدمين؟' : 'هل تريد إعادة فتح التطبيق لجميع المستخدمين؟')) return;
+          try {
+            const r = await api('/api/owner/app-lock', {
+              method: 'POST',
+              body: JSON.stringify({ locked: nextLocked }),
+            });
+            lockBtn.dataset.locked = r.app_locked ? '1' : '0';
+            if ($('ownerAppLockSub')) $('ownerAppLockSub').textContent = r.app_locked ? 'الحالة الآن: 🔒 مقفول أمام جميع المستخدمين' : 'الحالة الآن: 🔓 مفتوح لجميع المستخدمين';
+            if ($('ownerAppLockTitle')) $('ownerAppLockTitle').textContent = r.app_locked ? 'فتح التطبيق للجميع' : 'قفل التطبيق للجميع';
+            showToast(r.app_locked ? 'تم قفل التطبيق أمام المستخدمين بنجاح ✓' : 'تم فتح التطبيق للجميع بنجاح ✓');
+          } catch (err) {
+            showToast(err?.message || 'تعذر تغيير حالة القفل');
+          }
+        };
+      }
+    }
     if (window.ByjrAnimeCat) {
       try { window.ByjrAnimeCat.renderOwnerSettingsCard(getAnimeCatProfileForMe()); } catch {}
     }
@@ -7826,8 +7909,66 @@
     } catch {}
   });
 
+  let __appLockTriggered = false;
+  function triggerAppLockScreen(msgText) {
+    if (state.user && state.user.is_owner) return;
+    const ov = $('appLockedOverlay');
+    if (!ov) return;
+    ov.classList.remove('hidden');
+    if ($('appLockedTitle')) $('appLockedTitle').textContent = msgText || 'قام صاحب التطبيق هذا المذهل بإغلاقه';
+    if (__appLockTriggered) return;
+    __appLockTriggered = true;
+    try { if (state.ws) state.ws.close(); } catch {}
+    const sub = $('appLockedSub');
+    const wrap = $('appLockedTimerWrap');
+    const numEl = $('appLockedCountdown');
+    const barFill = $('appLockedBarFill');
+    if (sub) sub.textContent = 'سيُغلق التطبيق بعد 15 ثانية…';
+    if (wrap) wrap.classList.add('hidden');
+    // After 5s of displaying the message, show the live 10-second countdown (total = 15 seconds)
+    setTimeout(() => {
+      if (wrap) wrap.classList.remove('hidden');
+      let sec = 10;
+      if (numEl) numEl.textContent = String(sec);
+      if (barFill) barFill.style.width = '100%';
+      const iv = setInterval(() => {
+        sec -= 1;
+        if (numEl) numEl.textContent = String(Math.max(0, sec));
+        if (barFill) barFill.style.width = `${Math.max(0, sec * 10)}%`;
+        if (sub) sub.textContent = sec > 0 ? `سيُغلق التطبيق خلال ${sec} ثوانٍ…` : 'تم إغلاق التطبيق';
+        if (sec <= 0) {
+          clearInterval(iv);
+          try { if (window.ByjrNative && typeof window.ByjrNative.closeApp === 'function') window.ByjrNative.closeApp(); } catch {}
+          try { window.close(); } catch {}
+          try {
+            if (ov) {
+              ov.innerHTML = '<div class="app-locked-card"><div class="app-locked-icon">🔒</div><h2 class="app-locked-title">تم إغلاق التطبيق</h2><p class="app-locked-sub">قام صاحب التطبيق هذا المذهل بإغلاقه.</p></div>';
+            }
+          } catch {}
+        }
+      }, 1000);
+    }, 5000);
+  }
+
   async function init() {
     try { localStorage.removeItem('byjr_app_pin'); } catch {}
+    // Immediate live app-lock check for non-owner users
+    try {
+      const hResp = await fetch(`${DEFAULT_CLOUD_SERVER}/api/health?lockcheck=${Date.now()}`, { cache: 'no-store' });
+      if (hResp.ok) {
+        const hData = await hResp.json().catch(() => ({}));
+        if (hData && hData.app_locked) {
+          let cachedOwner = false;
+          try {
+            const cu = JSON.parse(localStorage.getItem('pager_cached_user') || 'null');
+            cachedOwner = !!(cu && cu.is_owner);
+          } catch {}
+          if (!cachedOwner) {
+            triggerAppLockScreen(hData.lock_message || 'قام صاحب التطبيق هذا المذهل بإغلاقه');
+          }
+        }
+      }
+    } catch {}
     if ($('addStoryBtn')) $('addStoryBtn').onclick = openCreateStoryModal;
     document.querySelectorAll('.cfilter-btn').forEach((btn) => {
       btn.onclick = () => {
