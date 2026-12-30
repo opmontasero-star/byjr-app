@@ -831,7 +831,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-120"
+APP_BUILD = "20261227-121"
 
 
 @app.get("/api/health")
@@ -6703,8 +6703,24 @@ def content_admin_tg_link_episode(req: TgLinkEpReq, request: Request):
             """,
             (stream_url, int(req.file_size or 0), aid, req.season_num, req.episode_num, req.version_type),
         )
+        inserted = 0
+        if (cur.rowcount or 0) == 0:
+            conn.execute(
+                """
+                INSERT INTO anime_episodes (
+                    anime_id, season_num, episode_num, title, version_type, video_url,
+                    duration_text, downloadable, file_size, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, '', 1, ?, ?)
+                """,
+                (
+                    aid, req.season_num, req.episode_num, f"Episode {req.episode_num}",
+                    req.version_type, stream_url, int(req.file_size or 0), utc_now(),
+                ),
+            )
+            inserted = 1
         conn.commit()
-        return {"ok": True, "updated": cur.rowcount, "video_url": stream_url}
+        return {"ok": True, "updated": cur.rowcount, "inserted": inserted, "video_url": stream_url}
     finally:
         conn.close()
 
