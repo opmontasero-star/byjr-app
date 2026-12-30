@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-127';
+  const CLIENT_BUILD = '20261227-128';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9040,9 +9040,15 @@
       mountTarget.appendChild(pill);
       activePill = pill;
 
-      // 100% NATIVE BYJR VIDEO PREVIEW (Zero YouTube / Zero Error 153!)
+      // 1) HIGHEST PRIORITY: Real official native MP4 trailer hosted directly inside Byjr!
+      const officialNativeTrailer = String(info.trailer_url || '').trim();
+      const hasOfficialMp4 = officialNativeTrailer && /\.mp4(\?|$)/i.test(officialNativeTrailer);
       let rawUrl = '';
-      if (Array.isArray(info.episodes) && info.episodes.length) {
+      let isOfficialFullTrailer = false;
+      if (hasOfficialMp4) {
+        rawUrl = officialNativeTrailer;
+        isOfficialFullTrailer = true;
+      } else if (Array.isArray(info.episodes) && info.episodes.length) {
         const firstEp = info.episodes.find((e) => e && e.video_url);
         if (firstEp) rawUrl = firstEp.video_url;
       } else {
@@ -9056,8 +9062,8 @@
         return;
       }
 
-      const isBridgeClip = rawUrl.includes('/stream/');
-      const videoSrc = _toNativeTrailerUrl(rawUrl);
+      const isBridgeClip = !isOfficialFullTrailer && rawUrl.includes('/stream/');
+      const videoSrc = isOfficialFullTrailer ? mediaFullUrl(rawUrl) : _toNativeTrailerUrl(rawUrl);
       const vid = document.createElement('video');
       vid.className = 'cr-hover-trailer-video';
       vid.muted = true;
@@ -9088,10 +9094,10 @@
         }
       }, 450);
 
-      const startAt = isBridgeClip ? 0 : (info.item_type === 'movie' ? 420 : 210);
+      const startAt = (isOfficialFullTrailer || isBridgeClip) ? 0 : (info.item_type === 'movie' ? 420 : 210);
       vid.addEventListener('loadedmetadata', () => {
         if (activeLayer !== wrap) return;
-        if (!isBridgeClip && startAt > 0 && (vid.duration || 0) > startAt + 25) {
+        if (!isOfficialFullTrailer && !isBridgeClip && startAt > 0 && (vid.duration || 0) > startAt + 25) {
           try { vid.currentTime = startAt; } catch {}
         }
         vid.play().then(() => {
@@ -9105,8 +9111,8 @@
           vid.classList.add('is-visible');
           if (opts.onActiveChange) opts.onActiveChange(true);
           const lbl = pill.querySelector('.trailer-lbl');
-          if (lbl) lbl.textContent = 'معاينة من الأنمي';
-          if (!isBridgeClip) {
+          if (lbl) lbl.textContent = isOfficialFullTrailer ? 'تريلير رسمي' : 'معاينة من الأنمي';
+          if (!isOfficialFullTrailer && !isBridgeClip) {
             loopTimer = setInterval(() => {
               if (activeLayer !== wrap) return;
               if (vid.currentTime >= startAt + 20) {

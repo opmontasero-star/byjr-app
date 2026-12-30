@@ -831,7 +831,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-127"
+APP_BUILD = "20261227-128"
 
 
 @app.get("/api/health")
@@ -6140,6 +6140,7 @@ def _get_anime_meta_map() -> dict[str, dict]:
                     "logo_url": str(ci.get("logo_url") or "").strip(),
                     "poster_url": str(ci.get("poster_url") or "").strip(),
                     "banner_url": str(ci.get("banner_url") or "").strip(),
+                    "trailer_url": str(ci.get("trailer_url") or "").strip(),
                     "trailer_yt_id": str(ci.get("trailer_yt_id") or "").strip(),
                     "scenes": ci.get("scenes") if isinstance(ci.get("scenes"), list) else [],
                     "has_sub": ci.get("has_sub"),
@@ -6221,7 +6222,7 @@ def content_home(
                 "rating": float(r["rating"] or 8.5),
                 "has_sub": eff_sub,
                 "has_dub": eff_dub,
-                "trailer_url": r["trailer_url"] or "",
+                "trailer_url": cm.get("trailer_url") or r["trailer_url"] or "",
                 "trailer_yt_id": cm.get("trailer_yt_id") or "",
                 "scenes": eff_scenes,
                 "is_featured": bool(r["is_featured"]),
@@ -6357,7 +6358,7 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
                 "rating": float(r["rating"] or 8.5),
                 "has_sub": eff_sub,
                 "has_dub": eff_dub,
-                "trailer_url": r["trailer_url"] or "",
+                "trailer_url": cm.get("trailer_url") or r["trailer_url"] or "",
                 "trailer_yt_id": cm.get("trailer_yt_id") or "",
                 "scenes": eff_scenes,
                 "is_featured": bool(r["is_featured"]),
