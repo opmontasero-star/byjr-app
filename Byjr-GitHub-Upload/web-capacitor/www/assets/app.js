@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-128';
+  const CLIENT_BUILD = '20261227-129';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -8964,10 +8964,8 @@
     container.dataset.hoverTrailerBound = '1';
     let hoverTimer = null;
     let activeLayer = null;
-    let activePill = null;
     let sceneTimer = null;
     let loopTimer = null;
-    let isMuted = true;
     let activeToken = 0;
 
     const stopTrailer = () => {
@@ -8988,10 +8986,9 @@
           } catch {}
         }, 380);
       }
-      if (activePill) { try { activePill.remove(); } catch {} activePill = null; }
     };
 
-    const startSceneMontage = (wrap, info, mountTarget) => {
+    const startSceneMontage = (wrap, info) => {
       const pool = [...new Set([
         ...(Array.isArray(info.scenes) ? info.scenes : []),
         info.banner_url,
@@ -9011,10 +9008,6 @@
           kb.style.backgroundImage = `url('${pool[idx]}')`;
         }, 3200);
       }
-      if (activePill) {
-        const lbl = activePill.querySelector('.trailer-lbl');
-        if (lbl) lbl.textContent = 'معاينة سينمائية';
-      }
     };
 
     const startTrailer = async (force = false) => {
@@ -9026,19 +9019,10 @@
       const mountTarget = opts.getMountTarget ? opts.getMountTarget() : container;
       if (!mountTarget) return;
 
-      isMuted = true;
       const wrap = document.createElement('div');
       wrap.className = 'cr-hover-trailer-wrap';
       mountTarget.insertBefore(wrap, mountTarget.firstChild);
       activeLayer = wrap;
-
-      const pill = document.createElement('div');
-      pill.className = 'cr-trailer-pill';
-      pill.innerHTML = `<span class="trailer-dot"></span><span class="trailer-lbl">جاري تجهيز المعاينة...</span><button type="button" class="trailer-sound-btn hidden" title="تشغيل/كتم الصوت">🔇</button><button type="button" class="trailer-close-btn" title="إغلاق المعاينة">✕</button>`;
-      const closeBtn = pill.querySelector('.trailer-close-btn');
-      if (closeBtn) closeBtn.onclick = (ev) => { ev.stopPropagation(); stopTrailer(); };
-      mountTarget.appendChild(pill);
-      activePill = pill;
 
       // 1) HIGHEST PRIORITY: Real official native MP4 trailer hosted directly inside Byjr!
       const officialNativeTrailer = String(info.trailer_url || '').trim();
@@ -9057,7 +9041,7 @@
       if (myToken !== activeToken || activeLayer !== wrap) return;
 
       if (!rawUrl) {
-        startSceneMontage(wrap, info, mountTarget);
+        startSceneMontage(wrap, info);
         if (opts.onActiveChange) opts.onActiveChange(true);
         return;
       }
@@ -9066,70 +9050,64 @@
       const videoSrc = isOfficialFullTrailer ? mediaFullUrl(rawUrl) : _toNativeTrailerUrl(rawUrl);
       const vid = document.createElement('video');
       vid.className = 'cr-hover-trailer-video';
-      vid.muted = true;
+      vid.muted = false;
+      vid.volume = 0.85;
       vid.loop = true;
       vid.playsInline = true;
       vid.preload = 'auto';
-      vid.setAttribute('muted', '');
       vid.setAttribute('playsinline', '');
       vid.src = videoSrc;
       wrap.appendChild(vid);
 
-      const soundBtn = pill.querySelector('.trailer-sound-btn');
-      if (soundBtn) {
-        soundBtn.classList.remove('hidden');
-        soundBtn.onclick = (ev) => {
-          ev.stopPropagation();
-          isMuted = !isMuted;
-          vid.muted = isMuted;
-          soundBtn.textContent = isMuted ? '🔇' : '🔊';
-        };
-      }
-
-      // Show smooth montage IMMEDIATELY while video buffers so there's ZERO black screen
+      // Show smooth montage fallback ONLY for non-official previews if slow to buffer
       let showedVideo = false;
-      const fallbackTimer = setTimeout(() => {
+      const fallbackTimer = isOfficialFullTrailer ? null : setTimeout(() => {
         if (!showedVideo && activeLayer === wrap) {
-          startSceneMontage(wrap, info, mountTarget);
+          startSceneMontage(wrap, info);
         }
-      }, 450);
+      }, 650);
 
       const startAt = (isOfficialFullTrailer || isBridgeClip) ? 0 : (info.item_type === 'movie' ? 420 : 210);
+      const onPlaySuccess = () => {
+        if (activeLayer !== wrap) return;
+        showedVideo = true;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        if (sceneTimer) { clearInterval(sceneTimer); sceneTimer = null; }
+        const kb = wrap.querySelector('.cr-hover-trailer-kenburns');
+        if (kb) kb.remove();
+        wrap.classList.add('is-visible');
+        vid.classList.add('is-visible');
+        if (opts.onActiveChange) opts.onActiveChange(true);
+        if (!isOfficialFullTrailer && !isBridgeClip) {
+          loopTimer = setInterval(() => {
+            if (activeLayer !== wrap) return;
+            if (vid.currentTime >= startAt + 20) {
+              try { vid.currentTime = startAt; } catch {}
+            }
+          }, 900);
+        }
+      };
+
       vid.addEventListener('loadedmetadata', () => {
         if (activeLayer !== wrap) return;
         if (!isOfficialFullTrailer && !isBridgeClip && startAt > 0 && (vid.duration || 0) > startAt + 25) {
           try { vid.currentTime = startAt; } catch {}
         }
-        vid.play().then(() => {
+        // Try WITH SOUND first; if browser blocks unmuted autoplay before first click, fall back smoothly to muted
+        vid.muted = false;
+        vid.play().then(onPlaySuccess).catch(() => {
           if (activeLayer !== wrap) return;
-          showedVideo = true;
-          clearTimeout(fallbackTimer);
-          if (sceneTimer) { clearInterval(sceneTimer); sceneTimer = null; }
-          const kb = wrap.querySelector('.cr-hover-trailer-kenburns');
-          if (kb) kb.remove();
-          wrap.classList.add('is-visible');
-          vid.classList.add('is-visible');
-          if (opts.onActiveChange) opts.onActiveChange(true);
-          const lbl = pill.querySelector('.trailer-lbl');
-          if (lbl) lbl.textContent = isOfficialFullTrailer ? 'تريلير رسمي' : 'معاينة من الأنمي';
-          if (!isOfficialFullTrailer && !isBridgeClip) {
-            loopTimer = setInterval(() => {
-              if (activeLayer !== wrap) return;
-              if (vid.currentTime >= startAt + 20) {
-                try { vid.currentTime = startAt; } catch {}
-              }
-            }, 900);
-          }
-        }).catch(() => {});
+          vid.muted = true;
+          vid.play().then(onPlaySuccess).catch(() => {});
+        });
       }, { once: true });
 
       vid.onerror = () => {
         if (activeLayer !== wrap) return;
-        clearTimeout(fallbackTimer);
-        if (soundBtn) soundBtn.classList.add('hidden');
+        if (fallbackTimer) clearTimeout(fallbackTimer);
         try { vid.remove(); } catch {}
         if (!wrap.querySelector('.cr-hover-trailer-kenburns')) {
-          startSceneMontage(wrap, info, mountTarget);
+          startSceneMontage(wrap, info);
           if (opts.onActiveChange) opts.onActiveChange(true);
         }
       };
@@ -9334,14 +9312,17 @@
       // Silky 60fps GPU-Crossfade Hero Carousel: 1 crisp HD banner per 2025-2026 / upcoming anime (NO choppy flicker!)
       const hero = $('contentHero');
       const allAnimePool = data.anime || data.items || [];
-      const newAndUpcoming = allAnimePool.filter((x) => {
-        const yr = Number(x.year || 0);
-        return yr >= 2026 && (x.banner_url || x.poster_url);
-      });
+      // Prioritize anime that have REAL official hosted MP4 trailers first in the Hero Carousel!
+      const withOfficialTrailer = allAnimePool
+        .filter((x) => x && /\.mp4(\?|$)/i.test(String(x.trailer_url || '')) && (x.banner_url || x.poster_url))
+        .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.rating || 0) - (a.rating || 0));
+      const newAndUpcoming = allAnimePool
+        .filter((x) => Number(x.year || 0) >= 2026 && (x.banner_url || x.poster_url))
+        .sort((a, b) => (b.year || 0) - (a.year || 0) || (b.rating || 0) - (a.rating || 0));
       const seenHeroBase = new Set();
       const featList = [];
-      for (const it of [...newAndUpcoming.sort((a, b) => (b.year || 0) - (a.year || 0) || (b.rating || 0) - (a.rating || 0)), ...(data.featured_list || [])]) {
-        const baseKey = String(it.title || '').split('—')[0].trim().toLowerCase();
+      for (const it of [...withOfficialTrailer, ...newAndUpcoming, ...(data.featured_list || [])]) {
+        const baseKey = String(it.title || '').toLowerCase();
         if (seenHeroBase.has(baseKey)) continue;
         seenHeroBase.add(baseKey);
         featList.push(it);
@@ -9366,7 +9347,7 @@
                   <div class="cinema-hero-content">
                     <div class="cinema-hero-logo-box">
                       ${f.logo_url
-                        ? `<img class="cr-hero-official-logo" src="${escapeHtml(f.logo_url)}" alt="${escapeHtml(enName)}" />`
+                        ? `<img class="cr-hero-official-logo${/rezero/i.test(f.logo_url) ? ' cr-logo-white-glow' : ''}" src="${escapeHtml(f.logo_url)}" alt="${escapeHtml(enName)}" />`
                         : `<h2 class="cinema-hero-title-clean" dir="ltr" style="text-align:right;">${escapeHtml(enName)}</h2>`}
                     </div>
                     <div class="cinema-hero-meta-row">
