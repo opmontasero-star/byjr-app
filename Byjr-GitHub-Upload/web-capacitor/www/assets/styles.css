@@ -6420,3 +6420,117 @@ body.content-cinema-mode .cinema-shell {
   color: #cbd5e1;
   font-weight: 600;
 }
+
+/* ==========================================================================
+   FULL EXCLUSIVE PINK & BLUE DIAMOND UNIVERSE THEME (User 776666666 ONLY)
+   Activated exclusively via body.user-pink-universe
+   ========================================================================== */
+body.user-pink-universe {
+  --bg: #180716 !important;
+  --surface: rgba(42, 11, 36, 0.90) !important;
+  --surface-2: rgba(58, 16, 48, 0.86) !important;
+  --surface-3: rgba(78, 22, 64, 0.84) !important;
+  --border: rgba(244, 114, 182, 0.28) !important;
+  --text: #fdf2f8 !important;
+  --text-muted: #f9a8d4 !important;
+  --accent: #ec4899 !important;
+  --accent-soft: rgba(236, 72, 153, 0.22) !important;
+  --bubble-mine: linear-gradient(135deg, #db2777, #ec4899, #f472b6) !important;
+  --bubble-theirs: rgba(58, 14, 48, 0.92) !important;
+  background: radial-gradient(circle at 12% 10%, rgba(236, 72, 153, 0.28), transparent 44%),
+              radial-gradient(circle at 88% 85%, rgba(56, 189, 248, 0.16), transparent 42%),
+              linear-gradient(180deg, #1f081b 0%, #160616 55%, #100412 100%) !important;
+  color: #fdf2f8 !important;
+}
+body.user-pink-universe .app-shell,
+body.user-pink-universe .tab-view,
+body.user-pink-universe .fullscreen-view {
+  background: radial-gradient(circle at 18% 12%, rgba(236, 72, 153, 0.22), transparent 46%),
+              radial-gradient(circle at 85% 90%, rgba(14, 165, 255, 0.12), transparent 44%),
+              linear-gradient(180deg, #1e081a 0%, #140615 100%) !important;
+}
+body.user-pink-universe .desktop-nav-rail,
+body.user-pink-universe .bottom-nav,
+body.user-pink-universe .app-header,
+body.user-pink-universe .room-header {
+  background: linear-gradient(180deg, rgba(46, 11, 38, 0.96), rgba(32, 8, 28, 0.96)) !important;
+  border-color: rgba(244, 114, 182, 0.30) !important;
+  box-shadow: 0 4px 22px rgba(236, 72, 153, 0.18) !important;
+}
+body.user-pink-universe .nav-btn.active,
+body.user-pink-universe .rail-btn.active {
+  color: #f9a8d4 !important;
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.26), rgba(56, 189, 248, 0.18)) !important;
+  border: 1px solid rgba(244, 114, 182, 0.42) !important;
+  box-shadow: 0 0 16px rgba(236, 72, 153, 0.32) !important;
+}
+body.user-pink-universe .btn-primary,
+body.user-pink-universe .send-btn,
+body.user-pink-universe .fab {
+  background: linear-gradient(135deg, #db2777, #ec4899 58%, #38bdf8) !important;
+  border-color: rgba(251, 207, 232, 0.55) !important;
+  box-shadow: 0 6px 20px rgba(236, 72, 153, 0.42) !important;
+}
+body.user-pink-universe .settings-item,
+body.user-pink-universe .settings-profile-card,
+body.user-pink-universe .list-row,
+body.user-pink-universe .chat-item,
+body.user-pink-universe .modal-card {
+  background: linear-gradient(135deg, rgba(58, 15, 48, 0.72), rgba(34, 9, 30, 0.85)) !important;
+  border-color: rgba(244, 114, 182, 0.26) !important;
+}
+body.user-pink-universe .settings-item:hover,
+body.user-pink-universe .list-row:hover,
+body.user-pink-universe .chat-item:hover {
+  border-color: rgba(244, 114, 182, 0.55) !important;
+  box-shadow: 0 0 18px rgba(236, 72, 153, 0.22) !important;
+}
+body.user-pink-universe .chat-messages-container {
+  background:
+    radial-gradient(circle at 20% 18%, rgba(244, 114, 182, 0.22), transparent 44%),
+    radial-gradient(circle at 82% 28%, rgba(236, 72, 153, 0.18), transparent 46%),
+    radial-gradient(circle at 50% 88%, rgba(56, 189, 248, 0.12), transparent 48%),
+    linear-gradient(180deg, #21091d 0%, #150614 100%) !important;
+}
+body.user-pink-universe .msg-wrap.mine .msg-bubble {
+  background: linear-gradient(135deg, #db2777, #ec4899, #f472b6) !important;
+  border: 1px solid rgba(251, 207, 232, 0.65) !important;
+  box-shadow: 0 6px 20px rgba(236, 72, 153, 0.38) !important;
+}
+body.user-pink-universe .msg-wrap.theirs .msg-bubble {
+  background: rgba(58, 14, 48, 0.92) !important;
+  border: 1px solid rgba(244, 114, 182, 0.38) !important;
+}
+body.user-pink-universe .chip-filter.active,
+body.user-pink-universe .cfilter-btn.active {
+  background: linear-gradient(135deg, #ec4899, #f472b6) !important;
+  color: #fff !important;
+  border-color: rgba(251, 207, 232, 0.7) !important;
+}
+body.user-pink-universe .search-input,
+body.user-pink-universe .composer-input,
+body.user-pink-universe input[type="text"],
+body.user-pink-universe textarea {
+  background: rgba(46, 11, 38, 0.85) !important;
+  border-color: rgba(244, 114, 182, 0.38) !important;
+  color: #fdf2f8 !important;
+}
+body.user-pink-universe .number-pill {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.25), rgba(56, 189, 248, 0.18)) !important;
+  border-color: rgba(244, 114, 182, 0.55) !important;
+  color: #fdf2f8 !important;
+}
+body.user-pink-universe .rail-logo-img,
+body.user-pink-universe .header-logo,
+body.user-pink-universe .brand-logo {
+  border-radius: 12px;
+  box-shadow: 0 0 16px rgba(236, 72, 153, 0.65), 0 0 10px rgba(56, 189, 248, 0.55) !important;
+}
+body.user-pink-universe .composer-bar {
+  background: rgba(38, 10, 32, 0.96) !important;
+  border-top: 1px solid rgba(244, 114, 182, 0.32) !important;
+}
+body.user-pink-universe .settings-hero-ring {
+  background: conic-gradient(from 0deg, #f472b6, #38bdf8, #ec4899, #fbcfe8, #f472b6) !important;
+  box-shadow: 0 0 26px rgba(236, 72, 153, 0.58), 0 0 16px rgba(56, 189, 248, 0.35) !important;
+}

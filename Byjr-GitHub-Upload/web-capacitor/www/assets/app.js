@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-119';
+  const CLIENT_BUILD = '20261227-120';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1260,6 +1260,7 @@
     document.documentElement.classList.add('byjr-logged-in');
     $('authScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
+    applyExclusiveUserTheme(state.user);
     renderSettingsProfileHeader();
     await ensureMyE2EEKeypair();
     if ('Notification' in window && Notification.permission === 'default') {
@@ -5075,8 +5076,24 @@
   // -------------------------------------------------------------------------
   // TAB 4: SETTINGS
   // -------------------------------------------------------------------------
+  function applyExclusiveUserTheme(user) {
+    const isPinkUniverse = String(user?.pager_number || '').replace(/\D/g, '') === '776666666';
+    document.body.classList.toggle('user-pink-universe', isPinkUniverse);
+    const targetLogo = isPinkUniverse ? '/assets/logo-pink-blue.png?v=1' : '/assets/logo.jpg?v=2.4.1';
+    document.querySelectorAll('img.rail-logo-img, img.header-logo, img.brand-logo, #settingsAvatarRing img, #authScreen img[alt*="Byjr"]').forEach((img) => {
+      if (isPinkUniverse && img.src.indexOf('logo-pink-blue.png') === -1) {
+        img.src = targetLogo;
+      } else if (!isPinkUniverse && img.src.indexOf('logo-pink-blue.png') !== -1) {
+        img.src = targetLogo;
+      }
+    });
+    const fav = document.querySelector('link[rel="icon"]');
+    if (fav) fav.href = targetLogo;
+  }
+
   function renderSettingsProfileHeader() {
     if (!state.user) return;
+    applyExclusiveUserTheme(state.user);
     renderAvatar($('settingsAvatar'), {
       name: state.user.display_name,
       color: state.user.avatar_color,
@@ -5159,18 +5176,19 @@
     const heroRing = $('settingsHeroRing');
     const tierPill = $('settingsTierPill');
     const vb = state.user.is_owner ? 'premium' : String(state.user.verified_badge || '').toLowerCase();
-    const ringCls = myLion ? 'ring-vip-gold-fire'
+    const ringCls = vb === 'pink' ? 'ring-vip-pink'
+      : myLion ? 'ring-vip-gold-fire'
       : vb === 'premium' ? 'ring-vip-premium'
       : vb === 'gold' ? 'ring-vip-gold'
       : vb === 'green' ? 'ring-vip-green'
       : vb === 'red' ? 'ring-vip-red'
       : 'ring-standard';
     if (saRing) {
-      saRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-gold-fire', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
+      saRing.classList.remove('ring-vip-pink', 'ring-vip-premium', 'ring-vip-gold', 'ring-vip-gold-fire', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
       saRing.classList.add(ringCls);
     }
     if (heroRing) {
-      heroRing.classList.remove('ring-vip-premium', 'ring-vip-gold', 'ring-vip-gold-fire', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
+      heroRing.classList.remove('ring-vip-pink', 'ring-vip-premium', 'ring-vip-gold', 'ring-vip-gold-fire', 'ring-vip-green', 'ring-vip-red', 'ring-standard');
       heroRing.classList.add(ringCls);
     }
     if (sa) {
