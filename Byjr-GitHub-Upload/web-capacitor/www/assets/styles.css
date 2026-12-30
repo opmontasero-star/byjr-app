@@ -6605,26 +6605,67 @@ body.user-pink-universe .settings-hero-ring {
   display: none !important;
 }
 
-/* Hover Video Trailer Preview layer (Hero carousel + Anime detail banner) */
-.cr-hover-trailer-video {
+/* Official YouTube Hover Trailer Preview Layer (Hero carousel + Anime detail banner) */
+.cr-hover-trailer-wrap {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   z-index: 0;
   opacity: 0;
+  overflow: hidden;
   pointer-events: none;
-  transition: opacity 0.65s ease;
+  background: #000;
+  transition: opacity 0.55s ease;
 }
-.cr-hover-trailer-video.is-visible {
+.cr-hover-trailer-wrap.is-visible {
   opacity: 1;
+}
+.cr-hover-trailer-iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  min-width: 100%;
+  min-height: 100%;
+  transform: translate(-50%, -50%) scale(1.26);
+  border: 0;
+  pointer-events: none;
+}
+.cr-hover-trailer-kenburns {
+  position: absolute;
+  inset: -4%;
+  background-size: cover;
+  background-position: center;
+  animation: crTrailerKenBurns 14s ease-in-out infinite alternate;
+}
+@keyframes crTrailerKenBurns {
+  0%   { transform: scale(1.0) translate(0, 0); }
+  100% { transform: scale(1.16) translate(-2%, -1.5%); }
+}
+.cr-trailer-pill .trailer-sound-btn,
+.cr-trailer-pill .trailer-close-btn {
+  background: rgba(255, 255, 255, 0.14);
+  border: 0;
+  color: #fff;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  padding: 0;
+}
+.cr-trailer-pill .trailer-sound-btn:hover,
+.cr-trailer-pill .trailer-close-btn:hover {
+  background: rgba(56, 189, 248, 0.65);
 }
 .cr-detail-hero {
   position: relative;
   overflow: hidden;
 }
-.cr-detail-hero > *:not(.cr-hover-trailer-video) {
+.cr-detail-hero > *:not(.cr-hover-trailer-wrap) {
   position: relative;
   z-index: 2;
 }

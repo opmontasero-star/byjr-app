@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-125';
+  const CLIENT_BUILD = '20261227-126';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -8950,94 +8950,105 @@
     }
   }
 
+  function _extractYoutubeId(item) {
+    const direct = String((item && item.trailer_yt_id) || '').trim();
+    if (direct && /^[A-Za-z0-9_-]{6,15}$/.test(direct)) return direct;
+    const url = String((item && item.trailer_url) || '');
+    const m = url.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,15})/);
+    return m ? m[1] : '';
+  }
+
   function _mountHoverTrailerOnContainer(container, getAnimeInfo, opts = {}) {
     if (!container || container.dataset.hoverTrailerBound) return;
     container.dataset.hoverTrailerBound = '1';
     let hoverTimer = null;
-    let activeVideo = null;
+    let activeLayer = null;
     let activePill = null;
-    let loopStopTimer = null;
-    let destroyed = false;
+    let isMuted = true;
 
     const stopTrailer = () => {
       if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
-      if (loopStopTimer) { clearInterval(loopStopTimer); loopStopTimer = null; }
       if (opts.onActiveChange) opts.onActiveChange(false);
-      if (activeVideo) {
-        activeVideo.classList.remove('is-visible');
-        const dead = activeVideo;
-        activeVideo = null;
-        setTimeout(() => {
-          try { dead.pause(); dead.removeAttribute('src'); dead.load(); dead.remove(); } catch {}
-        }, 420);
+      if (activeLayer) {
+        activeLayer.classList.remove('is-visible');
+        const dead = activeLayer;
+        activeLayer = null;
+        setTimeout(() => { try { dead.remove(); } catch {} }, 420);
       }
-      if (activePill) {
-        try { activePill.remove(); } catch {}
-        activePill = null;
-      }
+      if (activePill) { try { activePill.remove(); } catch {} activePill = null; }
     };
 
-    const startTrailer = async () => {
-      if (destroyed || activeVideo) return;
+    const startTrailer = (force = false) => {
+      if (activeLayer) return;
+      if (!force && !container.matches(':hover')) return;
       const info = getAnimeInfo();
-      if (!info || !info.id) return;
-      const streamUrl = await _getAnimePreviewVideoUrl(info.id, info.episodes || null);
-      if (!streamUrl || destroyed || !container.matches(':hover')) return;
-
+      if (!info) return;
+      const ytId = _extractYoutubeId(info);
       const mountTarget = opts.getMountTarget ? opts.getMountTarget() : container;
       if (!mountTarget) return;
 
-      const vid = document.createElement('video');
-      vid.className = 'cr-hover-trailer-video';
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.preload = 'auto';
-      vid.setAttribute('muted', '');
-      vid.setAttribute('playsinline', '');
-      vid.src = streamUrl;
-      mountTarget.insertBefore(vid, mountTarget.firstChild);
-      activeVideo = vid;
+      isMuted = true;
+      const wrap = document.createElement('div');
+      wrap.className = 'cr-hover-trailer-wrap';
+      let iframe = null;
 
-      const pill = document.createElement('button');
-      pill.type = 'button';
+      if (ytId) {
+        iframe = document.createElement('iframe');
+        iframe.className = 'cr-hover-trailer-iframe';
+        iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+        iframe.setAttribute('allowfullscreen', '');
+        iframe.setAttribute('frameborder', '0');
+        iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${encodeURIComponent(ytId)}&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&disablekb=1&fs=0&enablejsapi=1`;
+        wrap.appendChild(iframe);
+      } else {
+        // Fallback: crisp animated Ken Burns cinematic montage of the anime's own scenes
+        const bgUrl = (info.scenes && info.scenes[0]) || info.banner_url || info.poster_url || '';
+        const kb = document.createElement('div');
+        kb.className = 'cr-hover-trailer-kenburns';
+        if (bgUrl) kb.style.backgroundImage = `url('${bgUrl}')`;
+        wrap.appendChild(kb);
+      }
+
+      mountTarget.insertBefore(wrap, mountTarget.firstChild);
+      activeLayer = wrap;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (activeLayer === wrap) {
+          wrap.classList.add('is-visible');
+          if (opts.onActiveChange) opts.onActiveChange(true);
+        }
+      }));
+
+      const pill = document.createElement('div');
       pill.className = 'cr-trailer-pill';
-      pill.title = 'تشغيل / كتم صوت العرض التشويقي';
-      pill.innerHTML = `<span class="trailer-dot"></span><span>معاينة</span><span class="trailer-mute-ico">🔇</span>`;
-      pill.onclick = (ev) => {
-        ev.stopPropagation();
-        vid.muted = !vid.muted;
-        const ico = pill.querySelector('.trailer-mute-ico');
-        if (ico) ico.textContent = vid.muted ? '🔇' : '🔊';
-      };
+      pill.innerHTML = `<span class="trailer-dot"></span><span>${ytId ? 'تريلير رسمي' : 'معاينة سينمائية'}</span>${ytId ? '<button type="button" class="trailer-sound-btn" title="تشغيل/كتم الصوت">🔇</button>' : ''}<button type="button" class="trailer-close-btn" title="إغلاق المعاينة">✕</button>`;
+      const soundBtn = pill.querySelector('.trailer-sound-btn');
+      if (soundBtn && iframe) {
+        soundBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          isMuted = !isMuted;
+          soundBtn.textContent = isMuted ? '🔇' : '🔊';
+          try {
+            iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: isMuted ? 'mute' : 'unMute', args: '' }), '*');
+          } catch {}
+        };
+      }
+      const closeBtn = pill.querySelector('.trailer-close-btn');
+      if (closeBtn) {
+        closeBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          stopTrailer();
+        };
+      }
       mountTarget.appendChild(pill);
       activePill = pill;
-
-      const startAt = info.item_type === 'movie' ? 120 : 32;
-      vid.addEventListener('loadedmetadata', () => {
-        if (activeVideo !== vid) return;
-        const maxJump = Math.max(0, (vid.duration || 300) - 25);
-        try { vid.currentTime = Math.min(startAt, maxJump); } catch {}
-        vid.play().then(() => {
-          if (activeVideo === vid) {
-            vid.classList.add('is-visible');
-            if (opts.onActiveChange) opts.onActiveChange(true);
-            loopStopTimer = setInterval(() => {
-              if (activeVideo !== vid) return;
-              if (vid.currentTime >= Math.min(startAt + 22, (vid.duration || 999) - 2)) {
-                try { vid.currentTime = Math.min(startAt, maxJump); } catch {}
-              }
-            }, 900);
-          }
-        }).catch(() => {});
-      }, { once: true });
-      vid.onerror = () => {
-        if (activeVideo === vid) stopTrailer();
-      };
     };
+
+    container._startOfficialTrailer = () => startTrailer(true);
+    container._stopOfficialTrailer = stopTrailer;
 
     container.addEventListener('mouseenter', () => {
       if (hoverTimer) clearTimeout(hoverTimer);
-      hoverTimer = setTimeout(startTrailer, 1350);
+      hoverTimer = setTimeout(() => startTrailer(false), 900);
     });
     container.addEventListener('mouseleave', () => stopTrailer());
     container.addEventListener('click', (ev) => {
@@ -9055,9 +9066,8 @@
     });
   }
 
-  function attachDetailHoverTrailer(heroEl, item, eps) {
-    if (!eps || !eps.length) return;
-    _mountHoverTrailerOnContainer(heroEl, () => ({ id: item.id, item_type: item.item_type, episodes: eps }));
+  function attachDetailHoverTrailer(heroEl, item) {
+    _mountHoverTrailerOnContainer(heroEl, () => item);
   }
 
   function getPrimaryAnimeGenre(item) {
@@ -9481,6 +9491,7 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                   <span>${escapeHtml(ctaText)}</span>
                 </button>
+                <button type="button" id="crPlayTrailerBtn" class="cr-icon-circle" title="تشغيل التريلير الرسمي" style="width:auto;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:800;gap:6px;display:inline-flex;align-items:center;">▶ التريلير</button>
                 <button type="button" id="crHeroFavBtn" class="cr-icon-circle ${item.is_favorite ? 'active' : ''}" title="المفضلة"><svg class="ui-svg-sm" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
                 <button type="button" id="crHeroShareBtn" class="cr-icon-circle" title="نسخ اسم الأنمي">⤴</button>
               </div>
@@ -9628,10 +9639,16 @@
           };
         }
 
-        // Attach Hover Video Trailer Preview on the anime detail banner!
+        // Attach Official YouTube Trailer Preview on EVERY anime detail banner (even 0-episode upcoming anime!)
         const detailHeroEl = $('contentDetailBody')?.querySelector('.cr-detail-hero');
         if (detailHeroEl) {
-          attachDetailHoverTrailer(detailHeroEl, item, eps);
+          attachDetailHoverTrailer(detailHeroEl, item);
+          if ($('crPlayTrailerBtn')) {
+            $('crPlayTrailerBtn').onclick = (ev) => {
+              ev.stopPropagation();
+              if (detailHeroEl._startOfficialTrailer) detailHeroEl._startOfficialTrailer();
+            };
+          }
         }
 
         const vid = $('cinemaVideoPlayer');
@@ -9714,9 +9731,9 @@
           let lastSaved = 0;
           vid.ontimeupdate = () => {
             const nowSec = Math.floor(vid.currentTime || 0);
-            // Smart «تخطي المقدمة» button visibility (shown during opening intro 3s..108s on series episodes)
+            // Smart «تخطي المقدمة» button visibility (shown during opening intro 0:02..2:30 on EVERY series episode)
             if (skipIntroBtn && item.item_type !== 'movie') {
-              const showSkip = nowSec >= 3 && nowSec <= 108 && ((vid.duration || 0) > 180 || (vid.duration || 0) === 0);
+              const showSkip = nowSec >= 2 && nowSec <= 150;
               skipIntroBtn.classList.toggle('hidden', !showSkip);
             }
             if (nowSec > 0 && Math.abs(nowSec - lastSaved) >= 5) {

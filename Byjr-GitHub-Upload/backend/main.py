@@ -831,7 +831,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-125"
+APP_BUILD = "20261227-126"
 
 
 @app.get("/api/health")
@@ -6123,32 +6123,43 @@ class AnimeProgressReq(BaseModel):
     duration_sec: float = 0.0
 
 
-_ANIME_LOGO_CACHE: dict[str, str] | None = None
+_ANIME_META_CACHE: dict[str, dict] | None = None
 
 
-def _get_anime_logo_map() -> dict[str, str]:
-    global _ANIME_LOGO_CACHE
-    if _ANIME_LOGO_CACHE is not None:
-        return _ANIME_LOGO_CACHE
-    out: dict[str, str] = {}
+def _get_anime_meta_map() -> dict[str, dict]:
+    global _ANIME_META_CACHE
+    if _ANIME_META_CACHE is not None:
+        return _ANIME_META_CACHE
+    out: dict[str, dict] = {}
     try:
         cat_file = Path(__file__).resolve().parent / "local_anime_catalog.json"
         if cat_file.exists():
             raw_cat = json.loads(cat_file.read_text(encoding="utf-8"))
             for ci in raw_cat:
-                lu = str(ci.get("logo_url") or "").strip()
-                if not lu:
-                    continue
+                meta = {
+                    "logo_url": str(ci.get("logo_url") or "").strip(),
+                    "poster_url": str(ci.get("poster_url") or "").strip(),
+                    "banner_url": str(ci.get("banner_url") or "").strip(),
+                    "trailer_yt_id": str(ci.get("trailer_yt_id") or "").strip(),
+                    "scenes": ci.get("scenes") if isinstance(ci.get("scenes"), list) else [],
+                    "has_sub": ci.get("has_sub"),
+                    "has_dub": ci.get("has_dub"),
+                }
                 t1 = str(ci.get("title") or "").strip().lower()
                 t2 = str(ci.get("title_en") or "").strip().lower()
                 if t1:
-                    out[t1] = lu
+                    out[t1] = meta
                 if t2:
-                    out[t2] = lu
+                    out[t2] = meta
     except Exception:
         pass
-    _ANIME_LOGO_CACHE = out
+    _ANIME_META_CACHE = out
     return out
+
+
+def _get_anime_logo_map() -> dict[str, str]:
+    mm = _get_anime_meta_map()
+    return {k: v["logo_url"] for k, v in mm.items() if v.get("logo_url")}
 
 
 @app.get("/api/content/home")
@@ -6170,17 +6181,20 @@ def content_home(
             r["anime_id"]: r["c"]
             for r in conn.execute("SELECT anime_id, COUNT(*) AS c FROM anime_episodes GROUP BY anime_id").fetchall()
         }
-        logo_map = _get_anime_logo_map()
+        meta_map = _get_anime_meta_map()
 
         rows = conn.execute("SELECT * FROM anime_items ORDER BY is_featured DESC, rating DESC, id DESC").fetchall()
         items = []
         q_low = (q or "").strip().lower()
         for r in rows:
+            cm = meta_map.get(str(r["title"] or "").strip().lower()) or meta_map.get(str(r["title_en"] or "").strip().lower()) or {}
             if item_type in {"anime", "movie"} and r["item_type"] != item_type:
                 continue
-            if version == "sub" and not r["has_sub"]:
+            eff_sub = bool(cm["has_sub"]) if cm.get("has_sub") is not None else bool(r["has_sub"])
+            eff_dub = bool(cm["has_dub"]) if cm.get("has_dub") is not None else bool(r["has_dub"])
+            if version == "sub" and not eff_sub:
                 continue
-            if version == "dub" and not r["has_dub"]:
+            if version == "dub" and not eff_dub:
                 continue
             if favorites_only and r["id"] not in fav_ids:
                 continue
@@ -6190,22 +6204,26 @@ def content_home(
                 scenes_arr = json.loads(r["scenes_json"] or "[]") if "scenes_json" in r.keys() else []
             except Exception:
                 scenes_arr = []
+            eff_poster = cm.get("poster_url") or r["poster_url"] or ""
+            eff_banner = cm.get("banner_url") or r["banner_url"] or eff_poster
+            eff_scenes = cm.get("scenes") if cm.get("scenes") else (scenes_arr if isinstance(scenes_arr, list) else [])
             items.append({
                 "id": r["id"],
                 "title": r["title"],
                 "title_en": r["title_en"] or "",
-                "poster_url": r["poster_url"] or "",
-                "banner_url": r["banner_url"] or r["poster_url"] or "",
-                "logo_url": logo_map.get(str(r["title"] or "").strip().lower()) or logo_map.get(str(r["title_en"] or "").strip().lower(), ""),
+                "poster_url": eff_poster,
+                "banner_url": eff_banner,
+                "logo_url": cm.get("logo_url") or "",
                 "synopsis": r["synopsis"] or "",
                 "item_type": r["item_type"],
                 "category": r["category"] or "أكشن",
                 "year": r["year"] or 2024,
                 "rating": float(r["rating"] or 8.5),
-                "has_sub": bool(r["has_sub"]),
-                "has_dub": bool(r["has_dub"]),
+                "has_sub": eff_sub,
+                "has_dub": eff_dub,
                 "trailer_url": r["trailer_url"] or "",
-                "scenes": scenes_arr if isinstance(scenes_arr, list) else [],
+                "trailer_yt_id": cm.get("trailer_yt_id") or "",
+                "scenes": eff_scenes,
                 "is_featured": bool(r["is_featured"]),
                 "is_favorite": r["id"] in fav_ids,
                 "episodes_count": int(ep_counts.get(r["id"], 0)),
@@ -6318,24 +6336,30 @@ def content_item_detail(anime_id: int, user: sqlite3.Row = Depends(current_user)
             scenes_arr = json.loads(r["scenes_json"] or "[]") if "scenes_json" in r.keys() else []
         except Exception:
             scenes_arr = []
-        _lmap = _get_anime_logo_map()
+        cm = _get_anime_meta_map().get(str(r["title"] or "").strip().lower()) or _get_anime_meta_map().get(str(r["title_en"] or "").strip().lower()) or {}
+        eff_poster = cm.get("poster_url") or r["poster_url"] or ""
+        eff_banner = cm.get("banner_url") or r["banner_url"] or eff_poster
+        eff_scenes = cm.get("scenes") if cm.get("scenes") else (scenes_arr if isinstance(scenes_arr, list) else [])
+        eff_sub = bool(cm["has_sub"]) if cm.get("has_sub") is not None else bool(r["has_sub"])
+        eff_dub = bool(cm["has_dub"]) if cm.get("has_dub") is not None else bool(r["has_dub"])
         return {
             "item": {
                 "id": r["id"],
                 "title": r["title"],
                 "title_en": r["title_en"] or "",
-                "poster_url": r["poster_url"] or "",
-                "banner_url": r["banner_url"] or r["poster_url"] or "",
-                "logo_url": _lmap.get(str(r["title"] or "").strip().lower()) or _lmap.get(str(r["title_en"] or "").strip().lower(), ""),
+                "poster_url": eff_poster,
+                "banner_url": eff_banner,
+                "logo_url": cm.get("logo_url") or "",
                 "synopsis": r["synopsis"] or "",
                 "item_type": r["item_type"],
                 "category": r["category"] or "أكشن",
                 "year": r["year"] or 2024,
                 "rating": float(r["rating"] or 8.5),
-                "has_sub": bool(r["has_sub"]),
-                "has_dub": bool(r["has_dub"]),
+                "has_sub": eff_sub,
+                "has_dub": eff_dub,
                 "trailer_url": r["trailer_url"] or "",
-                "scenes": scenes_arr if isinstance(scenes_arr, list) else [],
+                "trailer_yt_id": cm.get("trailer_yt_id") or "",
+                "scenes": eff_scenes,
                 "is_featured": bool(r["is_featured"]),
                 "is_favorite": is_fav,
             },
