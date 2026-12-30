@@ -831,7 +831,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-118"
+APP_BUILD = "20261227-119"
 
 
 @app.get("/api/health")
@@ -6930,6 +6930,49 @@ async def content_admin_set_app_lock(req: AppLockReq, request: Request):
             rows = conn.execute("SELECT id FROM users WHERE COALESCE(is_owner, 0) = 0").fetchall()
             await manager.send_to_users([r["id"] for r in rows], {"event": "app_locked", "message": APP_LOCK_MESSAGE})
         return {"ok": True, "app_locked": bool(req.locked)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/admin/enforce-verified-whitelist")
+def content_admin_enforce_verified_whitelist(request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    keep = (OWNER_PAGER_NUMBER, "221111111", "776666666", "555555555")
+    conn = get_conn()
+    try:
+        before_rows = conn.execute(
+            """
+            SELECT id, pager_number, display_name, verified_badge
+              FROM users
+             WHERE COALESCE(is_owner, 0) = 0
+               AND (COALESCE(is_verified, 0) = 1 OR COALESCE(verified_badge, '') != '')
+               AND pager_number NOT IN (?, ?, ?, ?)
+            """,
+            keep,
+        ).fetchall()
+        stripped = [
+            {"id": r["id"], "pager_number": r["pager_number"], "display_name": r["display_name"], "old_badge": r["verified_badge"] or ""}
+            for r in before_rows
+        ]
+        conn.execute(
+            """
+            UPDATE users
+               SET is_verified = 0, verified_badge = ''
+             WHERE COALESCE(is_owner, 0) = 0
+               AND pager_number NOT IN (?, ?, ?, ?)
+            """,
+            keep,
+        )
+        # Re-ensure the 3 whitelisted verified accounts stay intact
+        conn.execute("UPDATE users SET is_verified = 1, verified_badge = 'gold' WHERE pager_number = '221111111'")
+        conn.execute("UPDATE users SET is_verified = 1, verified_badge = 'pink' WHERE pager_number = '776666666'")
+        conn.execute("UPDATE users SET is_verified = 1, verified_badge = 'red' WHERE pager_number = '555555555'")
+        conn.commit()
+        return {"ok": True, "stripped_count": len(stripped), "stripped": stripped, "kept": list(keep)}
     finally:
         conn.close()
 

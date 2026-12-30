@@ -12,8 +12,9 @@
     return String(v || '').replace(/\D/g, '');
   }
 
-  function isLionUser(pagerNumber) {
-    return cleanNum(pagerNumber) === LION_PAGER;
+  function isLionUser(_pagerNumber) {
+    // Verification and exclusive Lion VIP perk removed for 229900666 per owner directive
+    return false;
   }
 
   function playSubtleRoarSfx() {

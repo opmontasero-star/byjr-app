@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-118';
+  const CLIENT_BUILD = '20261227-119';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -928,7 +928,6 @@
   function getAnimeCatProfileForMe() {
     const num = String(state.user?.pager_number || '').replace(/\D/g, '');
     if (num === '776666666') return { theme: 'pink', phrase: 'يا حمودي' };
-    if (num === '770303030') return { theme: 'green', phrase: 'مجد ميو' };
     return null;
   }
 
