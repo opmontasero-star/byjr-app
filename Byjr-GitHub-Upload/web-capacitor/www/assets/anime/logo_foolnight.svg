@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160">
+  <defs>
+    <linearGradient id="fnGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2fff5"/>
+      <stop offset="55%" stop-color="#c6f7d4"/>
+      <stop offset="100%" stop-color="#48b878"/>
+    </linearGradient>
+    <filter id="fnGlow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.75"/>
+    </filter>
+  </defs>
+  <text x="320" y="106" text-anchor="middle" filter="url(#fnGlow)"
+        font-family="Georgia, 'Times New Roman', serif" font-weight="900" font-size="82" letter-spacing="8"
+        fill="url(#fnGrad)" stroke="#0c2618" stroke-width="2.5">FOOL NIGHT</text>
+  <rect x="130" y="122" width="380" height="3" rx="1.5" fill="#48b878" opacity="0.85"/>
+</svg>
