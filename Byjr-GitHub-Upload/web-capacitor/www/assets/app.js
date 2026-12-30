@@ -9,11 +9,11 @@
   // State & Config
   // -------------------------------------------------------------------------
   const DEFAULT_CLOUD_SERVER = 'https://byjr-app-3.onrender.com';
-  let ANIME_TUNNEL_BASE = 'https://tools-step-orders-server.trycloudflare.com';
+  let ANIME_TUNNEL_BASE = 'https://patients-scientists-dose-gig.trycloudflare.com';
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-124';
+  const CLIENT_BUILD = '20261227-125';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -8931,6 +8931,134 @@
   // OWNER-ONLY BYJR CONTENT / ANIME CINEMA HUB («المحتوى»)
   // =========================================================================
   const contentState = { tab: 'home', version: '', genre: '', q: '', bound: false, activeDetail: null, playingEpId: null, progressMap: {} };
+  const _animePreviewUrlCache = new Map();
+
+  async function _getAnimePreviewVideoUrl(animeId, preloadedEps = null) {
+    if (_animePreviewUrlCache.has(animeId)) return _animePreviewUrlCache.get(animeId);
+    try {
+      let eps = preloadedEps;
+      if (!eps) {
+        const d = await api(`/api/content/items/${animeId}`);
+        eps = d && d.episodes ? d.episodes : [];
+      }
+      const first = eps.find((e) => e && e.video_url);
+      const url = first ? resolveAnimeStreamUrl(first.video_url) : '';
+      _animePreviewUrlCache.set(animeId, url);
+      return url;
+    } catch {
+      return '';
+    }
+  }
+
+  function _mountHoverTrailerOnContainer(container, getAnimeInfo, opts = {}) {
+    if (!container || container.dataset.hoverTrailerBound) return;
+    container.dataset.hoverTrailerBound = '1';
+    let hoverTimer = null;
+    let activeVideo = null;
+    let activePill = null;
+    let loopStopTimer = null;
+    let destroyed = false;
+
+    const stopTrailer = () => {
+      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      if (loopStopTimer) { clearInterval(loopStopTimer); loopStopTimer = null; }
+      if (opts.onActiveChange) opts.onActiveChange(false);
+      if (activeVideo) {
+        activeVideo.classList.remove('is-visible');
+        const dead = activeVideo;
+        activeVideo = null;
+        setTimeout(() => {
+          try { dead.pause(); dead.removeAttribute('src'); dead.load(); dead.remove(); } catch {}
+        }, 420);
+      }
+      if (activePill) {
+        try { activePill.remove(); } catch {}
+        activePill = null;
+      }
+    };
+
+    const startTrailer = async () => {
+      if (destroyed || activeVideo) return;
+      const info = getAnimeInfo();
+      if (!info || !info.id) return;
+      const streamUrl = await _getAnimePreviewVideoUrl(info.id, info.episodes || null);
+      if (!streamUrl || destroyed || !container.matches(':hover')) return;
+
+      const mountTarget = opts.getMountTarget ? opts.getMountTarget() : container;
+      if (!mountTarget) return;
+
+      const vid = document.createElement('video');
+      vid.className = 'cr-hover-trailer-video';
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'auto';
+      vid.setAttribute('muted', '');
+      vid.setAttribute('playsinline', '');
+      vid.src = streamUrl;
+      mountTarget.insertBefore(vid, mountTarget.firstChild);
+      activeVideo = vid;
+
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'cr-trailer-pill';
+      pill.title = 'تشغيل / كتم صوت العرض التشويقي';
+      pill.innerHTML = `<span class="trailer-dot"></span><span>معاينة</span><span class="trailer-mute-ico">🔇</span>`;
+      pill.onclick = (ev) => {
+        ev.stopPropagation();
+        vid.muted = !vid.muted;
+        const ico = pill.querySelector('.trailer-mute-ico');
+        if (ico) ico.textContent = vid.muted ? '🔇' : '🔊';
+      };
+      mountTarget.appendChild(pill);
+      activePill = pill;
+
+      const startAt = info.item_type === 'movie' ? 120 : 32;
+      vid.addEventListener('loadedmetadata', () => {
+        if (activeVideo !== vid) return;
+        const maxJump = Math.max(0, (vid.duration || 300) - 25);
+        try { vid.currentTime = Math.min(startAt, maxJump); } catch {}
+        vid.play().then(() => {
+          if (activeVideo === vid) {
+            vid.classList.add('is-visible');
+            if (opts.onActiveChange) opts.onActiveChange(true);
+            loopStopTimer = setInterval(() => {
+              if (activeVideo !== vid) return;
+              if (vid.currentTime >= Math.min(startAt + 22, (vid.duration || 999) - 2)) {
+                try { vid.currentTime = Math.min(startAt, maxJump); } catch {}
+              }
+            }, 900);
+          }
+        }).catch(() => {});
+      }, { once: true });
+      vid.onerror = () => {
+        if (activeVideo === vid) stopTrailer();
+      };
+    };
+
+    container.addEventListener('mouseenter', () => {
+      if (hoverTimer) clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(startTrailer, 1350);
+    });
+    container.addEventListener('mouseleave', () => stopTrailer());
+    container.addEventListener('click', (ev) => {
+      if (!ev.target.closest('.cr-trailer-pill')) stopTrailer();
+    });
+  }
+
+  function attachHeroHoverTrailer(heroEl, getActiveSlideItem) {
+    _mountHoverTrailerOnContainer(heroEl, getActiveSlideItem, {
+      getMountTarget: () => heroEl.querySelector('.cr-hero-slide.active'),
+      onActiveChange: (isActive) => {
+        if (isActive) heroEl.dataset.hoverPreviewActive = '1';
+        else delete heroEl.dataset.hoverPreviewActive;
+      },
+    });
+  }
+
+  function attachDetailHoverTrailer(heroEl, item, eps) {
+    if (!eps || !eps.length) return;
+    _mountHoverTrailerOnContainer(heroEl, () => ({ id: item.id, item_type: item.item_type, episodes: eps }));
+  }
 
   function getPrimaryAnimeGenre(item) {
     const hay = `${item.title || ''} ${item.title_en || ''}`.toLowerCase();
@@ -9200,11 +9328,13 @@
 
         if (featList.length > 1) {
           window._cinemaHeroTimer = setInterval(() => {
-            if (state.activeTab === 'content') {
+            if (state.activeTab === 'content' && !hero.dataset.hoverPreviewActive) {
               setHeroSlide(hIdx + 1);
             }
           }, 5500);
         }
+        // Hover Video Trailer Preview on Hero Carousel slides (1.3s hover -> muted looping preview clip)
+        attachHeroHoverTrailer(hero, () => featList[hIdx]);
       }
 
       // Organized Multi-Shelf Home Page (Crunchyroll / Netflix style)
@@ -9357,8 +9487,8 @@
               <div class="cr-detail-bottom-grid">
                 <p class="cr-detail-syn">${escapeHtml(item.synopsis || 'لا يوجد وصف بعد.')}</p>
                 <div class="cr-detail-langs">
-                  <div><strong>الصوت:</strong> ${item.has_dub ? 'العربية، اليابانية' : 'اليابانية'}</div>
-                  <div><strong>الترجمة:</strong> العربية</div>
+                  <div><strong>الصوت:</strong> ${(item.has_dub && item.has_sub) ? 'العربية، اليابانية' : (item.has_dub ? 'العربية (مدبلج)' : 'اليابانية')}</div>
+                  <div><strong>الترجمة:</strong> ${item.has_sub ? 'العربية' : 'بدون ترجمة (مدبلج)'}</div>
                 </div>
               </div>
             </div>
@@ -9366,13 +9496,21 @@
         `;
 
         const savedQual = localStorage.getItem('byjr_anime_quality') || '1080';
+        const isCloudTgEp = !!(currentEp && String(currentEp.video_url || '').includes('/tg-stream/'));
         const altAudioEp = currentEp
           ? eps.find((e) => e.season_num === currentEp.season_num && e.episode_num === currentEp.episode_num && e.version_type !== currentEp.version_type)
           : null;
         const playerHtml = currentEp
           ? `
             <div class="cinema-player-wrap" id="crActivePlayerWrap">
-              <video id="cinemaVideoPlayer" controls playsinline preload="metadata" src="${escapeHtml(resolvedUrl)}"></video>
+              <div class="cinema-video-stage">
+                <video id="cinemaVideoPlayer" controls playsinline preload="metadata" src="${escapeHtml(resolvedUrl)}"></video>
+                <button id="cinemaSkipIntroBtn" type="button" class="cinema-skip-intro-btn hidden" title="تخطي المقدمة (+85 ثانية)">
+                  <span>تخطي المقدمة</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="3" height="16" rx="1"/></svg>
+                </button>
+                <span id="cinemaLiveResBadge" class="cinema-live-res-badge hidden"></span>
+              </div>
               <div id="cinemaCodecWarn" class="cinema-codec-warn hidden">
                 <span>هذا الفيديو بترميز HEVC/H.265 — شغّله بالمشغّل الأصلي بجودة HD كاملة:</span>
                 <button id="cinemaOpenNativeWarnBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">▶ تشغيل بالمشغّل الأصلي</button>
@@ -9385,10 +9523,15 @@
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                   ${altAudioEp ? `<button id="cinemaSwitchAudioBtn" type="button" class="btn btn-primary btn-sm" style="border-radius:999px;">🔊 تبديل الصوت إلى: ${altAudioEp.version_type === 'dub' ? 'مدبلج عربي 🎤' : 'ياباني مترجم 🖹'}</button>` : ''}
                   <select id="cinemaQualitySelect" class="cinema-quality-select" title="اختيار دقة العرض">
-                    <option value="1080" ${savedQual === '1080' ? 'selected' : ''}>⚙ الدقة: 1080p HD (أصلي)</option>
-                    <option value="720" ${savedQual === '720' ? 'selected' : ''}>⚙ الدقة: 720p HD</option>
-                    <option value="480" ${savedQual === '480' ? 'selected' : ''}>⚙ الدقة: 480p SD</option>
-                    <option value="360" ${savedQual === '360' ? 'selected' : ''}>⚙ الدقة: 360p توفير</option>
+                    ${isCloudTgEp
+                      ? `<option value="1080" ${savedQual === '1080' ? 'selected' : ''}>⚙ الجودة: أصلي (الأعلى متاحاً)</option>
+                         <option value="enhance" ${savedQual === 'enhance' ? 'selected' : ''}>✨ الجودة: تحسين حدة HD+</option>
+                         <option value="cinema" ${savedQual === 'cinema' ? 'selected' : ''}>🎬 الجودة: سينمائي دافئ</option>
+                         <option value="soft" ${savedQual === 'soft' ? 'selected' : ''}>👁 الجودة: مريح للعين</option>`
+                      : `<option value="1080" ${savedQual === '1080' ? 'selected' : ''}>⚙ الدقة: 1080p HD (أصلي)</option>
+                         <option value="720" ${savedQual === '720' ? 'selected' : ''}>⚙ الدقة: 720p HD (حقيقي)</option>
+                         <option value="480" ${savedQual === '480' ? 'selected' : ''}>⚙ الدقة: 480p SD (حقيقي)</option>
+                         <option value="360" ${savedQual === '360' ? 'selected' : ''}>⚙ الدقة: 360p توفير (حقيقي)</option>`}
                   </select>
                   <button id="cinemaSaveOfflineBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">💾 حفظ للمشاهدة بدون نت</button>
                   ${isLocalBridgeEp ? `<button id="cinemaOpenNativeBtn" type="button" class="btn btn-secondary btn-sm" style="border-radius:999px;">▶ المشغّل الأصلي</button>` : ''}
@@ -9485,7 +9628,40 @@
           };
         }
 
+        // Attach Hover Video Trailer Preview on the anime detail banner!
+        const detailHeroEl = $('contentDetailBody')?.querySelector('.cr-detail-hero');
+        if (detailHeroEl) {
+          attachDetailHoverTrailer(detailHeroEl, item, eps);
+        }
+
         const vid = $('cinemaVideoPlayer');
+        const skipIntroBtn = $('cinemaSkipIntroBtn');
+        const resBadge = $('cinemaLiveResBadge');
+        const updateLiveResBadge = () => {
+          if (!resBadge || !vid) return;
+          const w = vid.videoWidth || 0;
+          const h = vid.videoHeight || 0;
+          if (w > 0 && h > 0) {
+            const label = h >= 1000 ? '1080p' : h >= 700 ? '720p' : h >= 450 ? '480p' : `${h}p`;
+            resBadge.textContent = `${w}×${h} • ${label}`;
+            resBadge.classList.remove('hidden');
+          }
+        };
+        const applyCloudVisualPreset = (mode) => {
+          if (!vid) return;
+          if (mode === 'enhance') vid.style.filter = 'contrast(1.12) saturate(1.14) brightness(1.03)';
+          else if (mode === 'cinema') vid.style.filter = 'contrast(1.08) saturate(1.06) sepia(0.08) brightness(0.98)';
+          else if (mode === 'soft') vid.style.filter = 'contrast(0.96) saturate(0.92) brightness(0.93)';
+          else vid.style.filter = '';
+        };
+        if (skipIntroBtn && vid && currentEp) {
+          skipIntroBtn.onclick = () => {
+            const targetT = Math.min((vid.duration || 9999) - 2, Math.max(90, (vid.currentTime || 0) + 85));
+            try { vid.currentTime = targetT; } catch {}
+            skipIntroBtn.classList.add('hidden');
+            showToast('تم تخطي المقدمة ⏭');
+          };
+        }
         const launchNative = () => {
           if (!nativeOpenUrl) return;
           fetch(nativeOpenUrl).then(() => showToast('تم فتح الحلقة بالمشغّل الأصلي HD ✓')).catch(() => showToast('تأكد من تشغيل الجسر المحلي على اللابتوب'));
@@ -9530,13 +9706,19 @@
             if (data.progress && data.progress.episode_id === currentEp.id && data.progress.position_sec > 3) {
               try { vid.currentTime = data.progress.position_sec; } catch {}
             }
+            updateLiveResBadge();
             if ((vid.videoWidth || 0) === 0 && isLocalBridgeEp) {
               $('cinemaCodecWarn')?.classList.remove('hidden');
             }
-          }, { once: true });
+          });
           let lastSaved = 0;
           vid.ontimeupdate = () => {
             const nowSec = Math.floor(vid.currentTime || 0);
+            // Smart «تخطي المقدمة» button visibility (shown during opening intro 3s..108s on series episodes)
+            if (skipIntroBtn && item.item_type !== 'movie') {
+              const showSkip = nowSec >= 3 && nowSec <= 108 && ((vid.duration || 0) > 180 || (vid.duration || 0) === 0);
+              skipIntroBtn.classList.toggle('hidden', !showSkip);
+            }
             if (nowSec > 0 && Math.abs(nowSec - lastSaved) >= 5) {
               lastSaved = nowSec;
               api('/api/content/progress', {
@@ -9571,19 +9753,37 @@
           };
         }
         if ($('cinemaQualitySelect') && vid && currentEp) {
+          if (isCloudTgEp) applyCloudVisualPreset(savedQual);
           $('cinemaQualitySelect').onchange = () => {
             const qVal = $('cinemaQualitySelect').value || '1080';
             localStorage.setItem('byjr_anime_quality', qVal);
+            if (isCloudTgEp) {
+              applyCloudVisualPreset(qVal);
+              const names = {
+                '1080': 'الوضع الأصلي (أعلى دقة متاحة)',
+                'enhance': 'تحسين حدة وتباين HD+ ✨',
+                'cinema': 'الوضع السينمائي الدافئ 🎬',
+                'soft': 'وضع مريح للعين 👁',
+              };
+              showToast(`تم التبديل إلى: ${names[qVal] || 'أصلي'}`);
+              return;
+            }
             const curT = vid.currentTime || 0;
             const wasPlaying = !vid.paused;
             const sep = resolvedUrl.includes('?') ? '&' : '?';
-            vid.src = qVal === '1080' ? resolvedUrl : `${resolvedUrl}${sep}q=${encodeURIComponent(qVal)}`;
+            const nextUrl = qVal === '1080'
+              ? resolvedUrl
+              : `${resolvedUrl}${sep}q=${encodeURIComponent(qVal)}&ss=${Math.floor(curT)}`;
+            vid.src = nextUrl;
             vid.addEventListener('loadedmetadata', () => {
-              try { if (curT > 1) vid.currentTime = curT; } catch {}
+              if (qVal === '1080' && curT > 1) {
+                try { vid.currentTime = curT; } catch {}
+              }
+              updateLiveResBadge();
               if (wasPlaying) vid.play().catch(() => {});
             }, { once: true });
             vid.load();
-            showToast(`تم ضبط دقة العرض على ${qVal}p ✓`);
+            showToast(qVal === '1080' ? 'تم استعادة الجودة الأصلية 1080p HD ✓' : `جاري تحويل البث الحقيقي إلى ${qVal}p عبر ffmpeg...`);
           };
         }
         if ($('cinemaSaveOfflineBtn') && vid && currentEp) {

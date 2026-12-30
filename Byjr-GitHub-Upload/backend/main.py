@@ -831,7 +831,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-124"
+APP_BUILD = "20261227-125"
 
 
 @app.get("/api/health")
@@ -6855,7 +6855,7 @@ def _get_active_tunnel_base(conn: sqlite3.Connection) -> str:
             return str(row["value"]).strip().rstrip("/")
     except Exception:
         pass
-    return (os.environ.get("ANIME_TUNNEL_BASE") or "https://tools-step-orders-server.trycloudflare.com").strip().rstrip("/")
+    return (os.environ.get("ANIME_TUNNEL_BASE") or "https://patients-scientists-dose-gig.trycloudflare.com").strip().rstrip("/")
 
 
 class TunnelUpdateReq(BaseModel):
