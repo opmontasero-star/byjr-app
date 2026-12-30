@@ -6678,24 +6678,41 @@ body.user-pink-universe .settings-hero-ring {
 .cr-hero-slide .cinema-hero-content {
   z-index: 2;
 }
-.cr-trailer-pill {
+.cr-hover-trailer-video {
   position: absolute;
-  top: 14px;
-  right: 16px;
-  z-index: 9;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+.cr-hover-trailer-video.is-visible {
+  opacity: 1;
+}
+.cr-trailer-pill {
+  position: absolute !important;
+  top: 14px !important;
+  left: 16px !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: 15 !important;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, 0.84);
   backdrop-filter: blur(8px);
   color: #f8fafc;
   font-size: 11.5px;
   font-weight: 700;
-  cursor: pointer;
-  transition: background 0.18s ease, transform 0.18s ease;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.cr-trailer-pill .hidden {
+  display: none !important;
 }
 .cr-trailer-pill:hover {
   background: rgba(14, 165, 233, 0.85);
