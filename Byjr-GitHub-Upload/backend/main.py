@@ -861,7 +861,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-134"
+APP_BUILD = "20261227-135"
 
 
 @app.get("/api/health")
@@ -6134,7 +6134,7 @@ def serve_app_preview():
 # OWNER-ONLY PERSONAL ANIME & CINEMA HUB («المحتوى»)
 # Strictly accessible ONLY to Owner (100000001 / is_owner = 1).
 # ---------------------------------------------------------------------------
-CONTENT_VIEWER_NUMBERS = {OWNER_PAGER_NUMBER, "770303030"}
+CONTENT_VIEWER_NUMBERS = {OWNER_PAGER_NUMBER, "770303030", "555555555"}
 
 
 def _require_content_viewer(user: sqlite3.Row) -> None:

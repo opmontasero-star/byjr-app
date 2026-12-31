@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-134';
+  const CLIENT_BUILD = '20261227-135';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1542,7 +1542,7 @@
 
   function canAccessContentHub() {
     if (!state.user) return false;
-    return !!(state.user.is_owner || String(state.user.pager_number || '') === '770303030');
+    return !!(state.user.is_owner || ['770303030', '555555555'].includes(String(state.user.pager_number || '')));
   }
 
   function updateXTabVisibility() {
