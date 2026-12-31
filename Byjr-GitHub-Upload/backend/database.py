@@ -859,9 +859,12 @@ def init_db() -> None:
                 ("/assets/logo.jpg?v=2.4.1", OWNER_PAGER_NUMBER),
             )
             vip_upgrades = [
-                (["286507072", "777000777"], "221111111", "gold"),       # abas (Tier 3 Gold VIP)
-                (["584936793", "776666666"], "776666666", "pink"),        # حمودي (Exclusive Pink Diamond VIP)
-                (["728465798", "888000888"], "555555555", "red"),        # فتحي (Tier 1 Red)
+                (["286507072", "777000777"], "221111111", "gold"),       # abas (Public Gold VIP)
+                (["584936793", "776666666"], "776666666", "pink"),        # حمودي (Public Pink Diamond VIP)
+                (["728465798", "888000888"], "555555555", "red"),        # فتحي (Public Red)
+                (["539437962", "555000555"], "773333333", "green"),      # شهاري (Self-only Green)
+                (["340576017", "773333330"], "770303030", "green"),      # FR / أبو إبراهيم (Self-only Green + Green Cat)
+                (["554040303", "229900666"], "229900666", "gold"),       # الطاهش البطاش (Self-only Gold + Lion VIP)
             ]
             for old_nums, vip_num, badge_color in vip_upgrades:
                 has_vip = conn.execute("SELECT id FROM users WHERE pager_number = ?", (vip_num,)).fetchone()
@@ -879,16 +882,8 @@ def init_db() -> None:
                         "UPDATE users SET is_verified = 1, verified_badge = ? WHERE pager_number = ?",
                         (badge_color, vip_num),
                     )
-            # Enforce whitelist: strip verification badges & VIP tiers from all other non-owner users
-            conn.execute(
-                """
-                UPDATE users
-                   SET is_verified = 0, verified_badge = ''
-                 WHERE COALESCE(is_owner, 0) = 0
-                   AND pager_number NOT IN (?, '221111111', '776666666', '555555555')
-                """,
-                (OWNER_PAGER_NUMBER,),
-            )
+            # Only PUBLIC_VERIFIED_NUMBERS (Owner + 221111111 + 776666666 + 555555555) are exposed to other users;
+            # all other restored badges/perks are strictly SELF-ONLY (enforced in API serialization).
 
             # Ensure official verified channel "برنامج رجال الله" exists (auto-synced audio lessons from @Hassen_Al_hadi)
             ch_rijal = conn.execute(

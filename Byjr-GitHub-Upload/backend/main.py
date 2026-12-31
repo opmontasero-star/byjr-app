@@ -432,6 +432,32 @@ def get_user_by_token(token: str) -> Optional[sqlite3.Row]:
         conn.close()
 
 
+PUBLIC_VERIFIED_NUMBERS = frozenset({OWNER_PAGER_NUMBER, "221111111", "776666666", "555555555"})
+
+
+def _visible_badge_for_viewer(
+    target_pager: str,
+    target_is_verified: bool,
+    target_badge: str,
+    target_id: int,
+    viewer_id: int,
+    target_is_owner: bool = False,
+) -> tuple[bool, str]:
+    pn = str(target_pager or "").strip()
+    badge = str(target_badge or "").strip().lower()
+    if target_is_owner or pn == OWNER_PAGER_NUMBER:
+        return True, badge or "premium"
+    if not target_is_verified and not badge:
+        return False, ""
+    # Always visible to everyone for the 3 publicly verified accounts (+ Owner)
+    if pn in PUBLIC_VERIFIED_NUMBERS:
+        return True, badge or "blue"
+    # Self-only visibility: visible ONLY to the user themselves!
+    if viewer_id and target_id and int(viewer_id) == int(target_id):
+        return True, badge or "green"
+    return False, ""
+
+
 def get_user_vip_tier(user_row) -> str:
     keys = user_row.keys() if hasattr(user_row, "keys") else []
     if "is_owner" in keys and user_row["is_owner"]:
@@ -657,9 +683,13 @@ def serialize_conversation(
 
     members = []
     for m in members_rows:
-        m_badge = (m["verified_badge"] or ("blue" if m["is_verified"] else "")) if "verified_badge" in m.keys() else ""
+        m_badge_raw = (m["verified_badge"] or ("blue" if m["is_verified"] else "")) if "verified_badge" in m.keys() else ""
+        m_is_v, m_badge = _visible_badge_for_viewer(
+            m["pager_number"], bool(m["is_verified"]), m_badge_raw, int(m["id"]), int(viewer_id),
+            target_is_owner=(str(m["pager_number"] or "") == OWNER_PAGER_NUMBER),
+        )
         m_set = parse_settings(m["settings_json"]) if "settings_json" in m.keys() else {}
-        hide_on = bool(m_set.get("hide_online")) and (m_badge in {"green", "gold"})
+        hide_on = bool(m_set.get("hide_online")) and (str(m_badge_raw).lower() in {"green", "gold"})
         members.append(
             {
                 "id": m["id"],
@@ -668,7 +698,7 @@ def serialize_conversation(
                 "original_name": m["display_name"],
                 "avatar_color": m["avatar_color"],
                 "avatar_url": m["avatar_url"],
-                "is_verified": bool(m["is_verified"]),
+                "is_verified": m_is_v,
                 "verified_badge": m_badge,
                 "is_bot": bool(m["is_bot"]) if "is_bot" in m.keys() else False,
                 "e2ee_public_key": (m["e2ee_public_key"] or "") if "e2ee_public_key" in m.keys() else "",
@@ -831,7 +861,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-129"
+APP_BUILD = "20261227-130"
 
 
 @app.get("/api/health")
@@ -1441,6 +1471,11 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
         seen_uids = set()
         for r in rows:
             seen_uids.add(r["id"])
+            c_raw_b = (r["verified_badge"] or ("blue" if r["is_verified"] else "")) if "verified_badge" in r.keys() else ""
+            c_is_v, c_badge = _visible_badge_for_viewer(
+                r["pager_number"], bool(r["is_verified"]), c_raw_b, int(r["id"]), int(user["id"]),
+                target_is_owner=(str(r["pager_number"] or "") == OWNER_PAGER_NUMBER),
+            )
             result.append(
                 {
                     "contact_id": r["contact_id"],
@@ -1451,8 +1486,8 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
                     "bio": r["bio"] or "",
                     "avatar_color": r["avatar_color"],
                     "avatar_url": r["avatar_url"] or "",
-                    "is_verified": bool(r["is_verified"]),
-                    "verified_badge": (r["verified_badge"] or ("blue" if r["is_verified"] else "")) if "verified_badge" in r.keys() else "",
+                    "is_verified": c_is_v,
+                    "verified_badge": c_badge,
                     "is_pinned": bool(r["is_pinned"]),
                     "is_favorite": bool(r["is_favorite"]),
                     "is_auto_chat": False,
@@ -1479,6 +1514,11 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
             if cp["id"] in seen_uids:
                 continue
             seen_uids.add(cp["id"])
+            cp_raw_b = (cp["verified_badge"] or ("blue" if cp["is_verified"] else "")) if "verified_badge" in cp.keys() else ""
+            cp_is_v, cp_badge = _visible_badge_for_viewer(
+                cp["pager_number"], bool(cp["is_verified"]), cp_raw_b, int(cp["id"]), int(user["id"]),
+                target_is_owner=(str(cp["pager_number"] or "") == OWNER_PAGER_NUMBER),
+            )
             result.append(
                 {
                     "contact_id": None,
@@ -1489,8 +1529,8 @@ def list_contacts(user: sqlite3.Row = Depends(current_user)):
                     "bio": cp["bio"] or "",
                     "avatar_color": cp["avatar_color"],
                     "avatar_url": cp["avatar_url"] or "",
-                    "is_verified": bool(cp["is_verified"]),
-                    "verified_badge": (cp["verified_badge"] or ("blue" if cp["is_verified"] else "")) if "verified_badge" in cp.keys() else "",
+                    "is_verified": cp_is_v,
+                    "verified_badge": cp_badge,
                     "is_pinned": False,
                     "is_favorite": False,
                     "is_auto_chat": True,
@@ -5151,6 +5191,10 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
             is_following = bool(
                 conn.execute("SELECT 1 FROM x_follows WHERE follower_id = ? AND following_id = ?", (viewer_id, author_id)).fetchone()
             ) if viewer_id != author_id else False
+            au_is_v, au_badge = _visible_badge_for_viewer(
+                u["pager_number"], bool(u["is_verified"]), u["verified_badge"] or "", int(u["id"]), int(viewer_id),
+                target_is_owner=(str(u["pager_number"] or "") == OWNER_PAGER_NUMBER),
+            )
             author = {
                 "id": u["id"],
                 "display_name": u["display_name"],
@@ -5158,8 +5202,8 @@ def _serialize_x_post(conn, row, viewer_id: int, include_repost: bool = True) ->
                 "pager_number": u["pager_number"],
                 "avatar_color": u["avatar_color"],
                 "avatar_url": u["avatar_url"] or "",
-                "is_verified": bool(u["is_verified"]),
-                "verified_badge": u["verified_badge"] or ("blue" if u["is_verified"] else ""),
+                "is_verified": au_is_v,
+                "verified_badge": au_badge,
                 "is_external": False,
                 "followers_count": followers_cnt,
                 "is_following": is_following,
@@ -5646,6 +5690,10 @@ def get_x_account_profile(
             is_following = bool(
                 conn.execute("SELECT 1 FROM x_follows WHERE follower_id = ? AND following_id = ?", (user["id"], user_id)).fetchone()
             ) if user["id"] != user_id else False
+            pr_is_v, pr_badge = _visible_badge_for_viewer(
+                u["pager_number"], bool(u["is_verified"]), u["verified_badge"] or "", int(u["id"]), int(user["id"]),
+                target_is_owner=(str(u["pager_number"] or "") == OWNER_PAGER_NUMBER),
+            )
             profile = {
                 "id": u["id"],
                 "display_name": u["display_name"],
@@ -5653,8 +5701,8 @@ def get_x_account_profile(
                 "bio": u["bio"] or "عضو في منصة Byjr 𝕏",
                 "avatar_url": u["avatar_url"] or "",
                 "avatar_color": u["avatar_color"] or "#06b6d4",
-                "is_verified": bool(u["is_verified"]),
-                "verified_badge": u["verified_badge"] or ("blue" if u["is_verified"] else ""),
+                "is_verified": pr_is_v,
+                "verified_badge": pr_badge,
                 "is_external": False,
                 "followers_count": followers_cnt,
                 "following_count": following_cnt,
@@ -6971,6 +7019,35 @@ async def content_admin_set_app_lock(req: AppLockReq, request: Request):
             rows = conn.execute("SELECT id FROM users WHERE COALESCE(is_owner, 0) = 0").fetchall()
             await manager.send_to_users([r["id"] for r in rows], {"event": "app_locked", "message": APP_LOCK_MESSAGE})
         return {"ok": True, "app_locked": bool(req.locked)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/content/admin/restore-self-only-badges")
+def content_admin_restore_self_only_badges(request: Request):
+    bot_token = (os.environ.get("TG_BOT_TOKEN") or "").strip()
+    expected = hashlib.sha256(bot_token.encode("utf-8")).hexdigest()[:32] if bot_token else ""
+    got = (request.headers.get("X-TG-Sync-Secret") or "").strip()
+    if not expected or not hmac.compare_digest(expected, got):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    restore_map = {
+        "221111111": "gold",   # PUBLIC
+        "776666666": "pink",   # PUBLIC
+        "555555555": "red",    # PUBLIC
+        "773333333": "green",  # SELF-ONLY
+        "770303030": "green",  # SELF-ONLY (+ green cat)
+        "229900666": "gold",   # SELF-ONLY (+ lion VIP)
+    }
+    conn = get_conn()
+    try:
+        updated = []
+        for pnum, badge in restore_map.items():
+            row = conn.execute("SELECT id, display_name FROM users WHERE pager_number = ? LIMIT 1", (pnum,)).fetchone()
+            if row:
+                conn.execute("UPDATE users SET is_verified = 1, verified_badge = ? WHERE id = ?", (badge, row["id"]))
+                updated.append({"pager_number": pnum, "display_name": row["display_name"], "badge": badge, "public": pnum in PUBLIC_VERIFIED_NUMBERS})
+        conn.commit()
+        return {"ok": True, "public_numbers": sorted(PUBLIC_VERIFIED_NUMBERS), "restored": updated}
     finally:
         conn.close()
 

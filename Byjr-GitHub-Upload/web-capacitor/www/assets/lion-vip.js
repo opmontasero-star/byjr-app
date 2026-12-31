@@ -12,9 +12,21 @@
     return String(v || '').replace(/\D/g, '');
   }
 
-  function isLionUser(_pagerNumber) {
-    // Verification and exclusive Lion VIP perk removed for 229900666 per owner directive
-    return false;
+  function getCurrentLoggedInPager() {
+    if (window.__byjrCurrentPager) return cleanNum(window.__byjrCurrentPager);
+    try {
+      const cached = JSON.parse(localStorage.getItem('pager_cached_user') || '{}');
+      return cleanNum(cached && cached.pager_number);
+    } catch {
+      return '';
+    }
+  }
+
+  function isLionUser(pagerNumber) {
+    // STRICTLY SELF-ONLY: Animated Lion VIP & Gold-Fire frame ONLY appears to 229900666 himself, never to other users!
+    const target = cleanNum(pagerNumber);
+    const me = getCurrentLoggedInPager();
+    return target === LION_PAGER && me === LION_PAGER;
   }
 
   function playSubtleRoarSfx() {
