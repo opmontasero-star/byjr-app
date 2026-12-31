@@ -160,7 +160,7 @@
         "episode_num": 16,
         "title": "Episode 16",
         "version_type": "dub",
-        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D8%AC%D9%88%D8%AC%D9%88%D8%AA%D8%B3%D9%88%20%D9%83%D8%A7%D9%8A%D8%B3%D9%86%20%D9%85%D8%AF%D8%A8%D9%84%D8%AC/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%A3%D9%88%D9%84/%D8%A3%D9%86%D9%85%D9%8A%20%D8%AC%D9%88%D8%AC%D9%88%D8%AA%D8%B3%D9%88%20%D9%83%D8%A7%D9%8A%D8%B3%D9%86%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%8516.mp4",
+        "video_url": "/api/content/tg-stream/536",
         "file_size": 278677344,
         "thumbnail_url": "https://img1.ak.crunchyroll.com/i/spire3-tmb/634b1b5aef81deacc96de1196136e3821616157733_full.jpg"
       },
@@ -7603,7 +7603,7 @@
         "version_type": "dub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%201.mp4",
         "file_size": 163003050,
-        "thumbnail_url": "https://img1.ak.crunchyroll.com/i/spire4-tmb/51f4f0e6b0122b8497ddd1044a27c6c41743764516_full.jpg",
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e1.webp?v=1",
         "duration": "23m"
       },
       {
@@ -7613,7 +7613,27 @@
         "version_type": "dub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%202.mp4",
         "file_size": 141499638,
-        "thumbnail_url": "https://img1.ak.crunchyroll.com/i/spire1-tmb/744765bb5939a0d1126c07fa2972fb0b1744392511_full.jpg",
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e2.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 3,
+        "title": "Episode 3",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%203.mp4",
+        "file_size": 665781828,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e3.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 4,
+        "title": "Episode 4",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%204.mp4",
+        "file_size": 676519441,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e4.webp?v=1",
         "duration": "23m"
       },
       {
@@ -7628,12 +7648,52 @@
       },
       {
         "season_num": 3,
+        "episode_num": 6,
+        "title": "Episode 6",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%206.mp4",
+        "file_size": 718512707,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e6.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 7,
+        "title": "Episode 7",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%207.mp4",
+        "file_size": 696002449,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e7.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 8,
+        "title": "Episode 8",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%208.mp4",
+        "file_size": 639444694,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e8.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
         "episode_num": 9,
         "title": "Episode 9",
         "version_type": "dub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%209.mp4",
         "file_size": 92486671,
         "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e9.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 10,
+        "title": "Episode 10",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2010.mp4",
+        "file_size": 641070872,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e10.webp?v=1",
         "duration": "23m"
       },
       {
@@ -7648,12 +7708,82 @@
       },
       {
         "season_num": 3,
+        "episode_num": 12,
+        "title": "Episode 12",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2012.mp4",
+        "file_size": 689989459,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e12.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 13,
+        "title": "Episode 13",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2013.mp4",
+        "file_size": 605445491,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e13.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 14,
+        "title": "Episode 14",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2014.mp4",
+        "file_size": 710398232,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e14.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 15,
+        "title": "Episode 15",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2015.mp4",
+        "file_size": 673137018,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e15.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
         "episode_num": 16,
         "title": "Episode 16",
         "version_type": "dub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2016.mp4",
         "file_size": 121474339,
         "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e16.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 17,
+        "title": "Episode 17",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2017.mp4",
+        "file_size": 727367945,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e17.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 18,
+        "title": "Episode 18",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2018.mp4",
+        "file_size": 730561007,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e18.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 19,
+        "title": "Episode 19",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2019.mp4",
+        "file_size": 720081340,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e19.webp?v=1",
         "duration": "23m"
       },
       {
@@ -7668,12 +7798,52 @@
       },
       {
         "season_num": 3,
+        "episode_num": 21,
+        "title": "Episode 21",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2021.mp4",
+        "file_size": 715989816,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e21.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 22,
+        "title": "Episode 22",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2022.mp4",
+        "file_size": 715459701,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e22.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
         "episode_num": 23,
         "title": "Episode 23",
         "version_type": "dub",
         "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2023.mp4",
         "file_size": 123805547,
         "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e23.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 24,
+        "title": "Episode 24",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2024.mp4",
+        "file_size": 737770137,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e24.webp?v=1",
+        "duration": "23m"
+      },
+      {
+        "season_num": 3,
+        "episode_num": 25,
+        "title": "Episode 25",
+        "version_type": "dub",
+        "video_url": "http://127.0.0.1:8765/stream/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3/%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D8%A7%D9%84%D8%AB%D8%A7%D9%84%D8%AB/%D8%A3%D9%86%D9%85%D9%8A%20%D9%81%D8%A7%D9%8A%D8%B1%20%D9%81%D9%88%D8%B1%D8%B3%20%D8%A7%D9%84%D8%AD%D9%84%D9%82%D8%A9%20%D8%B1%D9%82%D9%85%2025.mp4",
+        "file_size": 667342550,
+        "thumbnail_url": "/assets/anime/ep_thumbs/fireforce_s3_e25.webp?v=1",
         "duration": "23m"
       }
     ],
