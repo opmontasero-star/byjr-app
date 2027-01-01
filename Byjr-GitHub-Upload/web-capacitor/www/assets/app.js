@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-140';
+  const CLIENT_BUILD = '20261227-141';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9767,10 +9767,21 @@
           ${playerHtml}
           <div class="cr-eps-toolbar">
             <h3 style="margin:0;color:#fff;font-size:17px;">الموسم ${filteredEps[0]?.season_num || 1} • (${filteredEps.length} حلقة)</h3>
-            <div style="display:flex;gap:8px;align-items:center;">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               ${verTabsHtml}
+              ${filteredEps.length > 0 ? `<button type="button" id="crDownloadSeasonBtn" class="cr-dl-season-btn" title="اختيار مجلد/قرص وتنزيل الموسم كامل مرتب ومرقّم">⬇ تنزيل الموسم كامل (${filteredEps.length})</button>` : ''}
               <button type="button" id="crSortEpsBtn" class="cr-sort-btn">⇅ ${sortOrder === 'asc' ? 'الأقدم' : 'الأحدث'}</button>
             </div>
+          </div>
+          <div id="crSeasonDlPanel" class="cr-season-dl-panel hidden">
+            <div class="cr-season-dl-head">
+              <div>
+                <div id="crSeasonDlTitle" class="cr-season-dl-title">جاري تجهيز تنزيل الموسم...</div>
+                <div id="crSeasonDlSub" class="cr-season-dl-sub"></div>
+              </div>
+              <button type="button" id="crSeasonDlCancelBtn" class="cr-season-dl-cancel">⏹ إيقاف</button>
+            </div>
+            <div class="cr-season-dl-track"><div id="crSeasonDlFill" class="cr-season-dl-fill"></div></div>
           </div>
           ${epsHtml}
         `;
@@ -10035,15 +10046,29 @@
             }
           };
         }
+        const cleanWinName = (s) => String(s || 'Anime').replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const buildOrderedEpFileName = (epObj, totalCount) => {
+          const padLen = Math.max(2, String(totalCount || 12).length);
+          const epNumPad = String(epObj.episode_num || 1).padStart(padLen, '0');
+          const verLabel = epObj.version_type === 'dub' ? 'مدبلج' : 'مترجم';
+          const baseTitle = cleanWinName(item.title || item.title_en || 'Anime');
+          if (item.item_type === 'movie') return `${baseTitle} (${verLabel}).mp4`;
+          return `${baseTitle} - الموسم ${epObj.season_num || 1} - الحلقة رقم ${epNumPad} (${verLabel}).mp4`;
+        };
+        const buildEpDownloadUrl = (epObj, fname) => {
+          let fullUrl = resolveAnimeStreamUrl(epObj.video_url);
+          if (fullUrl.includes('/tg-stream/')) {
+            const sep = fullUrl.includes('?') ? '&' : '?';
+            fullUrl = `${fullUrl}${sep}dl=1&fname=${encodeURIComponent(fname)}`;
+          }
+          return fullUrl;
+        };
         if ($('cinemaDownloadEpBtn') && currentEp) {
           $('cinemaDownloadEpBtn').onclick = () => {
-            const fname = `${item.title}_S${currentEp.season_num}E${currentEp.episode_num}.mp4`.replace(/[^\w\u0600-\u06FF.-]+/g, '_');
+            const maxEpNum = Math.max(12, ...filteredEps.map((x) => Number(x.episode_num || 0)));
+            const fname = buildOrderedEpFileName(currentEp, maxEpNum);
             // Always resolve through tunnel for remote viewers (770303030 & 555555555), NEVER raw 127.0.0.1!
-            let fullUrl = resolveAnimeStreamUrl(currentEp.video_url);
-            if (fullUrl.includes('/tg-stream/')) {
-              const sep = fullUrl.includes('?') ? '&' : '?';
-              fullUrl = `${fullUrl}${sep}dl=1&fname=${encodeURIComponent(fname)}`;
-            }
+            const fullUrl = buildEpDownloadUrl(currentEp, fname);
             if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
               window.ByjrNative.downloadFile(fullUrl, fname, 'video/mp4');
               showToast('جاري تنزيل الحلقة إلى الجهاز...');
@@ -10055,7 +10080,160 @@
               document.body.appendChild(a);
               a.click();
               a.remove();
-              showToast('بدأ تنزيل الحلقة على جهازك ⬇');
+              showToast(`بدأ تنزيل: ${fname}`);
+            }
+          };
+        }
+        if ($('crDownloadSeasonBtn') && filteredEps.length > 0) {
+          const sBtn = $('crDownloadSeasonBtn');
+          sBtn.onclick = async () => {
+            const orderedEps = [...filteredEps].sort((a, b) => (Number(a.season_num || 1) - Number(b.season_num || 1)) || (Number(a.episode_num || 0) - Number(b.episode_num || 0)));
+            const maxEpNum = Math.max(...orderedEps.map((x) => Number(x.episode_num || 0)), orderedEps.length);
+            const seasonNum = orderedEps[0]?.season_num || 1;
+            const verLabel = orderedEps[0]?.version_type === 'dub' ? 'مدبلج' : 'مترجم';
+            const folderName = cleanWinName(`${item.title || item.title_en || 'Anime'} - الموسم ${seasonNum} (${verLabel})`);
+            const panel = $('crSeasonDlPanel');
+            const titleEl = $('crSeasonDlTitle');
+            const subEl = $('crSeasonDlSub');
+            const fillEl = $('crSeasonDlFill');
+            const cancelBtn = $('crSeasonDlCancelBtn');
+
+            const canPickFolder = typeof window.showDirectoryPicker === 'function';
+            if (canPickFolder) {
+              let rootHandle = null;
+              try {
+                rootHandle = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'downloads' });
+              } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                showToast('تعذر فتح نافذة اختيار المجلد — سيتم استخدام التنزيل المرتب الافتراضي');
+              }
+              if (rootHandle) {
+                let targetDir = rootHandle;
+                try {
+                  targetDir = await rootHandle.getDirectoryHandle(folderName, { create: true });
+                } catch {}
+                const controller = new AbortController();
+                let cancelled = false;
+                if (cancelBtn) {
+                  cancelBtn.onclick = () => {
+                    cancelled = true;
+                    controller.abort();
+                    cancelBtn.disabled = true;
+                    if (titleEl) titleEl.textContent = '⏹ تم إيقاف تنزيل الموسم (يمكنك الضغط مجدداً للاستكمال)';
+                  };
+                }
+                sBtn.disabled = true;
+                panel?.classList.remove('hidden');
+                let doneCount = 0;
+                let skippedCount = 0;
+                try {
+                  for (let idx = 0; idx < orderedEps.length; idx++) {
+                    if (cancelled) break;
+                    const epObj = orderedEps[idx];
+                    const fname = buildOrderedEpFileName(epObj, maxEpNum);
+                    // Resume support: skip already downloaded files (>100KB)
+                    try {
+                      const existingHandle = await targetDir.getFileHandle(fname, { create: false });
+                      const existingFile = await existingHandle.getFile();
+                      if (existingFile && existingFile.size > 100 * 1024) {
+                        doneCount++;
+                        skippedCount++;
+                        if (fillEl) fillEl.style.width = `${Math.round((doneCount * 100) / orderedEps.length)}%`;
+                        if (titleEl) titleEl.textContent = `⏭ تم تخطي حلقة موجودة مسبقاً (${doneCount}/${orderedEps.length}): ${fname}`;
+                        continue;
+                      }
+                    } catch {}
+
+                    if (titleEl) titleEl.textContent = `⬇ (${idx + 1}/${orderedEps.length}) ${fname}`;
+                    if (subEl) subEl.textContent = `المجلد: ${rootHandle.name} / ${folderName} • جاري بدء التنزيل...`;
+                    const dlUrl = buildEpDownloadUrl(epObj, fname);
+                    const resp = await fetch(dlUrl, { signal: controller.signal, mode: 'cors' });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status} — ${fname}`);
+                    const totalBytes = Number(resp.headers.get('Content-Length') || epObj.file_size || 0);
+                    const fh = await targetDir.getFileHandle(fname, { create: true });
+                    const writable = await fh.createWritable();
+                    const t0 = Date.now();
+                    let gotBytes = 0;
+                    if (resp.body && typeof resp.body.getReader === 'function') {
+                      const reader = resp.body.getReader();
+                      while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        await writable.write(value);
+                        gotBytes += value.byteLength;
+                        const epPct = totalBytes > 0 ? Math.min(1, gotBytes / totalBytes) : 0;
+                        const overallPct = Math.round(((idx + epPct) * 100) / orderedEps.length);
+                        const mbGot = (gotBytes / (1024 * 1024)).toFixed(1);
+                        const mbTot = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '?';
+                        const speed = ((gotBytes / (1024 * 1024)) / Math.max(0.2, (Date.now() - t0) / 1000)).toFixed(2);
+                        if (fillEl) fillEl.style.width = `${overallPct}%`;
+                        if (subEl) subEl.textContent = `المجلد: ${rootHandle.name}/${folderName} • ${mbGot} / ${mbTot} MB • ${speed} MB/s`;
+                      }
+                    } else {
+                      const blob = await resp.blob();
+                      await writable.write(blob);
+                      gotBytes = blob.size;
+                    }
+                    await writable.close();
+                    doneCount++;
+                  }
+                  if (!cancelled) {
+                    if (fillEl) fillEl.style.width = '100%';
+                    if (titleEl) titleEl.textContent = `✓ اكتمل تنزيل الموسم (${doneCount}/${orderedEps.length}) داخل "${folderName}"`;
+                    if (subEl) subEl.textContent = skippedCount > 0 ? `تم تخطي ${skippedCount} حلقة كانت موجودة مسبقاً.` : 'جميع الحلقات مرتبة ومرقّمة بنجاح.';
+                    showToast(`اكتمل تنزيل الموسم كامل (${doneCount} حلقة) داخل "${folderName}" ✓`);
+                  }
+                } catch (err) {
+                  if (!cancelled) {
+                    if (titleEl) titleEl.textContent = `⚠ توقف التنزيل عند الحلقة ${doneCount + 1} من ${orderedEps.length}`;
+                    if (subEl) subEl.textContent = `${String(err?.message || err)} — اضغط مجدداً على نفس المجلد للاستكمال.`;
+                    showToast('تعذر إكمال إحدى الحلقات — يمكنك الاستكمال بالضغط مجدداً');
+                  }
+                } finally {
+                  sBtn.disabled = false;
+                  if (cancelBtn) cancelBtn.disabled = false;
+                }
+                return;
+              }
+            }
+
+            // Fallback (Android / Safari / Firefox): sequential ordered downloads into chosen browser Downloads location
+            let cancelled = false;
+            sBtn.disabled = true;
+            panel?.classList.remove('hidden');
+            if (cancelBtn) {
+              cancelBtn.onclick = () => {
+                cancelled = true;
+                if (titleEl) titleEl.textContent = '⏹ تم إيقاف إرسال باقي الحلقات للتنزيل';
+              };
+            }
+            for (let idx = 0; idx < orderedEps.length; idx++) {
+              if (cancelled) break;
+              const epObj = orderedEps[idx];
+              const fname = buildOrderedEpFileName(epObj, maxEpNum);
+              const fullUrl = buildEpDownloadUrl(epObj, fname);
+              if (fillEl) fillEl.style.width = `${Math.round(((idx + 1) * 100) / orderedEps.length)}%`;
+              if (titleEl) titleEl.textContent = `⬇ جاري إرسال الحلقة ${idx + 1} من ${orderedEps.length}: ${fname}`;
+              if (subEl) subEl.textContent = 'على الهاتف/هذا المتصفح تُحفظ الحلقات مرتبة في مجلد التنزيلات المحدد بإعدادات المتصفح.';
+              if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
+                window.ByjrNative.downloadFile(fullUrl, fname, 'video/mp4');
+              } else {
+                const a = document.createElement('a');
+                a.href = fullUrl;
+                a.download = fname;
+                a.rel = 'noopener';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+              }
+              if (idx < orderedEps.length - 1) {
+                await new Promise((r) => setTimeout(r, 1200));
+              }
+            }
+            sBtn.disabled = false;
+            if (!cancelled) {
+              if (titleEl) titleEl.textContent = `✓ تم بدء تنزيل جميع حلقات الموسم (${orderedEps.length} حلقة) بالترتيب الصحيح`;
+              showToast(`بدأ تنزيل الموسم كامل (${orderedEps.length} حلقة) مرتبة ومرقّمة ⬇`);
             }
           };
         }

@@ -861,7 +861,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-140"
+APP_BUILD = "20261227-141"
 
 
 @app.get("/api/health")
@@ -6775,8 +6775,14 @@ async def content_tg_stream(msg_id: int, request: Request):
     }
     if request.query_params.get("dl") == "1":
         raw_fn = (request.query_params.get("fname") or f"byjr_episode_{msg_id}.mp4").strip()
-        safe_fn = re.sub(r'[^A-Za-z0-9._-]+', '_', raw_fn) or f"byjr_episode_{msg_id}.mp4"
-        headers["Content-Disposition"] = f'attachment; filename="{safe_fn}"'
+        clean_utf8 = re.sub(r'[\\/:*?"<>|\r\n]+', ' ', raw_fn).strip() or f"byjr_episode_{msg_id}.mp4"
+        if not clean_utf8.lower().endswith((".mp4", ".mkv", ".webm")):
+            clean_utf8 += ".mp4"
+        ascii_fb = re.sub(r'[^A-Za-z0-9._-]+', '_', clean_utf8).strip('._') or f"byjr_episode_{msg_id}.mp4"
+        if not ascii_fb.lower().endswith((".mp4", ".mkv", ".webm")):
+            ascii_fb += ".mp4"
+        enc_utf8 = urllib.parse.quote(clean_utf8, safe="")
+        headers["Content-Disposition"] = f'attachment; filename="{ascii_fb}"; filename*=UTF-8\'\'{enc_utf8}'
     if status_code == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
     if request.method == "HEAD":

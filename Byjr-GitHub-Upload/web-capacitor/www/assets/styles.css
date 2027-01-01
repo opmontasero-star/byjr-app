@@ -5185,6 +5185,82 @@ body.light .attach-opt:hover {
   font-weight: 700;
   cursor: pointer;
 }
+.cr-dl-season-btn {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #fff;
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  border-radius: 8px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.25);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.cr-dl-season-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+.cr-dl-season-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.cr-season-dl-panel {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cr-season-dl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cr-season-dl-title {
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 800;
+}
+.cr-season-dl-sub {
+  color: #94a3b8;
+  font-size: 12px;
+}
+.cr-season-dl-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(51, 65, 85, 0.8);
+  overflow: hidden;
+}
+.cr-season-dl-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #3b82f6, #818cf8);
+  transition: width 0.2s ease;
+}
+.cr-season-dl-cancel {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cr-season-dl-cancel:hover {
+  background: rgba(239, 68, 68, 0.3);
+}
 .cr-ep-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
