@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-138';
+  const CLIENT_BUILD = '20261227-139';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -7388,11 +7388,13 @@
         try {
           if ('caches' in window) {
             const keys = await caches.keys();
-            await Promise.all(keys.map((k) => caches.delete(k)));
+            // ONLY wipe app shell caches — preserve user's offline saved anime ('byjr-anime-offline-v1')!
+            await Promise.all(keys.filter((k) => k !== 'byjr-anime-offline-v1').map((k) => caches.delete(k)));
           }
           if ('serviceWorker' in navigator) {
             const regs = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(regs.map((r) => r.unregister()));
+            // Update SW in place instead of unregistering so Web Push subscriptions stay active!
+            await Promise.all(regs.map((r) => r.update().catch(() => {})));
           }
         } catch {}
         if (state.isOfflineShell && window.ByjrNative && typeof window.ByjrNative.openOnlineApp === 'function') {
