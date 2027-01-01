@@ -861,7 +861,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-136"
+APP_BUILD = "20261227-137"
 
 
 @app.get("/api/health")
@@ -6720,7 +6720,9 @@ async def content_tg_stream(msg_id: int, request: Request):
     if status_code == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
     if request.method == "HEAD":
-        return Response(status_code=status_code, headers=headers)
+        head_hdrs = {k: v for k, v in headers.items() if k.lower() != "content-length"}
+        head_hdrs["X-File-Size"] = str(file_size)
+        return Response(status_code=status_code, headers=head_hdrs)
 
     client = await _get_tg_stream_client()
 
