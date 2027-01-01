@@ -1,12 +1,12 @@
 // Network-First with Offline Shell Fallback Service Worker
 // - Online: ALWAYS fetches the latest live app/CSS/JS from Render & refreshes the offline cache
 // - Offline: Opens the full Byjr UI immediately from the cached shell (zero internet needed!)
-const CACHE_NAME = 'byjr-offline-shell-20261227-137';
+const CACHE_NAME = 'byjr-offline-shell-20261227-138';
 const PRECACHE_URLS = [
   '/app',
   '/manifest.json',
-  '/assets/styles.css?v=2.4.0&b=20261227-137',
-  '/assets/app.js?v=2.4.0&b=20261227-137',
+  '/assets/styles.css?v=2.4.0&b=20261227-138',
+  '/assets/app.js?v=2.4.0&b=20261227-138',
   '/assets/byjr-ringtone.mp3',
   '/assets/logo.jpg',
   '/assets/channel-salem.jpg',
@@ -74,5 +74,73 @@ self.addEventListener('fetch', (e) => {
         }
         return new Response('Offline', { status: 503 });
       })
+  );
+});
+
+// =========================================================================
+// WHATSAPP-STYLE BACKGROUND WEB PUSH (Messages + Ringing Incoming Calls)
+// Works even when Byjr tab/app is COMPLETELY CLOSED or phone is locked!
+// =========================================================================
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { title: 'بيجر • Byjr', body: event.data ? event.data.text() : 'لديك إشعار جديد' };
+  }
+
+  const isCall = payload.type === 'call';
+  const title = payload.title || (isCall ? '📞 مكالمة واردة • بيجر' : 'رسالة جديدة • بيجر');
+  const options = {
+    body: payload.body || (isCall ? 'مكالمة واردة الآن — اضغط للرد' : 'أرسل لك رسالة جديدة'),
+    icon: payload.icon || '/assets/logo.jpg',
+    badge: '/assets/logo.jpg',
+    tag: payload.tag || (isCall ? `byjr-call-${payload.call_id || 'ring'}` : `byjr-msg-${payload.conversation_id || 'new'}`),
+    renotify: true,
+    requireInteraction: isCall ? true : false,
+    silent: false,
+    vibrate: isCall ? [500, 200, 500, 200, 700, 200, 700] : [200, 100, 200],
+    dir: 'rtl',
+    lang: 'ar',
+    data: {
+      type: payload.type || 'message',
+      conversation_id: payload.conversation_id || 0,
+      call_id: payload.call_id || 0,
+      url: isCall
+        ? `/app?call=${payload.call_id || 1}`
+        : (payload.conversation_id ? `/app?conv=${payload.conversation_id}` : '/app'),
+    },
+  };
+  if (isCall) {
+    options.actions = [
+      { action: 'answer', title: '📞 رد الآن' },
+      { action: 'decline', title: '✖ إغلاق' },
+    ];
+  }
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  const notif = event.notification;
+  const data = (notif && notif.data) || {};
+  notif.close();
+  if (event.action === 'decline') {
+    return;
+  }
+  const targetUrl = data.url || '/app';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
+      for (const client of clientsArr) {
+        if (client.url && client.url.includes('/app')) {
+          try {
+            client.postMessage({ type: 'byjr_push_click', payload: data });
+          } catch {}
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });

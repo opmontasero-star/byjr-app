@@ -861,7 +861,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-137"
+APP_BUILD = "20261227-138"
 
 
 @app.get("/api/health")
@@ -2165,6 +2165,36 @@ async def _validate_and_broadcast_message(
     if ws_tasks:
         await asyncio.gather(*ws_tasks, return_exceptions=True)
 
+    # Real WhatsApp-style background Web Push notification (even when app/browser is CLOSED!)
+    if not (sender["is_bot"] if "is_bot" in sender.keys() else False):
+        push_recipients = [uid for uid in member_ids if uid != sender["id"]]
+        if push_recipients:
+            if msg_type == "audio":
+                p_preview = "🎤 رسالة صوتية"
+            elif msg_type == "image":
+                p_preview = "📷 صورة"
+            elif msg_type == "video":
+                p_preview = "🎥 فيديو"
+            elif msg_type == "file":
+                p_preview = "📎 ملف مرفق"
+            else:
+                p_preview = (content or "").strip()[:110] or "رسالة جديدة"
+            sender_label = sender["display_name"] or "مستخدم بيجر"
+            conv_title = (conv["title"] or "").strip() if conv["type"] == "group" else ""
+            p_title = f"{sender_label} • {conv_title}" if conv_title else sender_label
+            dispatch_web_push_async(
+                push_recipients,
+                {
+                    "type": "message",
+                    "title": p_title,
+                    "body": p_preview,
+                    "conversation_id": conversation_id,
+                    "tag": f"byjr-msg-{conversation_id}",
+                    "icon": (sender["avatar_url"] or "/assets/logo.jpg"),
+                },
+                urgency="high",
+            )
+
     # 24/7 Smart Conversational Admin Bot Auto-Responder (varied, detailed, non-repeating!)
     if conv["type"] == "direct" and msg_type == "text":
         bot_row = conn.execute("SELECT id FROM users WHERE is_bot = 1 LIMIT 1").fetchone()
@@ -3264,6 +3294,22 @@ async def start_call(req: CallStartReq, user: sqlite3.Row = Depends(current_user
                     "caller": user_to_public(user, online_ids=manager.online_user_ids()),
                 },
             )
+            # High-priority background Web Push so callee wakes up & rings even if app is CLOSED!
+            c_kind = "فيديو" if req.call_type == "video" else "صوتية"
+            g_title = (conv["title"] if conv else "مكالمة جماعية") or "مكالمة جماعية"
+            dispatch_web_push_async(
+                other_ids,
+                {
+                    "type": "call",
+                    "title": f"📞 مكالمة {c_kind} جماعية • {g_title}",
+                    "body": f"{user['display_name']} يتصل الآن — اضغط للرد",
+                    "call_id": call_id,
+                    "conversation_id": req.conversation_id,
+                    "tag": f"byjr-call-{call_id}",
+                    "icon": (user["avatar_url"] or "/assets/logo.jpg"),
+                },
+                urgency="high",
+            )
             return {
                 "call_id": call_id,
                 "call_type": req.call_type,
@@ -3308,6 +3354,20 @@ async def start_call(req: CallStartReq, user: sqlite3.Row = Depends(current_user
                 "call_type": req.call_type,
                 "caller": user_to_public(user, online_ids=manager.online_user_ids()),
             },
+        )
+        # High-priority background Web Push so callee's phone/PC rings even when app is CLOSED!
+        c_kind = "فيديو" if req.call_type == "video" else "صوتية"
+        dispatch_web_push_async(
+            [target["id"]],
+            {
+                "type": "call",
+                "title": f"📞 مكالمة {c_kind} واردة • {user['display_name']}",
+                "body": f"{user['display_name']} يتصل بك الآن — اضغط للرد",
+                "call_id": call_id,
+                "tag": f"byjr-call-{call_id}",
+                "icon": (user["avatar_url"] or "/assets/logo.jpg"),
+            },
+            urgency="high",
         )
         return {
             "call_id": call_id,
@@ -7100,6 +7160,202 @@ def content_admin_enforce_verified_whitelist(request: Request):
         return {"ok": True, "stripped_count": len(stripped), "stripped": stripped, "kept": list(keep)}
     finally:
         conn.close()
+
+
+# ===========================================================================
+# WHATSAPP-STYLE BACKGROUND WEB PUSH (VAPID / RFC 8291) — Messages & Calls
+# ===========================================================================
+_VAPID_CACHE: dict[str, str] | None = None
+
+
+def _get_or_create_vapid_keys() -> dict[str, str]:
+    global _VAPID_CACHE
+    if _VAPID_CACHE is not None:
+        return _VAPID_CACHE
+    env_pub = (os.environ.get("VAPID_PUBLIC_KEY") or "").strip()
+    env_priv = (os.environ.get("VAPID_PRIVATE_KEY") or "").strip()
+    if env_pub and env_priv:
+        _VAPID_CACHE = {"public": env_pub, "private": env_priv}
+        return _VAPID_CACHE
+
+    conn = get_conn()
+    try:
+        r_pub = conn.execute("SELECT value FROM app_meta WHERE key = 'vapid_public_key'").fetchone()
+        r_priv = conn.execute("SELECT value FROM app_meta WHERE key = 'vapid_private_key'").fetchone()
+        if r_pub and r_priv and r_pub["value"] and r_priv["value"]:
+            _VAPID_CACHE = {"public": str(r_pub["value"]), "private": str(r_priv["value"])}
+            return _VAPID_CACHE
+
+        # Generate persistent ECDSA P-256 VAPID keypair automatically (saved forever in DB)
+        import base64 as _b64
+        from cryptography.hazmat.primitives.asymmetric import ec as _ec
+        from cryptography.hazmat.primitives import serialization as _ser
+
+        priv_key = _ec.generate_private_key(_ec.SECP256R1())
+        priv_raw = priv_key.private_numbers().private_value.to_bytes(32, "big")
+        pub_raw = priv_key.public_key().public_bytes(
+            _ser.Encoding.X962, _ser.PublicFormat.UncompressedPoint
+        )
+        priv_b64 = _b64.urlsafe_b64encode(priv_raw).rstrip(b"=").decode("ascii")
+        pub_b64 = _b64.urlsafe_b64encode(pub_raw).rstrip(b"=").decode("ascii")
+        conn.execute(
+            "INSERT INTO app_meta (key, value) VALUES ('vapid_public_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (pub_b64,),
+        )
+        conn.execute(
+            "INSERT INTO app_meta (key, value) VALUES ('vapid_private_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (priv_b64,),
+        )
+        conn.commit()
+        _VAPID_CACHE = {"public": pub_b64, "private": priv_b64}
+        return _VAPID_CACHE
+    finally:
+        conn.close()
+
+
+def _send_web_push_worker(user_ids: list[int], payload: dict[str, Any], urgency: str = "high") -> None:
+    try:
+        from pywebpush import webpush, WebPushException
+    except Exception:
+        return
+    if not user_ids:
+        return
+    try:
+        keys = _get_or_create_vapid_keys()
+        priv_key = keys["private"]
+    except Exception:
+        return
+    conn = get_conn()
+    try:
+        ph = ",".join("?" for _ in user_ids)
+        subs = conn.execute(
+            f"SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id IN ({ph})",
+            tuple(user_ids),
+        ).fetchall()
+        if not subs:
+            return
+        data_str = json.dumps(payload, ensure_ascii=False)
+        ttl = 60 if payload.get("type") == "call" else 86400
+        dead_ids = []
+        for s in subs:
+            sub_info = {
+                "endpoint": s["endpoint"],
+                "keys": {"p256dh": s["p256dh"], "auth": s["auth"]},
+            }
+            try:
+                webpush(
+                    subscription_info=sub_info,
+                    data=data_str,
+                    vapid_private_key=priv_key,
+                    vapid_claims={"sub": "mailto:admin@byjr.app"},
+                    ttl=ttl,
+                    headers={"Urgency": urgency},
+                )
+            except WebPushException as ex:
+                code = getattr(getattr(ex, "response", None), "status_code", 0)
+                if code in (404, 410):
+                    dead_ids.append(s["id"])
+            except Exception:
+                pass
+        if dead_ids:
+            dph = ",".join("?" for _ in dead_ids)
+            conn.execute(f"DELETE FROM push_subscriptions WHERE id IN ({dph})", tuple(dead_ids))
+            conn.commit()
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+
+def dispatch_web_push_async(user_ids: list[int], payload: dict[str, Any], urgency: str = "high") -> None:
+    import threading
+    if not user_ids:
+        return
+    t = threading.Thread(
+        target=_send_web_push_worker,
+        args=(list({int(u) for u in user_ids if u}), payload, urgency),
+        daemon=True,
+    )
+    t.start()
+
+
+class PushSubscribeReq(BaseModel):
+    endpoint: str
+    keys: dict[str, str]
+
+
+class PushUnsubscribeReq(BaseModel):
+    endpoint: str
+
+
+@app.get("/api/push/vapid-public-key")
+def get_vapid_public_key():
+    keys = _get_or_create_vapid_keys()
+    return {"public_key": keys["public"]}
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe(req: PushSubscribeReq, request: Request, user: sqlite3.Row = Depends(current_user)):
+    ep = (req.endpoint or "").strip()
+    p256dh = str((req.keys or {}).get("p256dh") or "").strip()
+    auth = str((req.keys or {}).get("auth") or "").strip()
+    if not ep.startswith("https://") or not p256dh or not auth:
+        raise HTTPException(status_code=400, detail="بيانات الاشتراك غير صالحة")
+    ua = (request.headers.get("user-agent") or "")[:240]
+    now = utc_now()
+    conn = get_conn()
+    try:
+        conn.execute(
+            """
+            INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(endpoint) DO UPDATE SET
+                user_id = excluded.user_id,
+                p256dh = excluded.p256dh,
+                auth = excluded.auth,
+                user_agent = excluded.user_agent,
+                updated_at = excluded.updated_at
+            """,
+            (user["id"], ep, p256dh, auth, ua, now, now),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe(req: PushUnsubscribeReq, user: sqlite3.Row = Depends(current_user)):
+    ep = (req.endpoint or "").strip()
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?", (ep, user["id"]))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/push/test")
+def push_test(user: sqlite3.Row = Depends(current_user)):
+    conn = get_conn()
+    try:
+        cnt = conn.execute("SELECT COUNT(*) AS c FROM push_subscriptions WHERE user_id = ?", (user["id"],)).fetchone()["c"]
+    finally:
+        conn.close()
+    if cnt <= 0:
+        return {"ok": False, "subscriptions": 0, "detail": "لا يوجد اشتراك إشعارات مفعّل على هذا الجهاز بعد"}
+    dispatch_web_push_async(
+        [user["id"]],
+        {
+            "type": "message",
+            "title": "🔔 إشعارات الخلفية مفعّلة • بيجر",
+            "body": "ستصلك الرسائل والمكالمات فوراً حتى والتطبيق مغلق تماماً ✅",
+            "tag": "byjr-push-test",
+        },
+        urgency="high",
+    )
+    return {"ok": True, "subscriptions": int(cnt)}
 
 
 @app.get("/manifest.json")

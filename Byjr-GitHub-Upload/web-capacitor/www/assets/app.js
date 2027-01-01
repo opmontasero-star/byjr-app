@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-137';
+  const CLIENT_BUILD = '20261227-138';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -1247,9 +1247,64 @@
     };
   }
 
+  function _urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return arr;
+  }
+
+  async function ensureWebPushSubscribed(promptUser = false) {
+    try {
+      if (!state.token || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
+      if (Notification.permission === 'default' && promptUser) {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') return false;
+      }
+      if (Notification.permission !== 'granted') return false;
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        const keyRes = await api('/api/push/vapid-public-key');
+        const pubKey = keyRes && keyRes.public_key ? String(keyRes.public_key) : '';
+        if (!pubKey) return false;
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: _urlBase64ToUint8Array(pubKey),
+        });
+      }
+      const subJson = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
+      if (subJson && subJson.endpoint && subJson.keys) {
+        await api('/api/push/subscribe', {
+          method: 'POST',
+          body: JSON.stringify({ endpoint: subJson.endpoint, keys: subJson.keys }),
+        });
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  async function unsubscribeWebPush() {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const ep = sub.endpoint;
+        if (state.token && ep) {
+          await api('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: ep }) }).catch(() => {});
+        }
+        await sub.unsubscribe().catch(() => {});
+      }
+    } catch {}
+  }
+
   async function enterApp() {
     if ('Notification' in window && Notification.permission === 'default') {
-      try { Notification.requestPermission().catch(() => {}); } catch {}
+      try { Notification.requestPermission().then(() => ensureWebPushSubscribed(false)).catch(() => {}); } catch {}
     }
     if (state.user) {
       localStorage.setItem('pager_cached_user', JSON.stringify(state.user));
@@ -1275,7 +1330,26 @@
       }, 10000);
     }
     connectWebSocket();
+    ensureWebPushSubscribed(false);
     await Promise.all([loadConversations(), loadStories(), loadChannels(), loadContacts(), loadCalls(), loadBlocks()]);
+    // Deep-link from closed-app push notification click (?conv=ID or ?call=ID)
+    try {
+      const sp = new URLSearchParams(location.search || '');
+      const deepConv = Number(sp.get('conv') || 0);
+      const deepCall = Number(sp.get('call') || 0);
+      if (deepConv > 0) {
+        const targetConv = (state.conversations || []).find((c) => Number(c.id) === deepConv);
+        if (targetConv) openChatRoom(targetConv);
+        history.replaceState({}, '', '/app');
+      } else if (deepCall > 0) {
+        const pc = await api('/api/calls/pending');
+        if (pc && pc.call && pc.call.call_id) {
+          window.__lastRungCallId = pc.call.call_id;
+          handleIncomingCallEvent(pc.call);
+        }
+        history.replaceState({}, '', '/app');
+      }
+    } catch {}
     if (!window.__byjrConvPollTimer) {
       window.__byjrConvPollTimer = setInterval(async () => {
         if (!state.token || !navigator.onLine || state.isOfflineShell) return;
@@ -1301,6 +1375,7 @@
   }
 
   async function handleLogout(callApi = true) {
+    await unsubscribeWebPush();
     if (callApi && state.token) {
       try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
     }
@@ -8004,7 +8079,28 @@
     window.__byjrPhoneContactsReady = () => loadPhoneContacts();
     // Register Network-First Service Worker so Byjr opens seamlessly WITH or WITHOUT internet
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('/sw.js').then((reg) => { try { reg.update(); } catch {} }).catch(() => {});
+      navigator.serviceWorker.register('/sw.js').then((reg) => {
+        try { reg.update(); } catch {}
+        if (state.token) ensureWebPushSubscribed(false);
+      }).catch(() => {});
+      navigator.serviceWorker.addEventListener('message', async (ev) => {
+        const msg = ev.data;
+        if (msg && msg.type === 'byjr_push_click' && msg.payload) {
+          if (msg.payload.type === 'call') {
+            try {
+              const pc = await api('/api/calls/pending');
+              if (pc && pc.call && pc.call.call_id) {
+                window.__lastRungCallId = pc.call.call_id;
+                handleIncomingCallEvent(pc.call);
+              }
+            } catch {}
+          } else if (msg.payload.conversation_id) {
+            const cid = Number(msg.payload.conversation_id);
+            const targetConv = (state.conversations || []).find((c) => Number(c.id) === cid);
+            if (targetConv) openChatRoom(targetConv);
+          }
+        }
+      });
     }
     const verEl = $('appVersionBadge');
     if (verEl) verEl.textContent = `بيجر • الإصدار ${CLIENT_VERSION}`;
