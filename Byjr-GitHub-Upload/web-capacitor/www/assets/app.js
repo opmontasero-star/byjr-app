@@ -13,7 +13,7 @@
   const SUPABASE_URL = 'https://urjtwhxodghfmgbwsyfk.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4d2Cotu4Mb97QDYthJYLbw_EQGlltdX';
   const CLIENT_VERSION = '2.4.0';
-  const CLIENT_BUILD = '20261227-135';
+  const CLIENT_BUILD = '20261227-136';
 
   function resolveAnimeStreamUrl(rawUrl) {
     const s = String(rawUrl || '');
@@ -9590,7 +9590,7 @@
           ? `
             <div class="cinema-player-wrap" id="crActivePlayerWrap">
               <div class="cinema-video-stage">
-                <video id="cinemaVideoPlayer" controls playsinline preload="metadata" src="${escapeHtml(resolvedUrl)}"></video>
+                <video id="cinemaVideoPlayer" controls playsinline preload="auto" crossorigin="anonymous" src="${escapeHtml(resolvedUrl)}"></video>
                 <button id="cinemaSkipIntroBtn" type="button" class="cinema-skip-intro-btn hidden" title="تخطي المقدمة (+85 ثانية)">
                   <span>تخطي المقدمة</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="3" height="16" rx="1"/></svg>
@@ -9939,19 +9939,25 @@
         }
         if ($('cinemaDownloadEpBtn') && currentEp) {
           $('cinemaDownloadEpBtn').onclick = () => {
-            const fullUrl = mediaFullUrl(currentEp.video_url);
             const fname = `${item.title}_S${currentEp.season_num}E${currentEp.episode_num}.mp4`.replace(/[^\w\u0600-\u06FF.-]+/g, '_');
+            // Always resolve through tunnel for remote viewers (770303030 & 555555555), NEVER raw 127.0.0.1!
+            let fullUrl = resolveAnimeStreamUrl(currentEp.video_url);
+            if (fullUrl.includes('/tg-stream/')) {
+              const sep = fullUrl.includes('?') ? '&' : '?';
+              fullUrl = `${fullUrl}${sep}dl=1&fname=${encodeURIComponent(fname)}`;
+            }
             if (window.ByjrNative && typeof window.ByjrNative.downloadFile === 'function') {
               window.ByjrNative.downloadFile(fullUrl, fname, 'video/mp4');
-              showToast('جاري حفظ الحلقة في المعرض...');
+              showToast('جاري تنزيل الحلقة إلى الجهاز...');
             } else {
               const a = document.createElement('a');
               a.href = fullUrl;
               a.download = fname;
-              a.target = '_blank';
+              a.rel = 'noopener';
               document.body.appendChild(a);
               a.click();
               a.remove();
+              showToast('بدأ تنزيل الحلقة على جهازك ⬇');
             }
           };
         }

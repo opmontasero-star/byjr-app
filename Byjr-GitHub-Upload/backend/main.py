@@ -861,7 +861,7 @@ def send_admin_bot_message_sync(
 # ---------------------------------------------------------------------------
 # Health & Config
 # ---------------------------------------------------------------------------
-APP_BUILD = "20261227-135"
+APP_BUILD = "20261227-136"
 
 
 @app.get("/api/health")
@@ -6699,8 +6699,8 @@ async def content_tg_stream(msg_id: int, request: Request):
             if m.group(2):
                 end = min(int(m.group(2)), file_size - 1)
             elif m.group(1):
-                # Cap single range chunk to 8MB for smooth instant scrubbing
-                end = min(start + 8 * 1024 * 1024 - 1, file_size - 1)
+                # 16MB range chunk for ultra-smooth zero-lag streaming & fewer round-trips
+                end = min(start + 16 * 1024 * 1024 - 1, file_size - 1)
             if start >= file_size:
                 raise HTTPException(status_code=416, detail="Range Not Satisfiable")
             status_code = 206
@@ -6711,7 +6711,12 @@ async def content_tg_stream(msg_id: int, request: Request):
         "Content-Type": mime,
         "Cache-Control": "public, max-age=3600",
         "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length, Content-Disposition",
     }
+    if request.query_params.get("dl") == "1":
+        raw_fn = (request.query_params.get("fname") or f"byjr_episode_{msg_id}.mp4").strip()
+        safe_fn = re.sub(r'[^A-Za-z0-9._-]+', '_', raw_fn) or f"byjr_episode_{msg_id}.mp4"
+        headers["Content-Disposition"] = f'attachment; filename="{safe_fn}"'
     if status_code == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
     if request.method == "HEAD":
@@ -6724,7 +6729,7 @@ async def content_tg_stream(msg_id: int, request: Request):
         align_off = (start // 4096) * 4096
         skip = start - align_off
         remaining = length
-        async for chunk in client.iter_download(doc, offset=align_off, request_size=512 * 1024):
+        async for chunk in client.iter_download(doc, offset=align_off, request_size=1024 * 1024):
             if skip > 0:
                 if len(chunk) <= skip:
                     skip -= len(chunk)
